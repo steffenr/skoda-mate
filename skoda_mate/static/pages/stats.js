@@ -228,7 +228,7 @@ export default async function stats(root, ctx) {
     const header = h('div', { class: 'row between' },
       h('div', { class: 'row' }, ...periodControl(draw)),
       h('div', { class: 'row' },
-        h('a', { class: 'btn sm', href: `${base}/export/trips.csv`, download: 'skoda-mate-trips.csv' }, t('Export trips (CSV)')),
+        h('a', { class: 'btn sm', href: `${base}/export/trips.csv?tz=${encodeURIComponent(f.timeZone())}` }, t('Export trips (CSV)')),
         h('a', { class: 'btn sm', href: `${base}/export/charges.csv`, download: 'skoda-mate-charges.csv' }, t('Export charges (CSV)'))));
 
     const totals = h('div', { class: 'grid auto' },

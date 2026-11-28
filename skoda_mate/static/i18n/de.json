@@ -17,6 +17,7 @@
  "30 d": "30 Tage",
  "6 months": "6 Monate",
  "7 d": "7 Tage",
+  "A CSV exported by Škoda Mate has the same layout, so you can import it here as well.": "Ein CSV-Export von Škoda Mate hat dasselbe Format und lässt sich hier ebenso importieren.",
  "A comparison appears once two separate 90-day periods have enough readings.": "Ein Vergleich erscheint, sobald zwei getrennte 90-Tage-Zeiträume genug Messwerte haben.",
  "A drive to a place and back that fits between two readings is recorded as one trip, with its start estimated from the odometer. The real trip may be two shorter ones, each about half the distance.": "Eine Hin- und Rückfahrt, die zwischen zwei Abfragen passt, wird als eine Fahrt gespeichert, der Start wird aus dem Kilometerstand geschätzt. Tatsächlich können es zwei kürzere Fahrten mit je etwa der halben Strecke sein.",
  "A free place cannot have a price.": "Ein kostenloser Ort darf keinen Preis haben.",

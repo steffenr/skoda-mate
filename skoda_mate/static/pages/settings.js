@@ -321,9 +321,12 @@ export default async function settings(root, ctx) {
   function dataCard() {
     const base = `/api/vehicles/${ctx.vid}/export`;
     const link = (what, label) => h('a', { class: 'btn', href: `${base}/${what}.csv`, download: `skoda-mate-${what}.csv` }, icon('download', { size: 16 }), label);
+    // Trips are the app's layout (they import back), with local times and the app's file name: no download attribute,
+    // so the name comes from the Content-Disposition header.
+    const tripsLink = h('a', { class: 'btn', href: `${base}/trips.csv?tz=${encodeURIComponent(f.timeZone())}` }, icon('download', { size: 16 }), t('Trips'));
     return card(t('Data'), h('div', { class: 'stack' },
       h('h3', null, t('Export CSV')),
-      h('div', { class: 'row' }, link('trips', t('Trips')), link('charges', t('Charges')), link('events', t('Events')), link('snapshots', t('Readings'))),
+      h('div', { class: 'row' }, tripsLink, link('charges', t('Charges')), link('events', t('Events')), link('snapshots', t('Readings'))),
       h('h3', null, t('Import trip history')),
       h('div', { class: 'small muted' }, t('Add trips from before Mate started with the trip export of the MyŠkoda app.')),
       h('div', null, h('a', { class: 'btn', href: '#/import' }, icon('upload', { size: 16 }), t('Import trips'))),

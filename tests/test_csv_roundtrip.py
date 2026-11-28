@@ -1,0 +1,101 @@
+"""The trip CSV export and import are one format: the MyŠkoda app's layout. These tests keep them that way."""
+import csv
+import io
+
+from skoda_mate import exporter, importer
+
+from .fixtures import VIN
+from .test_importer import HEADER, f, run, setup, trips
+
+
+def add_trip(conn, vid, **cols):
+    cols = {"vehicle_id": vid, "cloud_id": "t-" + str(cols["started_at"]), **cols}
+    names = ", ".join(cols)
+    marks = ", ".join("?" for _ in cols)
+    conn.execute(f"INSERT INTO trips({names}) VALUES({marks})", tuple(cols.values()))
+    conn.commit()
+
+
+def two_trips(conn, vid):
+    add_trip(conn, vid, started_at="2026-11-23T06:02:44.974000+00:00", ended_at="2026-11-23T06:34:06.972000+00:00",
+             distance_km=32.0, duration_min=31, driving_min=31, avg_speed_kmh=61.0, avg_kwh_100km=26.5, energy_kwh=8.47,
+             start_soc=47.0, end_soc=36.0, start_place="@Home", end_place="Work Rd 2", note="=my note", cost=1.25,
+             odo_start=44307.0, odo_end=44339.0, start_lat=53.08704, start_lon=8.588568, end_lat=53.109781,
+             end_lon=8.258703, short_trip=0, public_stops=1, public_soc_gained=12.0)
+    add_trip(conn, vid, started_at="2026-07-01T06:00:00+00:00", ended_at="2026-07-01T06:30:00+00:00",
+             distance_km=30.0, duration_min=30, avg_speed_kmh=60.0, energy_kwh=6.0, start_soc=80.0, end_soc=70.0,
+             start_place="Home St 1", end_place="Work Rd 2", short_trip=1, odo_start=1000.0, odo_end=1030.0)
+
+
+def test_the_export_uses_the_apps_layout_and_a_note_column():
+    conn, vid = setup()
+    two_trips(conn, vid)
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    app_header = next(csv.reader(io.StringIO(HEADER)))
+    header = next(csv.reader(io.StringIO(text)))
+    assert header[:len(app_header)] == app_header and header[-1] == "Note"  # the app's columns first, in its order
+    row = [r for r in csv.DictReader(io.StringIO(text)) if r["Start of trip"].endswith(".11.2026 07:02")][0]
+    assert row["Start of trip"] == "23.11.2026 07:02"  # CET: local time, like the app
+    assert row["End of trip"] == "23.11.2026 07:34"
+    assert (row["Distance in km"], row["Electricity consumption in kWh"],
+            row["Average electricity consumption in kWh/100km"]) == ("32", "8.47", "26.5")
+    assert row["Start coordinates"] == "53.087040,8.588568" and row["Short trip"] == "false"
+    assert (row["Public charging stops"], row["Public charge SoC gained in %"], row["Total cost"]) == ("1", "12", "1.25")
+    assert row["Start address"] == "'@Home" and row["Note"] == "'=my note"  # a spreadsheet cannot run these
+    assert exporter.trip_file_name(VIN) == f"tripStatistics_{VIN}.csv"
+
+
+def test_the_export_imports_back_with_every_figure_and_the_note():
+    conn, vid = setup()
+    two_trips(conn, vid)
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    empty, vid2 = setup()  # a new instance: nothing is known yet
+    r = run(empty, vid2, [f(exporter.trip_file_name(VIN), text)])
+    assert not r["files"][0]["errors"] and r["new"] == 2 and r["files"][0]["vin"] == VIN
+    a, b = trips(empty)
+    assert (a["started_at"], a["ended_at"]) == ("2026-07-01T06:00:00+00:00", "2026-07-01T06:30:00+00:00")  # CEST: 08:00 local
+    assert b["started_at"] == "2026-11-23T06:02:00+00:00"  # minute resolution, like the app's export
+    assert (b["distance_km"], b["energy_kwh"], b["avg_kwh_100km"], b["start_soc"], b["end_soc"]) == (32, 8.47, 26.5, 47, 36)
+    assert (b["start_lat"], b["start_lon"], b["end_lat"], b["end_lon"]) == (53.08704, 8.588568, 53.109781, 8.258703)
+    assert (b["odo_start"], b["odo_end"], b["duration_min"], b["driving_min"], b["avg_speed_kmh"]) == (44307, 44339, 31, 31, 61)
+    assert (b["start_place"], b["end_place"], b["note"]) == ("@Home", "Work Rd 2", "=my note")  # no apostrophe leaks in
+    assert (b["cost"], b["public_stops"], b["public_soc_gained"], b["short_trip"]) == (1.25, 1, 12.0, 0)
+    assert (b["source"], b["energy_basis"], b["approx"]) == ("import", "car", 0)
+    assert (a["distance_km"], a["short_trip"], a["note"]) == (30, 1, None)
+    again = run(empty, vid2, [f(exporter.trip_file_name(VIN), text)])
+    assert (again["new"], again["unchanged"], again["updated"]) == (0, 2, 0)  # importing the export again changes nothing
+
+
+OLD_HEADER = ("id,vehicle_id,cloud_id,started_at,ended_at,distance_km,duration_min,avg_speed_kmh,avg_kwh_100km,energy_kwh,"
+              "start_soc,end_soc,start_place,end_place,note,cost,fuel_l_100km,recup_kwh_100km,aux_kwh_100km,short_trip,"
+              "start_lat,start_lon,end_lat,end_lon,odo_start,odo_end,approx,energy_basis,start_fuel_pct,end_fuel_pct,source,"
+              "driving_min,public_stops,public_soc_gained,merged_json,start_geofence_id,end_geofence_id")
+
+
+def old_mate_export(*rows):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(OLD_HEADER.split(","))
+    for r in rows:
+        w.writerow(r)
+    return buf.getvalue()
+
+
+def test_the_old_mate_export_still_imports_with_its_iso_timestamps():
+    text = old_mate_export(["1", "1", "01a2078c-b375-728a-b71e-81a8b708ca0a",
+                            "2026-11-23T06:02:44.974000+00:00", "2026-11-23T06:34:06.972000+00:00",
+                            "32.0", "31", "61.0", "26.5", "8.47", "47.0", "36.0", "Street 1, 12345 Town",
+                            "Street 2, 12345 City", "=note", "1.25", "", "", "", "0", "53.08704", "8.588568",
+                            "53.109781", "8.258703", "44307.0", "44339.0", "0", "car", "", "", "import", "31", "0",
+                            "0.0", "", "1", "2"])
+    rows, rep = importer.parse_file("skoda-mate-trips.csv", text, importer.get_tz("Europe/Berlin"))
+    assert not rep.errors and rep.parsed == 1
+    r = rows[0]
+    # The file carries its own UTC offset: the time zone chosen on the import page must not move it.
+    assert r["start"].isoformat() == "2026-11-23T06:02:44.974000+00:00"
+    assert r["end"].isoformat() == "2026-11-23T06:34:06.972000+00:00"
+    assert (r["distance_km"], r["duration_min"], r["driving_min"], r["avg_speed_kmh"]) == (32.0, 31, 31, 61.0)
+    assert (r["start_lat"], r["start_lon"], r["end_lat"], r["end_lon"]) == (53.08704, 8.588568, 53.109781, 8.258703)
+    assert (r["note"], r["short_trip"], r["cost"]) == ("=note", 0, 1.25)
+    elsewhere, _ = importer.parse_file("x.csv", text, importer.get_tz("America/New_York"))
+    assert elsewhere[0]["start"] == r["start"]  # an ISO timestamp is absolute

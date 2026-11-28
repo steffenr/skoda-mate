@@ -314,6 +314,7 @@
   "30 d": {"files":["pages/battery.js"]},
   "6 months": {"files":["pages/stats.js"]},
   "7 d": {"files":["pages/battery.js"]},
+  "A CSV exported by Škoda Mate has the same layout, so you can import it here as well.": {"files":["pages/import.js"]},
   "A comparison appears once two separate 90-day periods have enough readings.": {"files":["lib/rangecard.js"]},
   "A drive to a place and back that fits between two readings is recorded as one trip, with its start estimated from the odometer. The real trip may be two shorter ones, each about half the distance.": {"files":["pages/trip.js"]},
   "A free place cannot have a price.": {"files":["pages/places.js"]},

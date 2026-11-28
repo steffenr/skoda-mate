@@ -28,8 +28,8 @@ def test_export_escapes_formula_text_in_notes():
     conn.execute("UPDATE trips SET note=?, start_place=? WHERE vehicle_id=?", ('=HYPERLINK("http://evil","x")', "@cmd", vid))
     conn.commit()
     rows = list(csv.DictReader(io.StringIO(c.get(f"/api/vehicles/{vid}/export/trips.csv").text)))
-    assert rows[0]["note"] == '\'=HYPERLINK("http://evil","x")' and rows[0]["start_place"] == "'@cmd"
-    assert rows[0]["distance_km"] == "40.0"
+    assert rows[0]["Note"] == '\'=HYPERLINK("http://evil","x")' and rows[0]["Start address"] == "'@cmd"
+    assert rows[0]["Distance in km"] == "40"
 
 
 @posix_only

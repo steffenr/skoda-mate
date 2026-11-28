@@ -480,9 +480,14 @@ def test_exports_and_backup():
     c, conn, api, vid = connected()
     seed_trip(conn, vid)
     seed_charge(conn, vid)
-    r = c.get(f"/api/vehicles/{vid}/export/trips.csv")
+    r = c.get(f"/api/vehicles/{vid}/export/trips.csv?tz=Europe/Berlin")
     rows = list(csv.DictReader(io.StringIO(r.text)))
-    assert r.headers["content-type"].startswith("text/csv") and rows[0]["distance_km"] == "40.0" and "route_json" not in rows[0]
+    assert r.headers["content-type"].startswith("text/csv") and rows[0]["Distance in km"] == "40"
+    utc = list(csv.DictReader(io.StringIO(c.get(f"/api/vehicles/{vid}/export/trips.csv?tz=UTC").text)))
+    assert rows[0]["Start of trip"].startswith("10.02.2027 09:")  # local time in the zone the dashboard passed
+    assert utc[0]["Start of trip"].startswith("10.02.2027 08:")  # the same trip, one hour earlier in UTC
+    assert f'tripStatistics_{VIN}.csv' in r.headers["content-disposition"]  # imports back with the VIN guard
+    assert c.get(f"/api/vehicles/{vid}/export/trips.csv?tz=Mars/Olympus").status_code == 400
     assert "energy_kwh" in c.get(f"/api/vehicles/{vid}/export/charges.csv").text
     assert c.get(f"/api/vehicles/{vid}/export/passwords.csv").status_code == 404
     b = c.get("/api/backup")

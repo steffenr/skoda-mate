@@ -26,7 +26,7 @@ no shared code.
 | Page | Content |
 |---|---|
 | **Overview** | Car render, battery, range, charging state, doors/windows/lock, climate, position, last trip and charge, 48 h chart |
-| **Trips** | Derived trips, day/month views, search, map, notes, cost, CSV export, and import of the MyŠkoda app's trip CSV (duplicate-safe) |
+| **Trips** | Derived trips, day/month views, search, map, notes, cost, CSV export in the MyŠkoda app's layout (so it can be imported again), and import of the app's trip CSV (duplicate-safe) |
 | **Charges** | Sessions with energy, AC/DC, Home/Public, charging curve, cost, CSV export |
 | **Prices** | Your kWh prices (home, public AC, public DC) and home position; costs recalculate everywhere |
 | **Battery** | SoC history, charging settings and profiles, capacity estimate from charges, projected range at 100 % ([how it is computed](docs/INSIGHTS.md#projected-range)) |

@@ -17,6 +17,7 @@
  "30 d": "30 pv",
  "6 months": "6 kk",
  "7 d": "7 pv",
+  "A CSV exported by Škoda Mate has the same layout, so you can import it here as well.": "Škoda Maten viemässä CSV-tiedostossa on sama asettelu, joten voit tuoda sen myös tässä.",
  "A comparison appears once two separate 90-day periods have enough readings.": "Vertailu näkyy, kun kahdelta erilliseltä 90 päivän jaksolta on tarpeeksi lukemia.",
  "A drive to a place and back that fits between two readings is recorded as one trip, with its start estimated from the odometer. The real trip may be two shorter ones, each about half the distance.": "Kahden lukeman väliin mahtuva ajo jonnekin ja takaisin tallennetaan yhtenä matkana, jonka alku arvioidaan matkamittarin perusteella. Todellisuudessa kyse voi olla kahdesta lyhyemmästä matkasta, joista kumpikin on noin puolet pituudesta.",
  "A free place cannot have a price.": "Ilmaisella paikalla ei voi olla hintaa.",

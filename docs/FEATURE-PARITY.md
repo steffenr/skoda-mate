@@ -10,7 +10,7 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Overview: live status, battery, range, car picture, map | Overview with Škoda's render, battery, range, charging, doors/windows/lock, climate, position | Done |
 | "Is the data fresh / trustworthy" indicator | Header shows when the car last reported and the next check; request budget chip; key-expiry and error banners | Done |
 | Trips with route map, distance, energy, efficiency | Trips list/month view, detail with start/end map, cost, notes, search, CSV | Adapted (derived from odometer + parked/driving, or imported from the app's CSV; no route line, the API gives no position while driving) |
-| Trip history from before the app started | CSV import with duplicate protection and export instructions | Done (the app seems to keep only ~7 months) |
+| Trip history from before the app started | CSV import with duplicate protection and export instructions; the trip export uses the app's layout and imports back | Done (the app seems to keep only ~7 months) |
 | Consumption measured by the car | Imported trips carry the car's own kWh and kWh/100 km | Adapted |
 | Elevation, outside temperature | – | Not possible (not in the API) |
 | Calendar, search, filters | Month view, search, date range, min distance | Done |
@@ -44,7 +44,7 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Settings: units, language, theme | km/mi, fifteen languages, light/dark/auto | Done |
 | Login, setup wizard | First-run setup, dashboard login, encrypted API key | Done |
 | Diagnostics bundle, raw data | System page, redacted download, raw viewer | Done |
-| Backup / export | Database backup, CSV exports | Done |
+| Backup / export | Database backup, CSV exports (trips in the app's importable layout) | Done |
 | Demo mode | `DEMO=1` | Done |
 | Languages | Fifteen: Catalan, Czech, Danish, Dutch, English, Finnish, French, German, Hungarian, Italian, Norwegian, Spanish, Swedish, Turkish, Ukrainian (leapmotor-mate has 9) | Partly |
 | Capabilities overview | Capabilities page: every operation and field, this car's support | Done (new) |

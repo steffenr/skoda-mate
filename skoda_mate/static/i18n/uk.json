@@ -17,6 +17,7 @@
  "30 d": "30 дн",
  "6 months": "6 місяців",
  "7 d": "7 дн",
+  "A CSV exported by Škoda Mate has the same layout, so you can import it here as well.": "CSV-файл, експортований Škoda Mate, має такий самий макет, тож його можна імпортувати й тут.",
  "A comparison appears once two separate 90-day periods have enough readings.": "Порівняння з’явиться, коли два окремі 90-денні періоди матимуть достатньо зчитувань.",
  "A drive to a place and back that fits between two readings is recorded as one trip, with its start estimated from the odometer. The real trip may be two shorter ones, each about half the distance.": "Поїздку до місця й назад, що вкладається між двома зчитуваннями, записують як одну поїздку, а її початок оцінюють за одометром. Насправді це могли бути дві коротші поїздки, приблизно по половині відстані кожна.",
  "A free place cannot have a price.": "Безкоштовне місце не може мати ціну.",

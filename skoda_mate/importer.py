@@ -4,13 +4,17 @@ tripStatistics_from_DDMMYYYY_to_DDMMYYYY_<VIN>.csv range exports).
 The official API has no history, so this file is the only source of trips from before Mate started recording, and
 the car's own numbers (odometer, energy, consumption, charge levels) are better than anything Mate can derive.
 
+Mate's own trip CSV export (exporter.py) uses the app's layout, so it imports back through the same parser; files
+from older Mate versions (database column names, ISO-8601 timestamps) are still recognised.
+
 Duplicates are the main risk (overlapping exports, the same file twice, trips Mate already recorded itself or fetched
 with the old importer), so the rules are explicit and tested:
   1. inside one upload, a trip is identified by (start minute, end minute, distance); repeats are dropped;
   2. against the database, a row is "the same trip" if it starts within 3 minutes AND (ends within 5 minutes OR has the
      same distance within 2 km), or if the odometer ranges of both overlap by at least half; such a trip is updated
      with the car's figures instead of being inserted again; one stored trip is matched at most once;
-  3. a trip the user annotated keeps its note, and nothing is ever deleted.
+  3. a trip the user annotated keeps its note, and nothing is ever deleted. A row's note is only taken over when the
+     trip is new, so an export never overwrites a note edited since.
 """
 from __future__ import annotations
 
@@ -32,6 +36,18 @@ def _cell(row: list[str], idx: dict[str, int | None], key: str) -> str:
     return row[i].strip() if i is not None and i < len(row) else ""
 
 
+def _text(text: str) -> str:
+    """A text cell (an address or a note). presenters.csv_cell prefixes text that a spreadsheet would run as a formula
+    with an apostrophe; that apostrophe is not part of the place or the note."""
+    s = (text or "").strip()
+    return s[1:] if len(s) > 1 and s[0] == "'" and s[1] in "=+-@\t\r" else s
+
+
+def _truthy(text: str) -> int:
+    """The app writes true/false, Mate's older export 0/1 (see exporter.py)."""
+    return 1 if (text or "").strip().lower() in ("true", "1", "yes") else 0
+
+
 def _num(text) -> float | None:
     """'23' / '10.0' / '10,0' / '1.234,5' / '' -> float | None. The export's number format follows the app's language."""
     if text is None:
@@ -51,22 +67,29 @@ def _num(text) -> float | None:
     except ValueError:
         return None
 
-# canonical key -> accepted header spellings (lower-cased). Two export layouts are known: the English one (start time,
-# distance, addresses, SoC) and the PHEV one (end time + travel time, mileage, consumption, fuel, cost). Unknown headers
-# give a clear error.
+# canonical key -> accepted header spellings (lower-cased). Three export layouts are known: the app's English one
+# (start time, distance, addresses, SoC), the app's PHEV one (end time + travel time, mileage, consumption, fuel, cost),
+# and Mate's own export from before exporter.py wrote the app's layout (database column names, ISO timestamps, separate
+# coordinate columns). Unknown headers give a clear error.
 COLUMNS = {
-    "start": ("start of trip",), "end": ("end of trip",), "klass": ("classification",),
-    "start_addr": ("start address",), "end_addr": ("end address",),
+    "start": ("start of trip", "started_at"), "end": ("end of trip", "ended_at"), "klass": ("classification",),
+    "start_addr": ("start address", "start_place"), "end_addr": ("end address", "end_place"),
     "start_xy": ("start coordinates",), "end_xy": ("end coordinates",),
-    "km": ("distance in km", "mileage in km"),
-    "odo_start": ("start odometer in km", "start mileage in km"), "odo_end": ("end odometer in km", "end mileage in km"),
-    "driving": ("driving time in minutes",), "travel": ("travel time in minutes",), "speed": ("average speed in km/h",),
-    "kwh": ("electricity consumption in kwh",),
-    "kwh100": ("average electricity consumption in kwh/100km", "average electric consumption in kwh/100km"),
-    "soc_start": ("start soc in %",), "soc_end": ("end soc in %",),
-    "stops": ("public charging stops",), "gained": ("public charge soc gained in %",), "short": ("short trip",),
-    "cost": ("total cost",), "fuel100": ("average fuel consumption in l/100km",),
-    "aux100": ("average auxiliary consumption in kwh/100km",), "recup100": ("average recuperation in kwh/100km",),
+    "start_lat": ("start_lat",), "start_lon": ("start_lon",), "end_lat": ("end_lat",), "end_lon": ("end_lon",),
+    "km": ("distance in km", "mileage in km", "distance_km"),
+    "odo_start": ("start odometer in km", "start mileage in km", "odo_start"),
+    "odo_end": ("end odometer in km", "end mileage in km", "odo_end"),
+    "driving": ("driving time in minutes", "driving_min"), "travel": ("travel time in minutes", "duration_min"),
+    "speed": ("average speed in km/h", "avg_speed_kmh"),
+    "kwh": ("electricity consumption in kwh", "energy_kwh"),
+    "kwh100": ("average electricity consumption in kwh/100km", "average electric consumption in kwh/100km", "avg_kwh_100km"),
+    "soc_start": ("start soc in %", "start_soc"), "soc_end": ("end soc in %", "end_soc"),
+    "stops": ("public charging stops", "public_stops"),
+    "gained": ("public charge soc gained in %", "public_soc_gained"), "short": ("short trip", "short_trip"),
+    "cost": ("total cost", "cost"), "fuel100": ("average fuel consumption in l/100km", "fuel_l_100km"),
+    "aux100": ("average auxiliary consumption in kwh/100km", "aux_kwh_100km"),
+    "recup100": ("average recuperation in kwh/100km", "recup_kwh_100km"),
+    "note": ("note",),
 }
 REQUIRED = ("start", "end", "km")
 DATE_FORMATS = ("%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M")
@@ -106,14 +129,19 @@ def get_tz(name: str) -> ZoneInfo:
 
 
 def parse_local(text: str, tz: ZoneInfo) -> datetime | None:
-    """A local wall-clock time from the export -> UTC. The export carries no zone; it is the car's/phone's local time."""
+    """A time from the export -> UTC. The app's export carries no zone (the car's/phone's local time, the zone comes
+    from the import page); an ISO timestamp from Mate's own older export carries its own offset and is absolute."""
     s = (text or "").strip()
     for fmt in DATE_FORMATS:
         try:
             return datetime.strptime(s, fmt).replace(tzinfo=tz).astimezone(UTC)
         except ValueError:
             continue
-    return None
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d.astimezone(UTC) if d.tzinfo else d.replace(tzinfo=tz).astimezone(UTC)
 
 
 def _xy(text: str) -> tuple[float | None, float | None]:
@@ -131,6 +159,14 @@ def _xy(text: str) -> tuple[float | None, float | None]:
     else:
         return None, None
     lat, lon = _num(parts[0]), _num(parts[1]) if len(parts) > 1 else None
+    if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
+        return None, None
+    return lat, lon
+
+
+def _pair(lat_text: str, lon_text: str) -> tuple[float | None, float | None]:
+    """Coordinates from two columns (Mate's older export) -> (lat, lon), with the same range check as _xy."""
+    lat, lon = _num(lat_text), _num(lon_text)
     if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
         return None, None
     return lat, lon
@@ -190,6 +226,10 @@ def parse_file(name: str, text: str, tz: ZoneInfo) -> tuple[list[dict], FileRepo
             continue
         slat, slon = _xy(get("start_xy"))
         elat, elon = _xy(get("end_xy"))
+        if slat is None and slon is None:
+            slat, slon = _pair(get("start_lat"), get("start_lon"))  # Mate's older export: one column per coordinate
+        if elat is None and elon is None:
+            elat, elon = _pair(get("end_lat"), get("end_lon"))
         kwh, kwh100 = _num(get("kwh")), _num(get("kwh100"))
         if kwh is None and kwh100 is not None and km > 0:
             kwh = round(kwh100 * km / 100, 2)  # the PHEV export knows consumption, not the trip's kWh
@@ -201,11 +241,12 @@ def parse_file(name: str, text: str, tz: ZoneInfo) -> tuple[list[dict], FileRepo
             "cost": _num(get("cost")), "fuel_l_100km": _num(get("fuel100")),
             "aux_kwh_100km": _num(get("aux100")), "recup_kwh_100km": _num(get("recup100")),
             "start_soc": _num(get("soc_start")), "end_soc": _num(get("soc_end")),
-            "start_place": get("start_addr") or None, "end_place": get("end_addr") or None,
+            "start_place": _text(get("start_addr")) or None, "end_place": _text(get("end_addr")) or None,
             "start_lat": slat, "start_lon": slon, "end_lat": elat, "end_lon": elon,
             "odo_start": _num(get("odo_start")), "odo_end": _num(get("odo_end")),
-            "short_trip": 1 if get("short").lower() == "true" else 0,
+            "short_trip": _truthy(get("short")),
             "public_stops": _int(get("stops")) or 0, "public_soc_gained": _num(get("gained")) or 0.0,
+            "note": _text(get("note"))[:500] or None,  # same cap as the note endpoint
         })
     rep.parsed = len(out)
     if out:
@@ -315,13 +356,13 @@ def apply(conn, vid: int, actions: list[dict]) -> dict:
                 conn.execute(
                     "INSERT INTO trips(vehicle_id,cloud_id,started_at,ended_at,distance_km,duration_min,avg_speed_kmh,avg_kwh_100km,energy_kwh,"
                     "start_soc,end_soc,start_place,end_place,start_lat,start_lon,end_lat,end_lon,odo_start,odo_end,route_json,approx,"
-                    "energy_basis,source,cost,fuel_l_100km,aux_kwh_100km,recup_kwh_100km,driving_min,public_stops,public_soc_gained,short_trip) "
-                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?)",
+                    "energy_basis,source,cost,fuel_l_100km,aux_kwh_100km,recup_kwh_100km,driving_min,public_stops,public_soc_gained,short_trip,"
+                    "note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?)",
                     (vid, f"csv-{_iso(r['start'])}", _iso(r["start"]), _iso(r["end"]), r["distance_km"], r["duration_min"], r["avg_speed_kmh"],
                      r["avg_kwh_100km"], r["energy_kwh"], r["start_soc"], r["end_soc"], r["start_place"], r["end_place"], r["start_lat"],
                      r["start_lon"], r["end_lat"], r["end_lon"], r["odo_start"], r["odo_end"], _route(r),
                      "car" if r["energy_kwh"] is not None else None, "import", r["cost"], r["fuel_l_100km"], r["aux_kwh_100km"],
-                     r["recup_kwh_100km"], r["driving_min"], r["public_stops"], r["public_soc_gained"], r["short_trip"]))
+                     r["recup_kwh_100km"], r["driving_min"], r["public_stops"], r["public_soc_gained"], r["short_trip"], r["note"]))
             elif a["changes"]:  # "updated", or "unchanged" apart from the provenance tags
                 ch = a["changes"]
                 cols = ", ".join(f"{k}=?" for k in ch)

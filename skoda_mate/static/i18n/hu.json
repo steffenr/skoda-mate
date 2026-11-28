@@ -17,6 +17,7 @@
  "30 d": "30 nap",
  "6 months": "6 hónap",
  "7 d": "7 nap",
+  "A CSV exported by Škoda Mate has the same layout, so you can import it here as well.": "A Škoda Mate által exportált CSV ugyanazzal az elrendezéssel rendelkezik, így itt is importálható.",
  "A comparison appears once two separate 90-day periods have enough readings.": "Az összehasonlítás akkor jelenik meg, ha két külön 90 napos időszakban elegendő leolvasás van.",
  "A drive to a place and back that fits between two readings is recorded as one trip, with its start estimated from the odometer. The real trip may be two shorter ones, each about half the distance.": "Egy helyre tett oda-vissza út, amely két leolvasás közé esik, egy útnak kerül rögzítésre, kezdetét a kilométer-számlálóból becsülve. A valódi út lehet két rövidebb is, egyenként nagyjából fele ekkora távolsággal.",
  "A free place cannot have a price.": "Az ingyenes helyhez nem tartozhat ár.",

@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .. import __version__, activity, analytics, commands, messages, places, recorder, stats, store
+from .. import __version__, activity, analytics, commands, exporter, importer, messages, places, recorder, stats, store
 from ..deps import ContextDep
 from ..presenters import csv_cell, local_bound, local_day, redact, rows, snap_out, vehicle
 
@@ -210,13 +210,22 @@ def calls(vid: int, ctx: ContextDep, limit: int = Query(25, ge=1, le=500), offse
 
 
 @router.get("/api/vehicles/{vid}/export/{what}.csv")
-def export(vid: int, what: str, ctx: ContextDep):
-    vehicle(ctx.conn, vid)
-    table = {"trips": "trips", "charges": "charges", "events": "events", "snapshots": "snapshots"}.get(what)
+def export(vid: int, what: str, ctx: ContextDep, tz: str = Query("UTC")):
+    """Trips are exported in the MyŠkoda app's layout, so the file can be imported again (importer.py). The other
+    tables stay a plain dump of their columns: nothing imports them."""
+    v = vehicle(ctx.conn, vid)
+    if what == "trips":
+        try:
+            text = exporter.trip_csv(ctx.conn, vid, tz)
+        except importer.ImportError_ as e:
+            raise messages.UserError(400, e) from e
+        return Response(text, media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{exporter.trip_file_name(v["vin"])}"'})
+    table = {"charges": "charges", "events": "events", "snapshots": "snapshots"}.get(what)
     if table is None:
         raise HTTPException(404, "unknown export")
     cur = ctx.conn.execute(f"SELECT * FROM {table} WHERE vehicle_id=? ORDER BY 1", (vid,))
-    cols = [d[0] for d in cur.description if d[0] not in ("route_json",)]
+    cols = [d[0] for d in cur.description]
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(cols)

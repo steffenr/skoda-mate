@@ -10,6 +10,12 @@ export function setLocale(opts) {
 export const getUnits = () => units;
 export const getLocale = () => lang;
 
+// The browser's time zone. The trip CSV is a local-time file, like the MyŠkoda app's export, so the export link asks
+// the server for this zone and the import page offers the same one.
+export function timeZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+}
+
 const DASH = '–';
 const MI = 0.621371;
 

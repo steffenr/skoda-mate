@@ -17,6 +17,7 @@
  "30 d": "30 g",
  "6 months": "6 ay",
  "7 d": "7 g",
+  "A CSV exported by Škoda Mate has the same layout, so you can import it here as well.": "Škoda Mate tarafından dışa aktarılan bir CSV aynı düzene sahiptir, bu yüzden onu burada da içe aktarabilirsiniz.",
  "A comparison appears once two separate 90-day periods have enough readings.": "İki ayrı 90 günlük dönemde yeterli okuma olduğunda karşılaştırma görünür.",
  "A drive to a place and back that fits between two readings is recorded as one trip, with its start estimated from the odometer. The real trip may be two shorter ones, each about half the distance.": "İki okuma arasına sığan, bir konuma gidip dönüş sürüşü tek sürüş olarak kaydedilir; başlangıcı kilometre sayacından tahmin edilir. Gerçek sürüş, her biri mesafenin yaklaşık yarısı olan iki kısa sürüş olabilir.",
  "A free place cannot have a price.": "Ücretsiz bir konumun fiyatı olamaz.",

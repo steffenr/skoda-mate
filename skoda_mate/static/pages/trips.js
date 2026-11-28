@@ -84,7 +84,8 @@ export default async function trips(root, ctx) {
   const segBox = h('div');
   const drawSeg = () => mount(segBox, seg([['list', t('List')], ['month', t('Month')]], S.view, onView));
   drawSeg();
-  const csv = h('a', { class: 'btn', href: `/api/vehicles/${ctx.vid}/export/trips.csv`, download: 'skoda-mate-trips.csv' }, icon('download', { size: 16 }), h('span', null, t('Export CSV')));
+  // The MyŠkoda layout, so the file can be imported again; its times are local and it is named after the VIN.
+  const csv = h('a', { class: 'btn', href: `/api/vehicles/${ctx.vid}/export/trips.csv?tz=${encodeURIComponent(f.timeZone())}` }, icon('download', { size: 16 }), h('span', null, t('Export CSV')));
 
   const filters = card(null, h('div', { class: 'a-filters' },
     field(t('Trip search'), search), field(t('From'), from), field(t('To'), to), field(`${t('Min. distance')} (${f.distUnit()})`, min),
