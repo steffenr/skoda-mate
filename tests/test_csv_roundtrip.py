@@ -6,6 +6,7 @@ from skoda_mate import exporter, importer
 
 from .fixtures import VIN
 from .test_importer import HEADER, f, run, setup, trips
+from .test_importer import PHEV_HEADER as APP_PHEV_HEADER
 
 
 def add_trip(conn, vid, **cols):
@@ -65,6 +66,59 @@ def test_the_export_imports_back_with_every_figure_and_the_note():
     again = run(empty, vid2, [f(exporter.trip_file_name(VIN), text)])
     assert (again["new"], again["unchanged"], again["updated"]) == (0, 2, 0)  # importing the export again changes nothing
 
+def hybrid_trips(conn, vid):
+    add_trip(conn, vid, started_at="2026-11-15T19:33:00+00:00", ended_at="2026-11-15T20:19:00+00:00",
+             distance_km=60.0, duration_min=46, driving_min=44, avg_speed_kmh=79.0, avg_kwh_100km=11.4,
+             energy_kwh=6.84, start_soc=41.0, end_soc=38.0, start_place="@Home", end_place="Work Rd 2",
+             note="=petrol day", cost=5.53, odo_start=3851.0, odo_end=3911.0, fuel_l_100km=3.2,
+             aux_kwh_100km=0.4, recup_kwh_100km=1.1, start_lat=53.08704, start_lon=8.588568,
+             end_lat=53.109781, end_lon=8.258703, short_trip=0, public_stops=1, public_soc_gained=12.0,
+             start_fuel_pct=55.0, end_fuel_pct=48.0)
+    add_trip(conn, vid, started_at="2026-11-25T14:00:00+00:00", ended_at="2026-11-25T14:16:00+00:00",
+             distance_km=6.0, duration_min=16, driving_min=15, avg_speed_kmh=24.0, avg_kwh_100km=42.9,
+             energy_kwh=2.57, start_soc=60.0, end_soc=52.0, start_place="Home St 1", end_place="Shop",
+             short_trip=1, odo_start=3984.0, odo_end=3990.0, fuel_l_100km=0.0, aux_kwh_100km=0.0,
+             recup_kwh_100km=0.0, cost=0.69, start_fuel_pct=48.0, end_fuel_pct=46.0)
+
+
+def test_a_hybrid_export_leads_with_the_apps_phev_layout():
+    conn, vid = setup()
+    hybrid_trips(conn, vid)
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    app = next(csv.reader(io.StringIO(APP_PHEV_HEADER)))
+    header = next(csv.reader(io.StringIO(text)))
+    assert header[:len(app)] == app and header[-1] == "Note"  # the app layout for a fuel car, then Mate's extras
+    row = [r for r in csv.DictReader(io.StringIO(text)) if r["End of trip"] == "15.11.2026 21:19"][0]
+    assert (row["Start mileage in km"], row["End mileage in km"], row["Mileage in km"]) == ("3851", "3911", "60")
+    assert (row["Travel time in minutes"], row["Average speed in km/h"]) == ("46", "79")
+    assert (row["Total cost"], row["Total cost currency"]) == ("5.53", "EUR")
+    assert (row["Average electric consumption in kWh/100km"], row["Average fuel consumption in l/100km"]) == ("11.4", "3.2")
+    assert (row["Average auxiliary consumption in kWh/100km"], row["Average recuperation in kWh/100km"]) == ("0.4", "1.1")
+    assert row["Start address"] == "'@Home" and row["Note"] == "'=petrol day"
+    assert row["Start of trip"] == "15.11.2026 20:33"  # Mate adds the start the app's PHEV layout leaves out
+
+
+def test_a_hybrid_export_imports_back_with_fuel_cost_and_the_note():
+    conn, vid = setup()
+    hybrid_trips(conn, vid)
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    empty, vid2 = setup()
+    r = run(empty, vid2, [f(exporter.trip_file_name(VIN), text)])
+    assert not r["files"][0]["errors"] and r["new"] == 2 and exporter.is_hybrid(empty, vid2)
+    a, b = trips(empty)
+    assert (a["started_at"], a["ended_at"]) == ("2026-11-15T19:33:00+00:00", "2026-11-15T20:19:00+00:00")
+    assert (a["distance_km"], a["duration_min"], a["driving_min"], a["avg_speed_kmh"]) == (60, 46, 44, 79)
+    assert (a["odo_start"], a["odo_end"]) == (3851, 3911)
+    assert (a["avg_kwh_100km"], a["energy_kwh"]) == (11.4, 6.84)
+    assert (a["fuel_l_100km"], a["aux_kwh_100km"], a["recup_kwh_100km"]) == (3.2, 0.4, 1.1)
+    assert (a["start_soc"], a["end_soc"]) == (41, 38)
+    assert (a["start_lat"], a["start_lon"], a["end_lat"], a["end_lon"]) == (53.08704, 8.588568, 53.109781, 8.258703)
+    assert (a["start_place"], a["end_place"], a["note"]) == ("@Home", "Work Rd 2", "=petrol day")
+    assert (a["cost"], a["public_stops"], a["public_soc_gained"], a["short_trip"]) == (5.53, 1, 12.0, 0)
+    assert (b["distance_km"], b["short_trip"], b["fuel_l_100km"], b["cost"]) == (6, 1, 0.0, 0.69)
+    # The imported trips have fuel figures, so the next export keeps the PHEV layout; importing it again changes nothing.
+    again = run(empty, vid2, [f(exporter.trip_file_name(VIN), exporter.trip_csv(empty, vid2, "Europe/Berlin"))])
+    assert (again["new"], again["unchanged"], again["updated"]) == (0, 2, 0)
 
 OLD_HEADER = ("id,vehicle_id,cloud_id,started_at,ended_at,distance_km,duration_min,avg_speed_kmh,avg_kwh_100km,energy_kwh,"
               "start_soc,end_soc,start_place,end_place,note,cost,fuel_l_100km,recup_kwh_100km,aux_kwh_100km,short_trip,"
