@@ -5,8 +5,9 @@ import io
 from skoda_mate import exporter, importer
 
 from .fixtures import VIN
-from .test_importer import HEADER, f, run, setup, trips
+from .test_importer import HEADER, WORK, f, run, setup, trips
 from .test_importer import PHEV_HEADER as APP_PHEV_HEADER
+from .test_importer import csv as app_csv
 
 
 def add_trip(conn, vid, **cols):
@@ -55,13 +56,14 @@ def test_the_export_imports_back_with_every_figure_and_the_note():
     assert not r["files"][0]["errors"] and r["new"] == 2 and r["files"][0]["vin"] == VIN
     a, b = trips(empty)
     assert (a["started_at"], a["ended_at"]) == ("2026-07-01T06:00:00+00:00", "2026-07-01T06:30:00+00:00")  # CEST: 08:00 local
-    assert b["started_at"] == "2026-11-23T06:02:00+00:00"  # minute resolution, like the app's export
+    # Mate's exact UTC columns, not the app's local minute: the seconds come back as well
+    assert (b["started_at"], b["ended_at"]) == ("2026-11-23T06:02:44.974000+00:00", "2026-11-23T06:34:06.972000+00:00")
     assert (b["distance_km"], b["energy_kwh"], b["avg_kwh_100km"], b["start_soc"], b["end_soc"]) == (32, 8.47, 26.5, 47, 36)
     assert (b["start_lat"], b["start_lon"], b["end_lat"], b["end_lon"]) == (53.08704, 8.588568, 53.109781, 8.258703)
     assert (b["odo_start"], b["odo_end"], b["duration_min"], b["driving_min"], b["avg_speed_kmh"]) == (44307, 44339, 31, 31, 61)
     assert (b["start_place"], b["end_place"], b["note"]) == ("@Home", "Work Rd 2", "=my note")  # no apostrophe leaks in
     assert (b["cost"], b["public_stops"], b["public_soc_gained"], b["short_trip"]) == (1.25, 1, 12.0, 0)
-    assert (b["source"], b["energy_basis"], b["approx"]) == ("import", "car", 0)
+    assert (b["source"], b["energy_basis"], b["approx"]) == ("import", None, 0)  # Mate's basis was unknown: it stays so
     assert (a["distance_km"], a["short_trip"], a["note"]) == (30, 1, None)
     again = run(empty, vid2, [f(exporter.trip_file_name(VIN), text)])
     assert (again["new"], again["unchanged"], again["updated"]) == (0, 2, 0)  # importing the export again changes nothing
@@ -153,3 +155,100 @@ def test_the_old_mate_export_still_imports_with_its_iso_timestamps():
     assert (r["note"], r["short_trip"], r["cost"]) == ("=note", 0, 1.25)
     elsewhere, _ = importer.parse_file("x.csv", text, importer.get_tz("America/New_York"))
     assert elsewhere[0]["start"] == r["start"]  # an ISO timestamp is absolute
+
+
+def recorded_trips(conn, vid):
+    """Trips as Mate's recorder stores them: not imported, an estimated one, energy from the battery level."""
+    add_trip(conn, vid, cloud_id="odo-1", started_at="2026-11-20T07:00:00+00:00", ended_at="2026-11-20T07:40:00+00:00",
+             distance_km=35.0, duration_min=40, energy_kwh=7.0, avg_kwh_100km=20.0, energy_basis="soc_delta", approx=1,
+             start_soc=80.0, end_soc=70.0, odo_start=1000.0, odo_end=1035.0, source="recorder", note="estimated one")
+    add_trip(conn, vid, cloud_id="drv-2", started_at="2026-11-21T07:00:12+00:00", ended_at="2026-11-21T07:25:48+00:00",
+             distance_km=20.0, duration_min=26, energy_kwh=4.0, avg_kwh_100km=20.0, energy_basis="soc_delta", approx=0,
+             start_soc=70.0, end_soc=64.0, odo_start=1035.0, odo_end=1055.0, source="recorder", end_place="Work Rd 2")
+
+
+def test_importing_the_export_into_its_own_database_changes_nothing():
+    # The import page says a Mate export can be imported. Into the database it came from, it must not rewrite what
+    # Mate recorded: no estimate turned exact, no energy basis or provenance replaced, no time cut to the minute.
+    conn, vid = setup()
+    recorded_trips(conn, vid)
+    before = trips(conn)
+    r = run(conn, vid, [f(exporter.trip_file_name(VIN), exporter.trip_csv(conn, vid, "Europe/Berlin"))])
+    assert (r["new"], r["updated"], r["unchanged"]) == (0, 0, 2)
+    assert trips(conn) == before
+
+
+def test_a_mate_export_only_fills_what_a_stored_trip_lacks():
+    conn, vid = setup()
+    recorded_trips(conn, vid)
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    conn.execute("UPDATE trips SET end_place=NULL, start_soc=99 WHERE cloud_id='drv-2'")  # changed after the export
+    conn.commit()
+    r = run(conn, vid, [f(exporter.trip_file_name(VIN), text)])
+    assert (r["new"], r["updated"], r["unchanged"]) == (0, 1, 1)
+    t = [x for x in trips(conn) if x["cloud_id"] == "drv-2"][0]
+    assert (t["end_place"], t["start_soc"], t["source"], t["energy_basis"]) == ("Work Rd 2", 99, "recorder", "soc_delta")
+
+
+def test_a_fresh_database_gets_estimates_energy_basis_and_seconds_back():
+    conn, vid = setup()
+    recorded_trips(conn, vid)
+    empty, vid2 = setup()
+    r = run(empty, vid2, [f(exporter.trip_file_name(VIN), exporter.trip_csv(conn, vid, "Europe/Berlin"))])
+    assert r["new"] == 2
+    a, b = trips(empty)
+    assert (a["approx"], a["energy_basis"], a["note"]) == (1, "soc_delta", "estimated one")
+    assert (b["approx"], b["energy_basis"]) == (0, "soc_delta")
+    assert (b["started_at"], b["ended_at"]) == ("2026-11-21T07:00:12+00:00", "2026-11-21T07:25:48+00:00")
+
+
+def test_the_zone_on_the_import_page_cannot_move_a_mate_export():
+    # Downloaded without ?tz (UTC local columns), imported with another zone: the exact UTC columns decide.
+    conn, vid = setup()
+    recorded_trips(conn, vid)
+    text = exporter.trip_csv(conn, vid)
+    empty, vid2 = setup()
+    run(empty, vid2, [f(exporter.trip_file_name(VIN), text)], tz="America/New_York")
+    assert [t["started_at"] for t in trips(empty)] == ["2026-11-20T07:00:00+00:00", "2026-11-21T07:00:12+00:00"]
+    run(conn, vid, [f(exporter.trip_file_name(VIN), text)], tz="Asia/Tokyo")
+    assert len(trips(conn)) == 2 and trips(conn)[1]["started_at"] == "2026-11-21T07:00:12+00:00"
+
+
+def test_two_trips_in_the_repeated_dst_hour_import_back_apart():
+    conn, vid = setup()
+    add_trip(conn, vid, started_at="2026-10-25T00:30:00+00:00", ended_at="2026-10-25T00:40:00+00:00", distance_km=8.0)
+    add_trip(conn, vid, started_at="2026-10-25T01:30:00+00:00", ended_at="2026-10-25T01:40:00+00:00", distance_km=9.0)
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    assert [r["Start of trip"] for r in csv.DictReader(io.StringIO(text))] == ["25.10.2026 02:30"] * 2  # local: the same
+    empty, vid2 = setup()
+    r = run(empty, vid2, [f(exporter.trip_file_name(VIN), text)])
+    assert r["new"] == 2
+    assert [t["started_at"] for t in trips(empty)] == ["2026-10-25T00:30:00+00:00", "2026-10-25T01:30:00+00:00"]
+
+
+def test_app_rows_starting_in_the_same_minute_do_not_fail_the_import():
+    # The app's own file has no UTC column: two trips at 02:30 on the night the clocks go back read as one start time.
+    # Both are kept (one an hour off) rather than the whole import failing on the unique trip id.
+    first = '"25.10.2026 02:30","25.10.2026 02:40","","","","","","8","100","108","10","10","48","","","","","0","0","false"'
+    second = '"25.10.2026 02:30","25.10.2026 02:45","","","","","","12","108","120","15","15","48","","","","","0","0","false"'
+    conn, vid = setup()
+    dry = run(conn, vid, [f("tripStatistics_x.csv", app_csv(first, second))], dry=True)
+    r = run(conn, vid, [f("tripStatistics_x.csv", app_csv(first, second))])
+    assert dry["new"] == r["new"] == 2
+    assert len({t["cloud_id"] for t in trips(conn)}) == 2
+
+
+def test_trips_without_a_distance_are_not_exported():
+    conn, vid = setup()
+    add_trip(conn, vid, started_at="2026-11-01T10:00:00+00:00", ended_at="2026-11-01T10:05:00+00:00", distance_km=0.0)
+    add_trip(conn, vid, started_at="2026-11-02T10:00:00+00:00", ended_at="2026-11-02T10:05:00+00:00", distance_km=None)
+    add_trip(conn, vid, started_at="2026-11-03T10:00:00+00:00", ended_at="2026-11-03T10:25:00+00:00", distance_km=12.0)
+    rows = list(csv.DictReader(io.StringIO(exporter.trip_csv(conn, vid))))
+    assert [r["Distance in km"] for r in rows] == ["12"]
+
+
+def test_the_apps_text_keeps_a_leading_apostrophe():
+    # Only Mate escapes formulas with an apostrophe; in the app's file it is the user's own text.
+    row = f'"01.07.2026 08:00","01.07.2026 08:30","","\'-5 °C test",{WORK},"","","30","1000","1030","28","30","60","","","","","0","0","false"'
+    rows, rep = importer.parse_file("tripStatistics_x.csv", app_csv(row), importer.get_tz("Europe/Berlin"))
+    assert not rep.errors and rows[0]["start_place"] == "'-5 °C test"

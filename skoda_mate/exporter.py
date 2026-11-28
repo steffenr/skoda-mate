@@ -3,12 +3,17 @@ through the dashboard (importer.py) and a spreadsheet opens it without renaming 
 
 The app writes two layouts: the English one for battery-electric cars, the PHEV one for cars that burn fuel (issue
 #11). Mate recognises a fuel car by its own fuel figures and leads with that layout. Each layout then carries the
-columns the app leaves out (cost/fuel for the English one; start time, addresses, coordinates, SoC and Mate's note for
-the PHEV one), so an export imports back without losing anything. The note is imported only for trips Mate adds, so
-re-importing never overwrites a note that was edited after the export.
+columns the app leaves out (cost/fuel for the English one; start time, addresses, coordinates and SoC for the PHEV
+one), so an export imports back without losing anything.
 
-Times are local wall-clock times without a zone, exactly like the app's export. The caller passes the zone (`?tz=` on
-the export link): it is the same zone the import page offers, so an export imports back to the minute it was recorded.
+Both layouts end with Mate's own columns (MATE_EXTRA). Their presence tells the importer that the file is Mate's, not
+the app's: it then restores what Mate knew (estimated trips, how the energy was obtained, the note) and never treats
+the file as a better source than the database it came from.
+
+The app's time columns are local wall-clock times without a zone, exactly like the app's export; the caller passes the
+zone (`?tz=` on the export link). They are for people and spreadsheets. The importer reads the exact UTC columns
+instead, so neither the zone chosen on the import page nor the repeated hour at the end of daylight saving time can
+move a trip.
 """
 from __future__ import annotations
 
@@ -20,22 +25,25 @@ from .costs import load_tariff
 from .importer import get_tz
 from .presenters import csv_cell
 
-# The MyŠkoda app's English trip export, then the app's further figures and Mate's own note.
+# Mate's own columns, last in both layouts. "Note" stays the last column.
+MATE_EXTRA = ("Start of trip (UTC)", "End of trip (UTC)", "Estimated", "Energy basis", "Note")
+
+# The MyŠkoda app's English trip export, then the app's further figures and Mate's own columns.
 HEADER = (
     "Start of trip", "End of trip", "Classification", "Start address", "End address", "Start coordinates",
     "End coordinates", "Distance in km", "Start odometer in km", "End odometer in km", "Driving time in minutes",
     "Travel time in minutes", "Average speed in km/h", "Electricity consumption in kWh",
     "Average electricity consumption in kWh/100km", "Start SoC in %", "End SoC in %", "Public charging stops",
     "Public charge SoC gained in %", "Short trip", "Total cost", "Average fuel consumption in l/100km",
-    "Average auxiliary consumption in kWh/100km", "Average recuperation in kWh/100km", "Note",
+    "Average auxiliary consumption in kWh/100km", "Average recuperation in kWh/100km", *MATE_EXTRA,
 )
 
-# The app's PHEV export (no start time, no addresses, no SoC), then the English columns the PHEV layout omits and the
-# note, so an export of a fuel car also imports back completely.
+# The app's PHEV export (no start time, no addresses, no SoC), then the English columns the PHEV layout omits and
+# Mate's own columns, so an export of a fuel car also imports back completely.
 PHEV_EXTRA = (
     "Start of trip", "Start address", "End address", "Start coordinates", "End coordinates", "Driving time in minutes",
     "Electricity consumption in kWh", "Start SoC in %", "End SoC in %", "Public charging stops",
-    "Public charge SoC gained in %", "Short trip", "Note",
+    "Public charge SoC gained in %", "Short trip", *MATE_EXTRA,
 )
 PHEV_HEADER = (
     "End of trip", "Start mileage in km", "End mileage in km", "Mileage in km", "Travel time in minutes",
@@ -57,14 +65,23 @@ def _n(v) -> str:
     return f"{f:.6f}".rstrip("0").rstrip(".")
 
 
+def _utc(iso) -> datetime | None:
+    if not iso:
+        return None
+    d = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    return d.replace(tzinfo=UTC) if d.tzinfo is None else d.astimezone(UTC)
+
+
 def _local(iso, tz) -> str:
     """A stored UTC timestamp -> the app's local "DD.MM.YYYY HH:MM" (the export carries no zone)."""
-    if not iso:
-        return ""
-    d = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
-    if d.tzinfo is None:
-        d = d.replace(tzinfo=UTC)
-    return d.astimezone(tz).strftime("%d.%m.%Y %H:%M")
+    d = _utc(iso)
+    return d.astimezone(tz).strftime("%d.%m.%Y %H:%M") if d else ""
+
+
+def _exact(iso) -> str:
+    """A stored timestamp -> ISO-8601 UTC with its seconds, as stored (the importer's exact time)."""
+    d = _utc(iso)
+    return d.isoformat() if d else ""
 
 
 def _xy(lat, lon) -> str:
@@ -93,10 +110,15 @@ def is_hybrid(conn, vid: int) -> bool:
 
 
 def _trips(conn, vid: int):
-    # A trip without both times cannot be a row of the app's export (nor be imported): leave it out rather than write
-    # a row the importer would reject.
+    # A row of the app's export is a finished drive: both times and a distance. Anything else (a trip still open, a
+    # 0 km entry) would be dropped by the importer, so it is left out rather than written as a row that cannot come back.
     return conn.execute("SELECT * FROM trips WHERE vehicle_id=? AND started_at IS NOT NULL AND ended_at IS NOT NULL "
-                        "ORDER BY started_at", (vid,))
+                        "AND distance_km > 0 ORDER BY started_at", (vid,))
+
+
+def _mate_cells(t) -> list[str]:
+    return [_exact(t["started_at"]), _exact(t["ended_at"]), "true" if t["approx"] else "false",
+            t["energy_basis"] or "", csv_cell(t["note"])]
 
 
 def _app_row(t, tz) -> list[str]:
@@ -106,7 +128,7 @@ def _app_row(t, tz) -> list[str]:
         _n(t["distance_km"]), _n(t["odo_start"]), _n(t["odo_end"]), _n(t["driving_min"]), _n(t["duration_min"]),
         _n(t["avg_speed_kmh"]), _n(t["energy_kwh"]), _n(t["avg_kwh_100km"]), _n(t["start_soc"]), _n(t["end_soc"]),
         _n(t["public_stops"]), _n(t["public_soc_gained"]), "true" if t["short_trip"] else "false", _n(t["cost"]),
-        _n(t["fuel_l_100km"]), _n(t["aux_kwh_100km"]), _n(t["recup_kwh_100km"]), csv_cell(t["note"]),
+        _n(t["fuel_l_100km"]), _n(t["aux_kwh_100km"]), _n(t["recup_kwh_100km"]), *_mate_cells(t),
     ]
 
 
@@ -119,7 +141,7 @@ def _phev_row(t, tz, currency: str) -> list[str]:
         _local(t["started_at"], tz), csv_cell(t["start_place"]), csv_cell(t["end_place"]),
         _xy(t["start_lat"], t["start_lon"]), _xy(t["end_lat"], t["end_lon"]), _n(t["driving_min"]),
         _n(t["energy_kwh"]), _n(t["start_soc"]), _n(t["end_soc"]), _n(t["public_stops"]), _n(t["public_soc_gained"]),
-        "true" if t["short_trip"] else "false", csv_cell(t["note"]),
+        "true" if t["short_trip"] else "false", *_mate_cells(t),
     ]
 
 
@@ -136,4 +158,4 @@ def trip_csv(conn, vid: int, tz_name: str = "UTC") -> str:
     return buf.getvalue()
 
 
-__all__ = ["HEADER", "PHEV_HEADER", "is_hybrid", "trip_csv", "trip_file_name"]
+__all__ = ["HEADER", "MATE_EXTRA", "PHEV_HEADER", "is_hybrid", "trip_csv", "trip_file_name"]

@@ -321,9 +321,9 @@ export default async function settings(root, ctx) {
   function dataCard() {
     const base = `/api/vehicles/${ctx.vid}/export`;
     const link = (what, label) => h('a', { class: 'btn', href: `${base}/${what}.csv`, download: `skoda-mate-${what}.csv` }, icon('download', { size: 16 }), label);
-    // Trips are the app's layout (they import back), with local times and the app's file name: no download attribute,
-    // so the name comes from the Content-Disposition header.
-    const tripsLink = h('a', { class: 'btn', href: `${base}/trips.csv?tz=${encodeURIComponent(f.timeZone())}` }, icon('download', { size: 16 }), t('Trips'));
+    // Trips are the app's layout (they import back), with local times and the app's file name: an empty download
+    // attribute keeps the page (an error is a failed download, not a JSON page) and lets the server's file name win.
+    const tripsLink = h('a', { class: 'btn', href: `${base}/trips.csv?tz=${encodeURIComponent(f.timeZone())}`, download: true }, icon('download', { size: 16 }), t('Trips'));
     return card(t('Data'), h('div', { class: 'stack' },
       h('h3', null, t('Export CSV')),
       h('div', { class: 'row' }, tripsLink, link('charges', t('Charges')), link('events', t('Events')), link('snapshots', t('Readings'))),
