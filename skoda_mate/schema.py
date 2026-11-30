@@ -102,10 +102,16 @@ CREATE TABLE IF NOT EXISTS operations (
 
 # table -> {column: sql type}. Added when missing (older databases).
 EXTRA_COLUMNS: dict[str, dict[str, str]] = {
+    "vehicles": {
+        "drivetrain": "TEXT",  # bev | phev | hev | ice | unknown, cached by profile.py
+        "fuel_type": "TEXT",  # petrol | diesel | cng | lpg
+        "tank_capacity": "REAL", "fuel_unit": "TEXT", "fuel_price": "REAL",
+        "profile_confidence": "TEXT", "profile_seen_at": "TEXT",
+    },
     "snapshots": {
         "charging_rate_kmh": "REAL", "bonnet_open": "INTEGER", "sunroof_open": "INTEGER", "lights_on": "INTEGER",
         "climate_target": "REAL", "outside_temp": "REAL", "plug_connected": "INTEGER", "plug_locked": "INTEGER",
-        "mileage_km": "REAL", "fuel_pct": "REAL", "fuel_range_km": "REAL", "address": "TEXT",
+        "mileage_km": "REAL", "fuel_pct": "REAL", "fuel_range_km": "REAL", "total_range_km": "REAL", "address": "TEXT",
         "in_motion": "INTEGER", "ignition_on": "INTEGER", "reachable": "INTEGER", "battery_protection": "INTEGER",
         "doors_json": "TEXT", "captured_at": "TEXT",
         "charge_error_reason": "TEXT",  # API 1.2.0: why the state is CHARGING_ERROR
@@ -119,8 +125,8 @@ EXTRA_COLUMNS: dict[str, dict[str, str]] = {
         "aux_kwh_100km": "REAL", "short_trip": "INTEGER", "start_lat": "REAL", "start_lon": "REAL",
         "end_lat": "REAL", "end_lon": "REAL", "odo_start": "REAL", "odo_end": "REAL",
         "approx": "INTEGER DEFAULT 0",  # 1 = found from an odometer jump between two parked snapshots
-        "energy_basis": "TEXT",  # how energy_kwh was obtained (soc_delta | fuel | none)
-        "start_fuel_pct": "REAL", "end_fuel_pct": "REAL",
+        "energy_basis": "TEXT",  # how energy_kwh was obtained (soc_delta | fuel | mixed | none)
+        "start_fuel_pct": "REAL", "end_fuel_pct": "REAL", "fuel_l": "REAL",
         # Provenance and the extra figures of the app's CSV export (see importer.py)
         "source": "TEXT", "driving_min": "INTEGER", "public_stops": "INTEGER", "public_soc_gained": "REAL",
         "merged_json": "TEXT",  # the trips this one was merged from (kept so a merge can be undone and a re-import does not re-add them)
@@ -247,6 +253,9 @@ def migrate(conn) -> None:
     conn.executescript(COLUMN_INDEXES)
     dedupe_trips(conn)
     _seed_home_geofence(conn)
+    # A local import avoids a cycle: profile reads the schema's tables, schema fills the new column.
+    from . import profile as profile_mod
+    profile_mod.backfill(conn)
     conn.commit()
 
 
