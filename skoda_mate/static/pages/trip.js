@@ -59,15 +59,17 @@ export default async function trip(root, ctx) {
   // ---- stats
   const cap = ctx.overview?.needs_capacity;
   const p = ctx.overview?.profile || {};
-  const fuelUnit = p.fuel_unit === 'kg' ? 'kg' : 'l';
-  const fuelAmount = (v) => (f.getUnits() === 'mi' ? v / 0.621371 : v);
+  const fuelUnit = f.fuelUnit(p.fuel_unit);
+  // the level rose during the drive: a refuel, so this trip has no fuel use rather than a negative one
+  const refuelled = x.start_fuel_pct != null && x.end_fuel_pct != null && x.end_fuel_pct > x.start_fuel_pct;
   const stats = h('div', { class: 'grid auto' },
     card(null, stat(t('Distance'), f.num(f.toDist(x.distance_km), 1), { unit: f.distUnit(), ic: 'route', sub: x.odo_start != null && x.odo_end != null ? `${t('Odometer')} ${f.num(f.toDist(x.odo_start), 0)} → ${f.num(f.toDist(x.odo_end), 0)}` : null })),
     card(null, stat(t('Duration'), tilde + f.duration(x.duration_min), { ic: 'clock', sub: approx ? t('estimated') : null })),
     card(null, stat(t('Average speed'), x.avg_speed_kmh != null ? tilde + f.num(f.toDist(x.avg_speed_kmh), 0) : '–', { unit: x.avg_speed_kmh != null ? (f.getUnits() === 'mi' ? 'mph' : 'km/h') : null, ic: 'gauge', sub: speedBad ? t('looks implausible') : null })),
     x.energy_kwh != null ? card(null, stat(t('Energy'), f.num(x.energy_kwh, 1), { unit: 'kWh', ic: 'bolt', sub: x.energy_basis === 'mixed' ? t('battery and fuel') : t('estimated from battery level') })) : null,
     x.avg_kwh_100km != null ? card(null, stat(t('Consumption'), f.num(f.getUnits() === 'mi' ? x.avg_kwh_100km / 0.621371 : x.avg_kwh_100km, 1), { unit: f.consUnit(), ic: 'leaf' })) : null,
-    x.fuel_l != null ? card(null, stat(t('Fuel'), f.num(fuelAmount(x.fuel_l), 1), { unit: fuelUnit, ic: 'fuel', sub: x.fuel_l_100km != null ? `${f.num(fuelAmount(x.fuel_l_100km), 1)} ${fuelUnit}/100 km` : null })) : null,
+    x.fuel_l != null ? card(null, stat(t('Fuel'), f.num(x.fuel_l, 1), { unit: fuelUnit, ic: 'fuel', sub: x.fuel_l_100km != null ? f.fuelCons(x.fuel_l_100km, p.fuel_unit) : null }))
+      : refuelled ? card(null, stat(t('Fuel'), '–', { ic: 'fuel', sub: t('Refuelled during this trip, so its fuel use is not counted.') })) : null,
     card(null, stat(t('Cost'), x.cost != null ? f.money(x.cost, ctx.currency) : '–', { ic: 'coin',
       sub: x.cost_partial ? t('some prices missing')
         : x.electric_cost != null && x.fuel_cost != null ? `${t('Electric')} ${f.money(x.electric_cost, ctx.currency)} · ${t('Fuel')} ${f.money(x.fuel_cost, ctx.currency)}`
