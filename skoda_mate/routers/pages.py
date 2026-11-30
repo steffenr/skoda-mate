@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from .. import __version__
 from ..deps import ContextDep
@@ -12,6 +12,7 @@ from ..deps import ContextDep
 router = APIRouter()
 HERE = Path(__file__).resolve().parent.parent
 INDEX, LOGIN, SETUP = (HERE / n for n in ("index.html", "login.html", "setup.html"))
+TOUCH_ICON = HERE / "static" / "apple-touch-icon.png"
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -41,6 +42,13 @@ def setup_page(request: Request, ctx: ContextDep):
     if ctx.auth.enabled and not ctx.has_session(request):
         return RedirectResponse("/login", status_code=303)
     return SETUP.read_text()
+
+
+@router.get("/apple-touch-icon.png", include_in_schema=False)
+@router.get("/apple-touch-icon-precomposed.png", include_in_schema=False)
+def touch_icon():
+    """Home-screen icon. iOS also asks for it at these root paths, without a session, so they are public."""
+    return FileResponse(TOUCH_ICON, media_type="image/png")
 
 
 @router.get("/health")

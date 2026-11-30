@@ -55,6 +55,18 @@ def test_first_run_redirects_to_setup():
         assert c.post("/api/login", json={"email": "a@b.io", "password": "x"}).status_code == 404
 
 
+def test_home_screen_icon_is_public_and_linked():
+    app, _ = make_app()
+    with client_for(app) as c:
+        sign_up(c)
+        c.post("/api/logout")
+        for path in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/static/apple-touch-icon.png"):
+            r = c.get(path)
+            assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+            assert r.content.startswith(b"\x89PNG")
+        assert 'rel="apple-touch-icon"' in c.get("/login").text
+
+
 def test_login_flow_and_guard():
     app, _ = make_app()
     with client_for(app) as c:

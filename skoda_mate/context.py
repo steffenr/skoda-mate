@@ -27,7 +27,8 @@ from .secrets_store import SecretBox
 
 _LOG = logging.getLogger(__name__)
 # Pages decide for themselves (they redirect); static assets carry no data; everything else is guarded.
-PUBLIC = {"/", "/health", "/login", "/setup", "/api/login", "/api/logout"}
+PUBLIC = {"/", "/health", "/login", "/setup", "/api/login", "/api/logout",
+          "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}
 
 
 def is_https(request: Request) -> bool:
