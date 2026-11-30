@@ -426,7 +426,7 @@ computations for an ICE and adds the fuel extras without reading a non-existent 
 
 ## 13. Demo and fixtures
 
-`DEMO_CARS` keeps its meaning: `1` is the Enyaq, `2` adds the second BEV, `3` adds a PHEV and a diesel. The demo
+`DEMO_CARS` keeps its meaning: `1` is the Enyaq, `2` adds the second BEV, `3` shows the Enyaq with a PHEV and a diesel. The demo
 uses the real recorder, so the profile is derived exactly as in production. The PHEV demo alternates electric, fuel and
 mixed trips; the diesel demo has fuel-only trips and AdBlue range. `DemoApi` returns `fuelStatus` for both and no
 `charging` part for the diesel.
@@ -454,11 +454,11 @@ uses; tests never hand-write a profile column just to make a page render.
 
 - `uv run --extra dev pytest -q` covers profile, normalise, recorder, costs, stats, API, export/import and HA.
 - `uv run --extra dev ruff check` and `uv run --extra dev mypy` stay clean.
-- `node --test scripts/dom-smoke/capabilities.test.mjs` covers the pure navigation helper.
+- `node unit.mjs` (in `scripts/dom-smoke`) covers the pure navigation helper.
 - `BASE=http://localhost:8766 node browser_e2e.mjs` covers BEV, PHEV and diesel menus, direct links, Overview, trip
   detail and Fuel.
 - `i18n_extract.mjs --check`, `i18n_coverage.mjs` and `scripts/i18n_backend.py` cover every new string.
-- The demo smoke uses `DEMO=1 DEMO_CARS=4` and a scratch database; no live `data/` database is touched.
+- The demo smoke uses `DEMO=1 DEMO_CARS=3` and a scratch database; no live `data/` database is touched.
 
 ## 16. Delivery
 

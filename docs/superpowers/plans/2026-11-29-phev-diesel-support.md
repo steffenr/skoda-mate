@@ -10,6 +10,16 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-29-phev-diesel-support.md`
 
+> **As implemented (PR #59).** Every task landed. Where the code differs from the task text below, the code wins:
+> - The `/api/vehicles/{vid}/fuel` endpoint lives in `routers/reports.py` next to `/battery`, not in a new `routers/fuel.py`.
+>   It also returns the fuel months, fuel totals, currency and AdBlue range.
+> - The capability tests are in `scripts/dom-smoke/unit.mjs`, which CI runs, not in a separate `capabilities.test.mjs`.
+>   `lib/capabilities.js` also makes a detail view (`#/charges/5`) inherit its section's requirement.
+> - `DEMO_CARS=3` seeds the Enyaq, a Superb PHEV and an Octavia diesel (no `DEMO_CARS=4`). `browser_e2e.mjs` runs its
+>   PHEV and diesel checks only against that demo.
+> - The trip CSV gains a `Fuel used` column (Mate's own columns, before `Note`); fuel cost without a fuel price is
+>   unknown (`null`), never `0`.
+
 ## Global Constraints
 
 - **No new network calls.** Everything comes from data Mate already polls. Tests use fixtures, never the network.
@@ -41,11 +51,9 @@ These are the five input classes most likely to produce a plausible but wrong re
 **New**
 
 - `skoda_mate/profile.py` — `VehicleProfile`, `derive`, `refresh`, `load`, `backfill`, `as_dict`. One responsibility: capability classification and cache.
-- `skoda_mate/routers/fuel.py` — the `/api/vehicles/{vid}/fuel` endpoint; reads snapshots and trips, writes nothing.
-- `skoda_mate/static/lib/capabilities.js` — `allowed(page, profile)` and `visiblePages(pages, profile)`, pure and Node-testable.
-- `skoda_mate/static/pages/fuel.js` — the Fuel page.
+- `skoda_mate/static/lib/capabilities.js` — `allowed(page, profile, pages)` and `visiblePages(pages, profile)`, pure and Node-testable (tests in `scripts/dom-smoke/unit.mjs`).
+- `skoda_mate/static/pages/fuel.js` — the Fuel page (endpoint in `routers/reports.py`).
 - `tests/test_profile.py` — classification, units, cache, backfill.
-- `scripts/dom-smoke/capabilities.test.mjs` — pure capability tests.
 
 **Modified**
 
@@ -470,7 +478,7 @@ git commit -m "feat: expose vehicle profile and fuel data"
 - Modify: `skoda_mate/demo.py`, `skoda_mate/web.py`, `tests/test_demo.py`
 
 **Interfaces:**
-- `DEMO_CARS=3` adds a PHEV; `DEMO_CARS=4` adds a diesel; `1` and `2` keep their current meaning.
+- `DEMO_CARS=3` seeds the Enyaq, a PHEV and a diesel; `1` and `2` keep their current meaning.
 - `demo.seed_phev(...)` and `demo.seed_diesel(...)` write through `recorder.ingest`; `demo.vehicle_response` accepts `fuel_pct`, `car_type` and `engine_type`.
 
 - [ ] **Step 1: Write the failing demo tests**
