@@ -75,12 +75,18 @@ def fuel(vid: int, ctx: ContextDep, hours: int = Query(168, ge=1, le=24 * 365)):
     history = rows(ctx.conn.execute(
         "SELECT recorded_at t, fuel_pct, fuel_range_km FROM snapshots WHERE vehicle_id=? AND recorded_at>=? "
         "AND fuel_pct IS NOT NULL ORDER BY recorded_at", (vid, cutoff)))
+    tariff = ctx.tariff()
+    tot = stats.totals(ctx.conn, vid, tariff)
+    fuel_months = [{k: m[k] for k in ("month", "km", "fuel_l", "fuel_km", "fuel_l_100km", "fuel_cost")}
+                   for m in stats.monthly(ctx.conn, vid, tariff) if m["fuel_km"]]
     return {"available": True, "drivetrain": p.drivetrain, "fuel_type": p.fuel_type, "fuel_unit": p.fuel_unit,
             "fuel_pct": snap["fuel_pct"] if snap else None,
             "fuel_range_km": snap["fuel_range_km"] if snap else None,
             "total_range_km": snap["total_range_km"] if snap else None,
+            "adblue_range_km": (store.load_sections(ctx.conn, vid).get("fuel") or {}).get("adblue_range_km"),
             "tank_capacity": recorder.tank_capacity(ctx.conn, vid), "fuel_price": recorder.fuel_price(ctx.conn, vid),
-            "history": history}
+            "history": history, "monthly": fuel_months, "currency": tariff["currency"],
+            "totals": {k: tot[k] for k in ("fuel_l", "fuel_l_100km", "fuel_cost")}}
 
 
 @router.get("/api/vehicles/{vid}/history")

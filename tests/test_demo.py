@@ -53,6 +53,10 @@ def test_demo_three_cars_cover_bev_phev_and_diesel():
         assert fuel["available"] is True and fuel["fuel_unit"] == "l" and fuel["tank_capacity"] == 55
         assert fuel["fuel_range_km"] and fuel["total_range_km"] == fuel["fuel_range_km"]
         assert fuel["history"] and all(s["fuel_range_km"] for s in fuel["history"])
+        # the Fuel page's month table and totals come with it, in the car's unit and currency
+        assert fuel["monthly"] and all({"month", "fuel_l", "fuel_km", "fuel_l_100km", "fuel_cost"} <= set(m) for m in fuel["monthly"])
+        assert fuel["totals"]["fuel_l"] > 0 and fuel["totals"]["fuel_l_100km"] > 0 and fuel["currency"]
+        assert "adblue_range_km" in fuel
         assert c.get(f"/api/vehicles/{cars['Demo Enyaq']['id']}/fuel").json()["available"] is False
         assert c.get(f"/api/vehicles/{diesel['id']}/battery").json()["available"] is False
         trips = c.get(f"/api/vehicles/{diesel['id']}/trips?limit=500").json()["items"]
