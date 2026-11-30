@@ -19,7 +19,7 @@ class Config:
     api_token: str = ""  # optional: scripts may send "Authorization: Bearer <token>" instead of a session
     cookie_secure: bool = False  # set true when served over HTTPS
     setup_code: str = ""  # optional: your own first-run setup code instead of a generated one (asked only from public addresses)
-    demo_cars: int = 1  # DEMO_CARS=2 adds a second fictional car to the demo, to try switching between cars
+    demo_cars: int = 1  # DEMO_CARS=2: a second fictional Enyaq, to try the car switcher; 3: the Enyaq, a PHEV and a diesel
     demo: bool = False  # DEMO=1: a fictional car and 60 days of history, no account, no network (try it / develop)
 
     @classmethod

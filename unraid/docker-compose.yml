@@ -27,7 +27,7 @@ services:
       API_TOKEN: ""                 # optional bearer token, so scripts can use the JSON API without a session
       SETUP_CODE: ""                # optional: your own first-run setup code (then no setup-code.txt is written)
       DEMO: ""                      # "1": fictional car with 60 days of history, no account, no network
-      DEMO_CARS: "1"                # "2": a second fictional car, to try the car switcher
+      DEMO_CARS: "1"                # "2": a second fictional car, to try the car switcher; "3": a BEV, a PHEV and a diesel
       # MQTT (Home Assistant) is set up in the dashboard, which replaces these. Only uncomment to preset a broker:
       # MQTT_HOST: "192.168.1.10"
       # MQTT_PORT: "1883"           # never leave this empty: the app needs a number here

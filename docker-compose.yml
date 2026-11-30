@@ -23,4 +23,4 @@ services:
       MQTT_PASSWORD: ${MQTT_PASSWORD:-}
       MQTT_PREFIX: ${MQTT_PREFIX:-skoda_mate}
       DEMO: ${DEMO:-}                   # "1": fictional car and history, no account (see README)
-      DEMO_CARS: ${DEMO_CARS:-1}        # "2": a second fictional car, to try the car switcher
+      DEMO_CARS: ${DEMO_CARS:-1}        # "2": a second fictional car, to try the car switcher; "3": a BEV, a PHEV and a diesel

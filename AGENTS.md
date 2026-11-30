@@ -16,7 +16,8 @@
 - Lint and types, both gates: `uv run --extra dev ruff check` and `uv run --extra dev mypy` (49 source files).
 - Node 26 for everything under `scripts/dom-smoke` (`.nvmrc`; CI reads the same file). The app itself ships no Node code.
 - Demo server (fictional car, no account, no network):
-  `DEMO=1 DB_PATH=<scratch>/demo.db uv run uvicorn --factory skoda_mate.web:app --port 8766` (add `DEMO_CARS=2` for two cars).
+  `DEMO=1 DB_PATH=<scratch>/demo.db uv run uvicorn --factory skoda_mate.web:app --port 8766` (add `DEMO_CARS=2` for two cars, or `DEMO_CARS=3` for a BEV, a PHEV and a diesel; `browser_e2e.mjs` needs `3` for
+  its PHEV and diesel checks and skips them otherwise).
 - Frontend checks, against a demo server, from `scripts/dom-smoke` (`npm install` once; Chromium at
   `/Applications/Chromium.app` or `CHROME=`):
   `BASE=http://localhost:8766 node browser_e2e.mjs` (phone fit + click-through), `node longrun.mjs` (tick loop, back-off,

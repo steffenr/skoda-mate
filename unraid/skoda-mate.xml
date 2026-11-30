@@ -51,5 +51,5 @@ proxy's network instead of the example range.</Description>
   <Config Name="API token" Target="API_TOKEN" Default="" Mode="" Description="Optional bearer token for scripts calling the JSON API. Empty = off." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Setup code" Target="SETUP_CODE" Default="" Mode="" Description="Optional: your own one-time first-run setup code. Empty = generated and written to setup-code.txt in the data path." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Demo mode" Target="DEMO" Default="" Mode="" Description="'1' runs a fictional car with 60 days of history - no account, no network. Handy for a first look." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
-  <Config Name="Demo cars" Target="DEMO_CARS" Default="1" Mode="" Description="Number of fictional cars in demo mode (2 tries the car switcher)." Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
+  <Config Name="Demo cars" Target="DEMO_CARS" Default="1" Mode="" Description="Number of fictional cars in demo mode (2 tries the car switcher, 3 adds a plug-in hybrid and a diesel)." Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
 </Container>

@@ -122,7 +122,8 @@ host's LAN IP, not `localhost` — inside Mate's container that is Mate itself. 
 ## 7. Trial run without a car
 
 Set *Demo mode* (`DEMO=1`) in the template or compose file and restart: a fictional Enyaq with 60 days of history
-appears, no account, no network. `DEMO_CARS=2` adds a second car. Clear it again afterwards.
+appears, no account, no network. `DEMO_CARS=2` adds a second car; `DEMO_CARS=3` shows the Enyaq with a plug-in hybrid and a diesel. Clear it
+again afterwards.
 
 ## 8. Community Applications submission
 

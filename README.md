@@ -199,7 +199,7 @@ The API returns **one live reading per request** and a short command list. It ha
 | `COOKIE_SECURE` | off | `true` forces the `Secure` flag on the session cookie (HTTPS). |
 | `API_TOKEN` | unset | Bearer token so scripts can call the JSON API without a session. |
 | `SETUP_CODE` | generated | Your own first-run setup code; then no `setup-code.txt` is written. |
-| `DEMO` / `DEMO_CARS` | off / `1` | Fictional car(s) with 60 days of history, no account, no network. `DEMO_CARS=2` adds a second Enyaq; `DEMO_CARS=3` adds a PHEV and a diesel. |
+| `DEMO` / `DEMO_CARS` | off / `1` | Fictional car(s) with 60 days of history, no account, no network. `DEMO_CARS=2` adds a second Enyaq; `DEMO_CARS=3` gives the Enyaq, a PHEV and a diesel instead. |
 | `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` | unset, `1883`, empty | Home Assistant fallback for older installs; dashboard settings win. |
 | `MQTT_PREFIX` | `skoda_mate` | Discovery and topic prefix. |
 
