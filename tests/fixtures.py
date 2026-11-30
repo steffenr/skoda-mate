@@ -77,3 +77,50 @@ def bev(**over):
         else:
             node[keys[-1]] = value
     return d
+
+# A plug-in hybrid: electric range lives in `charging`, the authoritative total and the fuel level in `fuelStatus`.
+PHEV = copy.deepcopy(BEV)
+PHEV["vehicle"]["name"] = "Superb iV"
+PHEV["errors"] = [e for e in PHEV["errors"] if e["type"] != "FUEL_STATUS_UNSUPPORTED"]
+PHEV["vehicle"]["charging"]["status"]["battery"] = {
+    "stateOfChargeInPercent": 80, "remainingCruisingRangeInMeters": 55000}
+PHEV["vehicle"]["fuelStatus"] = {
+    "carType": "HYBRID", "totalRangeInKm": 600, "carCapturedTimestamp": TS,
+    "primaryEngineRange": {"engineType": "ELECTRIC", "currentSoCInPercent": 80,
+                           "remainingRangeInKm": 55},
+    "secondaryEngineRange": {"engineType": "GASOLINE", "currentFuelLevelInPercent": 40,
+                             "remainingRangeInKm": 500},
+}
+
+DIESEL = copy.deepcopy(ICE)
+DIESEL["vehicle"]["name"] = "Octavia 2.0 TDI"
+
+
+def phev(**over):
+    """Deep copy of the PHEV response with dotted-path overrides."""
+    d = copy.deepcopy(PHEV)
+    for path, value in over.items():
+        node = d["vehicle"]
+        keys = path.split(".")
+        for k in keys[:-1]:
+            node = node[k]
+        if value is None:
+            node.pop(keys[-1], None)
+        else:
+            node[keys[-1]] = value
+    return d
+
+
+def diesel(**over):
+    """Deep copy of the diesel response with dotted-path overrides."""
+    d = copy.deepcopy(DIESEL)
+    for path, value in over.items():
+        node = d["vehicle"]
+        keys = path.split(".")
+        for k in keys[:-1]:
+            node = node[k]
+        if value is None:
+            node.pop(keys[-1], None)
+        else:
+            node[keys[-1]] = value
+    return d

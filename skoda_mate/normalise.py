@@ -82,7 +82,7 @@ def parse(resp: dict, now_iso: str) -> Parsed:
         p.operation_params = {o["name"]: [x.get("name") for x in o["vehicleDependentParameters"] if x.get("name")]
                               for o in ops if isinstance(o.get("vehicleDependentParameters"), list)}
 
-    snap: dict = {}
+    snap: dict = {"range_km": None, "total_range_km": None}
     ch, fuel, st, ac, aux, vent = (v.get(k) for k in ("charging", "fuelStatus", "status", "airConditioning",
                                                       "auxiliaryHeating", "activeVentilation"))
     park, odo = v.get("parkingPosition"), v.get("odometer")
@@ -127,8 +127,9 @@ def parse(resp: dict, now_iso: str) -> Parsed:
         prim, sec = fuel.get("primaryEngineRange") or {}, fuel.get("secondaryEngineRange") or {}
         fuelish = next((e for e in (prim, sec) if e.get("currentFuelLevelInPercent") is not None), {})
         snap.update({"fuel_pct": fuelish.get("currentFuelLevelInPercent"), "fuel_range_km": fuelish.get("remainingRangeInKm")})
-        if snap.get("range_km") is None:  # BEV range lives in `charging`; for ICE/hybrid use the total
-            snap["range_km"] = fuel.get("totalRangeInKm")
+        # The API's total is authoritative; never add it to the electric range. An electric-only car falls
+        # back to its battery range below.
+        snap["total_range_km"] = fuel.get("totalRangeInKm")
         p.sections["fuel"] = {"car_type": fuel.get("carType"), "total_range_km": fuel.get("totalRangeInKm"),
                               "adblue_range_km": fuel.get("adBlueRange"), "primary": _engine(prim),
                               "secondary": _engine(sec), "captured_at": fuel.get("carCapturedTimestamp")}
@@ -199,6 +200,9 @@ def parse(resp: dict, now_iso: str) -> Parsed:
                                                                        "target_soc": cur.get("targetStateOfChargeInPercent"),
                                                                        "next_charging_time": cur.get("nextChargingTime")},
                                   "captured_at": cp.get("carCapturedTimestamp")}
+
+    if fuel is None and ch is not None:
+        snap["total_range_km"] = snap.get("range_km")
 
     # --- info
     p.sections["info"] = {"vin": v.get("vin"), "name": v.get("name"), "license_plate": v.get("licensePlate"),

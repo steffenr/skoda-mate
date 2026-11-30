@@ -1,6 +1,6 @@
 from skoda_mate import normalise as n
 
-from .fixtures import BEV, ICE, bev
+from .fixtures import BEV, DIESEL, ICE, PHEV, bev
 
 NOW = "2026-11-23T07:05:00+00:00"
 
@@ -51,7 +51,8 @@ def test_in_motion_has_no_coordinates():
 def test_ice_vehicle():
     p = n.parse(ICE, NOW)
     s = p.snapshot
-    assert s["fuel_pct"] == 62 and s["fuel_range_km"] == 640 and s["range_km"] == 640 and "charging" not in s
+    assert s["fuel_pct"] == 62 and s["fuel_range_km"] == 640 and s["range_km"] is None
+    assert s["total_range_km"] == 640 and "charging" not in s
     assert p.sections["fuel"]["adblue_range_km"] == 4000 and p.sections["aux"]["duration_s"] == 1800
     assert s["aux_state"] == "OFF" and s["vent_state"] == "OFF" and p.part_state["charging"] == "unsupported"
     assert p.operations == ["startAuxiliaryHeating", "stopAuxiliaryHeating"]
@@ -60,6 +61,27 @@ def test_ice_vehicle():
 def test_hybrid_keeps_battery_range_and_fuel():
     d = n.parse({"vehicle": {**BEV["vehicle"], "fuelStatus": ICE["vehicle"]["fuelStatus"]}, "errors": []}, NOW)
     assert d.snapshot["range_km"] == 251.0 and d.snapshot["fuel_pct"] == 62 and d.snapshot["soc"] == 55
+    assert d.snapshot["total_range_km"] == 640
+
+
+def test_phev_keeps_electric_and_total_range_apart():
+    p = n.parse(PHEV, NOW)
+    assert p.snapshot["range_km"] == 55.0
+    assert p.snapshot["total_range_km"] == 600
+    assert p.snapshot["fuel_pct"] == 40
+    assert p.snapshot["fuel_range_km"] == 500
+
+
+def test_diesel_has_total_range_but_no_electric_range():
+    p = n.parse(DIESEL, NOW)
+    assert p.snapshot["range_km"] is None
+    assert p.snapshot["total_range_km"] == 640
+    assert p.snapshot["fuel_pct"] == 62
+
+
+def test_bev_total_range_falls_back_to_electric_range():
+    p = n.parse(BEV, NOW)
+    assert p.snapshot["range_km"] == p.snapshot["total_range_km"] == 251.0
 
 
 def test_operations_unknown_vs_empty():
