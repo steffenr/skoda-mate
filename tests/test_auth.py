@@ -328,6 +328,15 @@ def test_security_headers_and_csp():
             assert {"https://tile.openstreetmap.org", "https://iprenders.blob.core.windows.net"} <= set(img)  # map, car picture
 
 
+def test_static_files_are_revalidated_so_an_update_reaches_the_browser():
+    app, _ = make_app()
+    with client_for(app) as c:
+        r = c.get("/static/app.js")
+        assert r.headers["cache-control"] == "no-cache" and r.headers.get("etag")
+        assert c.get("/static/app.js", headers={"if-none-match": r.headers["etag"]}).status_code == 304  # cheap when unchanged
+        assert "cache-control" not in c.get("/health").headers
+
+
 def test_pages_have_no_inline_scripts():
     """The CSP allows no inline script, so every page must load its code from /static."""
     from html.parser import HTMLParser

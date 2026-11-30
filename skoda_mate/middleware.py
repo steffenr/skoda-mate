@@ -84,11 +84,15 @@ class SecurityHeaders:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         csp = not scope["path"].startswith(NO_CSP)
+        # Static files carry no version in their URL, so the browser must ask again after an update (a cheap 304 via
+        # ETag when nothing changed). Without this it may keep an old page module for a while after Mate is updated.
+        revalidate = scope["path"].startswith("/static/")
 
         async def send_with_headers(msg):
             if msg["type"] == "http.response.start":
                 msg["headers"] = [*msg.get("headers", []), *SECURITY_HEADERS,
-                                  *([(b"content-security-policy", CSP.encode())] if csp else [])]
+                                  *([(b"content-security-policy", CSP.encode())] if csp else []),
+                                  *([(b"cache-control", b"no-cache")] if revalidate else [])]
             await send(msg)
 
         await self.app(scope, receive, send_with_headers)
