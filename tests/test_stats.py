@@ -34,6 +34,27 @@ def test_monthly_cost_uses_the_price_of_a_priced_place():
     assert m["cost"] == 5.0 and m["public_kwh"] == 10.0 and m["cost_known"] is True
 
 
+
+
+def test_phev_month_has_both_consumptions_and_costs():
+    from skoda_mate import profile
+    conn = schema.connect(':memory:')
+    vid = recorder.upsert_vehicle(conn, 'TMBPHEV0000000001', 'Superb iV', None, 13.0)
+    profile.refresh(conn, vid, {'fuel': {'car_type': 'HYBRID'}},
+                    {'charging': 'present', 'fuelStatus': 'present'}, {}, '2027-02-01T00:00:00+00:00')
+    conn.execute('UPDATE vehicles SET tank_capacity=45, fuel_price=1.8 WHERE id=?', (vid,))
+    conn.execute('INSERT INTO trips(vehicle_id,cloud_id,started_at,ended_at,distance_km,energy_kwh,fuel_l,energy_basis) '
+                 'VALUES(?,?,?,?,?,?,?,?)',
+                 (vid, 't1', '2027-02-10T08:00:00+00:00', '2027-02-10T09:00:00+00:00', 110, 2.0, 5.4, 'mixed'))
+    conn.execute('INSERT INTO charges(vehicle_id,started_at,ended_at,energy_kwh,duration_min,charge_type) '
+                 'VALUES(?,?,?,?,?,?)',
+                 (vid, '2027-02-11T18:00:00+00:00', '2027-02-11T19:00:00+00:00', 10.0, 60, 'AC'))
+    m = stats.monthly(conn, vid, costs.DEFAULT_TARIFF)[0]
+    assert m['fuel_l'] == 5.4 and m['fuel_km'] == 110 and m['fuel_l_100km'] == 4.91
+    assert m['electric_cost'] == 3.0 and m['fuel_cost'] == 9.72 and m['cost'] == 12.72
+    assert m['kwh_100km'] == 1.8
+
+
 def test_totals_without_any_reading_do_not_crash():
     conn = schema.connect(":memory:")
     vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq")

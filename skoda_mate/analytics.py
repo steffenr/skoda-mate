@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from weakref import WeakKeyDictionary
 
-from . import costs, places
+from . import costs, places, profile
 
 CURVE_BIN = 5  # percentage points of SoC per charge-curve bin
 CURVE_MIN_SAMPLES = 3  # a thinner bin would draw one reading as if it were the car's behaviour
@@ -23,7 +23,7 @@ PROJECTION_MIN_DAYS = 60
 PROJECTION_WINDOW_DAYS = 365
 
 RANGE_MIN_SOC = 20  # below this the integer percentage makes the scaled range too coarse
-RANGE_PLAUSIBLE_KM = (200, 1000)
+RANGE_PLAUSIBLE_KM = {"bev": (200, 1000), "phev": (20, 250), "hev": (20, 250), "unknown": (200, 1000)}
 RANGE_MEDIAN_HALF_WINDOW = 15  # days either side: "recent" follows the seasons instead of deleting one of them
 RANGE_MAD_FACTOR = 3
 RANGE_MAD_FLOOR = 0.01  # of the median: a flat series has no deviation, yet integer SoC still adds noise
@@ -242,7 +242,11 @@ def projected_range(conn, vid: int, tz_offset: int = 0) -> dict:
 
 
 def _compute_range(conn, vid: int, tz_offset: int) -> dict:
-    low, high = RANGE_PLAUSIBLE_KM
+    drivetrain = profile.load(conn, vid).drivetrain
+    if drivetrain in ("ice", "unknown_fuel"):
+        return {"samples": 0, "rejected": 0, "daily": [], "latest": None, "trend_km_per_year": None,
+                "degradation": None, "reason": "no_battery"}
+    low, high = RANGE_PLAUSIBLE_KM.get(drivetrain, RANGE_PLAUSIBLE_KM["unknown"])
     by_day: dict[date, list[float]] = defaultdict(list)
     for s in conn.execute("SELECT recorded_at, soc, range_km FROM snapshots WHERE vehicle_id=? AND soc>=? AND range_km>0",
                           (vid, RANGE_MIN_SOC)):

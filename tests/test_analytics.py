@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from skoda_mate import analytics, costs, places, recorder, schema, stats
+from skoda_mate import analytics, costs, places, profile, recorder, schema, stats
 
 from .test_web import connected
 
@@ -13,6 +13,27 @@ TARIFF = costs.DEFAULT_TARIFF  # home 0.30, public AC 0.55, public DC 0.79
 def _setup():
     conn = schema.connect(":memory:")
     return conn, recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq", None, 77.0)
+
+
+
+
+def test_phev_range_uses_the_plug_in_band():
+    conn, vid = _setup()
+    conn.execute('UPDATE vehicles SET battery_kwh=13 WHERE id=?', (vid,))
+    profile.refresh(conn, vid, {'fuel': {'car_type': 'HYBRID'}},
+                    {'charging': 'present', 'fuelStatus': 'present'}, {}, '2027-03-01T00:00:00+00:00')
+    _insert(conn, 'snapshots', vehicle_id=vid, recorded_at='2027-03-02T08:00:00+00:00', soc=80, range_km=55)
+    r = analytics.projected_range(conn, vid)
+    assert r['latest'] is not None and 60 <= r['latest']['range_km'] <= 75
+
+
+def test_diesel_has_no_projected_electric_range():
+    conn, vid = _setup()
+    profile.refresh(conn, vid, {'fuel': {'car_type': 'DIESEL'}}, {'fuelStatus': 'present'}, {},
+                    '2027-03-01T00:00:00+00:00')
+    _insert(conn, 'snapshots', vehicle_id=vid, recorded_at='2027-03-02T08:00:00+00:00', soc=80, range_km=640)
+    r = analytics.projected_range(conn, vid)
+    assert r['latest'] is None and r['daily'] == []
 
 
 def _insert(conn, table, **cols):
