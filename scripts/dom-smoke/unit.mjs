@@ -298,4 +298,23 @@ const notes = JSON.parse((await import('node:fs')).readFileSync(NOTES, 'utf8'));
 assert.deepEqual(Object.keys(everyKey).filter((k) => k.includes('##') && !notes[k]), [], 'every key with a context has a note');
 assert.deepEqual(Object.keys(notes).filter((k) => !everyKey[k]), [], 'no note for a key that is gone');
 await i18n.setLang('en');
+
+// Capability gate: one rule for the sidebar, the tab bar, the More menu and direct links.
+{
+  const { allowed, visiblePages } = await import('../../skoda_mate/static/lib/capabilities.js');
+  const pages = [{ path: '' }, { path: 'charges', requires: 'can_charge' }, { path: 'charges/:id', section: 'charges' },
+    { path: 'battery', requires: 'has_battery' }, { path: 'fuel', requires: 'has_fuel' }, { path: 'prices' }];
+  const page = (p) => pages.find((x) => x.path === p);
+  const bev = { drivetrain: 'bev', has_battery: true, can_charge: true, has_fuel: false };
+  const phev = { drivetrain: 'phev', has_battery: true, can_charge: true, has_fuel: true };
+  const diesel = { drivetrain: 'ice', has_battery: false, can_charge: false, has_fuel: true };
+  const unknown = { drivetrain: 'unknown', has_battery: false, can_charge: false, has_fuel: false };
+  const paths = (profile) => visiblePages(pages, profile).map((p) => p.path);
+  assert.deepEqual(paths(bev), ['', 'charges', 'charges/:id', 'battery', 'prices'], 'a BEV has no Fuel page');
+  assert.deepEqual(paths(phev), ['', 'charges', 'charges/:id', 'battery', 'fuel', 'prices'], 'a PHEV opens charging and fuel');
+  assert.deepEqual(paths(diesel), ['', 'fuel', 'prices'], 'a diesel has no Charges or Battery, and Prices stays');
+  assert.equal(allowed(page('charges/:id'), diesel, pages), false, 'a charge detail link inherits the Charges gate');
+  assert.equal(paths(unknown).length, pages.length, 'an unknown profile hides nothing');
+  assert.equal(paths(null).length, pages.length, 'no profile yet hides nothing');
+}
 console.log('frontend unit checks OK');

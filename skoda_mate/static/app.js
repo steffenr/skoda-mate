@@ -5,6 +5,7 @@ import { icon } from './lib/icons.js';
 import { asyncButton, banner, button, chip, empty, loading, modal, toast } from './lib/ui.js';
 import * as f from './lib/format.js';
 import { disposeAllMaps } from './lib/mapview.js';
+import { allowed as canOpen } from './lib/capabilities.js';
 import { getLocale, setLang, t, tm, tx, tn } from './i18n.js';
 
 // ------------------------------------------------------------------ API
@@ -75,9 +76,11 @@ export const PAGES = [
   { path: 'capabilities', name: 'capabilities', section: 'system' },  // old link, redirected in route()
 ];
 export const NAV = PAGES.filter((p) => p.label);
+// The mobile tab bar: these entries of PAGES, in this order; everything else the car can open sits under More.
+const TABS = ['', 'trips', 'charges', 'control'];
 const profileOf = () => S.overview?.profile || S.vehicles.find((v) => v.id === S.vid)?.profile || null;
 // A page with a capability requirement stays out of the menu and off direct links; unknown profiles show everything.
-export const allowed = (page) => { const p = profileOf(); return !page.requires || !p || p.drivetrain === 'unknown' || Boolean(p[page.requires]); };
+export const allowed = (page) => canOpen(page, profileOf(), PAGES);
 const sectionOf = (page) => page.section ?? page.path;
 const patternOf = (page) => page.pattern ?? page.path.replace(/\/:id/g, '/(\\d+)');
 const pageByPath = (path) => PAGES
@@ -147,15 +150,13 @@ function paintShell() {
     h('div', { class: 'sep' }),
     h('button', { class: 'signout', type: 'button', onclick: signOut }, icon('logout', { size: 19 }), h('span', null, t('Sign out')))),
     S.overview?.demo ? h('div', { class: 'foot' }, h('span', { class: 'badge-demo' }, t('Demo'))) : null);
-  const tab = (p, l, i) => h('a', { href: `#/${p}`, 'aria-current': p === section ? 'page' : null }, icon(i, { size: 21 }), t(l));
-  mount(els.tabbar, tab('', 'Overview', 'overview'), tab('trips', 'Trips', 'route'),
-    ...(allowed(PAGES.find((p) => p.name === 'charges')) ? [tab('charges', 'Charges', 'plug')] : []),
-    tab('control', 'Control', 'sliders'),
+  const tab = (page) => h('a', { href: `#/${page.path}`, 'aria-current': page.path === section ? 'page' : null }, icon(page.icon, { size: 21 }), t(page.label));
+  mount(els.tabbar, ...TABS.map((p) => NAV.find((page) => page.path === p)).filter(allowed).map(tab),
     h('button', { type: 'button', onclick: moreMenu }, icon('menu', { size: 21 }), t('More')));
 }
 
 function moreMenu() {
-  const body = h('div', { class: 'stack' }, ...NAV.filter((page) => allowed(page) && !['', 'trips', 'charges', 'control'].includes(page.path)).map((page) =>
+  const body = h('div', { class: 'stack' }, ...NAV.filter((page) => allowed(page) && !TABS.includes(page.path)).map((page) =>
     h('a', { class: 'btn', href: `#/${page.path}`, onclick: () => document.querySelector('.scrim')?.remove() }, icon(page.icon, { size: 18 }), t(page.label))),
     h('button', { class: 'btn danger', type: 'button', onclick: signOut }, icon('logout', { size: 18 }), t('Sign out')));
   modal(t('More'), body, (close) => [button(t('Close'), { onClick: close })]);
