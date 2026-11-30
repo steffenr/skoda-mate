@@ -51,6 +51,7 @@ export default async function settings(root, ctx) {
   // ------------------------------------------------------------ tariff
   function tariffCard() {
     // Prices and the home place have their own page (sidebar: Prices); this card only points there.
+    if (ctx.overview?.profile?.can_charge === false) return null;
     return card(t('Charge prices'), h('div', { class: 'stack' },
       h('div', { class: 'small muted' }, t('Prices per kWh and your home place moved to their own page.')),
       h('a', { class: 'btn', href: '#/prices' }, icon('coin', { size: 16 }), t('Open charge prices'))), { ic: 'coin' });
@@ -58,9 +59,11 @@ export default async function settings(root, ctx) {
 
   // ------------------------------------------------------------ battery capacity
   function capacityCard() {
-    const d = { def: S.battery_kwh_default ?? '', veh: Object.fromEntries((S.vehicles || []).map((v) => [v.id, v.battery_kwh ?? ''])) };
+    const cars = (S.vehicles || []).filter((v) => ['bev', 'phev', 'unknown', null].includes(v.drivetrain));
+    if (!cars.length && !S.battery_kwh_default) return null;
+    const d = { def: S.battery_kwh_default ?? '', veh: Object.fromEntries(cars.map((v) => [v.id, v.battery_kwh ?? ''])) };
     const check = (v) => { if (!(num(v) >= 10 && num(v) <= 200)) fail(t('Capacity must be between 10 and 200 kWh.')); };
-    const rows = (S.vehicles || []).map((v) => h('div', { class: 'form-row' },
+    const rows = cars.map((v) => h('div', { class: 'form-row' },
       field(`${t('Usable capacity in kWh')} · ${v.name || v.vin}`, h('input', { type: 'number', min: 10, max: 200, step: 0.1, inputmode: 'decimal', value: d.veh[v.id], oninput: (e) => { d.veh[v.id] = e.target.value; } })),
       asyncButton(t('Save'), async () => {
         if (d.veh[v.id] !== '') check(d.veh[v.id]);
@@ -81,6 +84,26 @@ export default async function settings(root, ctx) {
         }, { ic: 'check' }))), { ic: 'battery' });
   }
 
+  // ------------------------------------------------------------ fuel
+  function fuelCard() {
+    const cars = (S.vehicles || []).filter((v) => ['ice', 'hev', 'phev'].includes(v.drivetrain));
+    if (!cars.length) return null;
+    const d = Object.fromEntries(cars.map((v) => [v.id, { tank: v.tank_capacity ?? '',
+      unit: v.fuel_unit || (v.fuel_type === 'cng' ? 'kg' : 'l') }]));
+    const rows = cars.map((v) => h('div', { class: 'form-row' },
+      field(`${t('Tank capacity')} · ${v.name || v.vin}`, h('input', { type: 'number', min: 10, max: 200, step: 0.1, inputmode: 'decimal', value: d[v.id].tank, oninput: (e) => { d[v.id].tank = e.target.value; } })),
+      field(t('Units'), h('select', { onchange: (e) => { d[v.id].unit = e.target.value; } },
+        ...['l', 'kg', 'm3'].map((u) => h('option', { value: u, selected: d[v.id].unit === u }, u)))),
+      asyncButton(t('Save'), async () => {
+        const tank = num(d[v.id].tank);
+        await ctx.api.put(`/api/vehicles/${v.id}`, { tank_capacity: tank ?? '', fuel_unit: d[v.id].unit });
+        await refreshLocal(); await ctx.refresh();
+        toast(t('Saved'), 'good');
+      }, { ic: 'check', kind: 'primary' })));
+    return card(t('Fuel'), h('div', { class: 'stack' },
+      h('div', { class: 'small muted' }, t('Škoda does not report the tank size or the fuel price. Mate needs both to turn the fuel level into consumption and cost.')),
+      ...rows), { ic: 'fuel' });
+  }
   // ------------------------------------------------------------ polling
   function pollingCard() {
     const min = S.poll_min_s || 180, limit = ctx.overview?.poller?.budget?.limit || 20;
@@ -326,7 +349,7 @@ export default async function settings(root, ctx) {
     const tripsLink = h('a', { class: 'btn', href: `${base}/trips.csv?tz=${encodeURIComponent(f.timeZone())}`, download: true }, icon('download', { size: 16 }), t('Trips'));
     return card(t('Data'), h('div', { class: 'stack' },
       h('h3', null, t('Export CSV')),
-      h('div', { class: 'row' }, tripsLink, link('charges', t('Charges')), link('events', t('Events')), link('snapshots', t('Readings'))),
+      h('div', { class: 'row' }, tripsLink, ctx.overview?.profile?.can_charge === false ? null : link('charges', t('Charges')), link('events', t('Events')), link('snapshots', t('Readings'))),
       h('h3', null, t('Import trip history')),
       h('div', { class: 'small muted' }, t('Add trips from before Mate started with the trip export of the MyŠkoda app.')),
       h('div', null, h('a', { class: 'btn', href: '#/import' }, icon('upload', { size: 16 }), t('Import trips'))),
@@ -349,11 +372,11 @@ export default async function settings(root, ctx) {
       h('div', { style: { marginTop: '12px' } }, button(t('Try again'), { ic: 'refresh', onClick: () => settings(root, ctx) }))));
     return;
   }
-  const boxes = [wrap(displayCard), wrap(tariffCard), wrap(capacityCard), wrap(pollingCard), wrap(keyCard), wrap(dataCard), wrap(mqttCard), wrap(() => automationCard(ctx))];  // redraws[0..7]
+  const boxes = [wrap(displayCard), wrap(tariffCard), wrap(capacityCard), wrap(pollingCard), wrap(keyCard), wrap(dataCard), wrap(mqttCard), wrap(() => automationCard(ctx)), wrap(fuelCard)];  // redraws[0..8]
   // Two columns on wide screens (one on phones and narrow windows): display, prices, battery, polling and data on the left, the Škoda and Home Assistant connections on the right
   mount(root, h('div', { class: 'set-cols' },
     h('div', { class: 'set-col' }, boxes[0], boxes[1], boxes[2], boxes[3], boxes[5]),
-    h('div', { class: 'set-col' }, boxes[4], boxes[6], boxes[7])));
+    h('div', { class: 'set-col' }, boxes[4], boxes[6], boxes[7], boxes[8])));
   loadMqtt().then(() => redraws[6]());
   root.classList.add('b-settings');
   // The data card shows the login e-mail from the status, so it follows the key card's redraws

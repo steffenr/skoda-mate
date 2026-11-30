@@ -14,6 +14,7 @@ const ROWS = [
   { key: 'dc', ic: 'bolt', tone: 'warn', title: N_('Public DC'), sub: N_('DC fast chargers') },
 ];
 const EXAMPLE_KWH = 30;
+const FUEL_LABEL = { diesel: N_('Diesel'), petrol: N_('Gasoline'), cng: N_('Cng'), lpg: N_('Lpg') };
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const fail = (msg) => { throw new Error(msg); };
 
@@ -23,7 +24,7 @@ function symbolOf(code) {
 }
 
 export default async function prices(root, ctx) {
-  ctx.setTitle(t('Charge prices'));
+  ctx.setTitle(t('Prices'));
   let S, placeList;
   try {
     [S, placeList] = await Promise.all([
@@ -32,8 +33,15 @@ export default async function prices(root, ctx) {
     ]);
   } catch (e) { mount(root, banner('bad', `${t('Could not load the prices')}: ${e.message}`)); return; }
   const tf = S.tariff || {};
+  const p = ctx.overview?.profile || {};
+  const unknown = !p.drivetrain || p.drivetrain === 'unknown';
+  const canCharge = unknown || !!p.can_charge;
+  const hasFuel = unknown || !!p.has_fuel;
+  const fuelUnit = p.fuel_unit === 'kg' ? 'kg' : 'l';
+  const fuelLabel = FUEL_LABEL[p.fuel_type] || t('Fuel price');
   const fromTariff = (x) => ({ currency: x.currency || 'EUR', home: x.home_kwh ?? '', ac: x.public_ac_kwh ?? '', dc: x.public_dc_kwh ?? '' });
-  let saved = fromTariff(tf);
+  const fuelPrice = ctx.overview?.vehicle?.fuel_price ?? '';
+  let saved = { ...fromTariff(tf), fuel: fuelPrice };
   const d = { ...saved };
   const els = {};
 
@@ -76,6 +84,19 @@ export default async function prices(root, ctx) {
     h('div', { class: 'pr-currency' }, field(t('Currency'), els.currency)),
     h('div', { class: 'pr-rows' }, ...ROWS.map(priceRow))), { ic: 'coin' });
 
+  // A car that burns fuel needs one price per litre/kilogram, not a wallbox tariff. A PHEV needs both cards.
+  const fuelRow = hasFuel ? (() => {
+    els.fuel = h('input', { type: 'number', min: 0, max: 100, step: 0.01, inputmode: 'decimal', value: d.fuel,
+      'aria-label': `${t('Fuel price')} — ${fuelUnit}`, oninput: (e) => { d.fuel = e.target.value; syncBar(); } });
+    return h('div', { class: 'pr-row warn' },
+      h('div', { class: 'pr-ic' }, icon('fuel', { size: 22 })),
+      h('div', { class: 'pr-text' }, h('strong', null, t('Fuel price')), h('div', { class: 'small muted' }, fuelLabel)),
+      h('label', { class: 'pr-input' }, h('span', { class: 'pr-sym' }, sym()), els.fuel, h('span', { class: 'pr-unit' }, `/ ${fuelUnit}`)));
+  })() : null;
+  const fuelCard = hasFuel ? card(t('Fuel'), h('div', { class: 'stack' },
+    ...(canCharge ? [] : [h('div', { class: 'pr-currency' }, field(t('Currency'), els.currency))]),
+    fuelRow), { ic: 'fuel' }) : null;
+
   // ---- home place: edited on its own page, so this card only summarizes it and links there
   let home = (placeList?.items || []).find((p) => p.kind === 'home') || null;
   const homeBox = h('div');
@@ -112,10 +133,11 @@ export default async function prices(root, ctx) {
   // ---- save / discard
   async function save() {
     if (!/^[A-Za-z]{1,4}$/.test(String(d.currency).trim())) fail(t('Currency must be a short code such as EUR.'));
-    for (const k of ['home', 'ac', 'dc']) if (d[k] !== '' && !(num(d[k]) >= 0 && num(d[k]) <= 1000)) fail(t('Prices must be between 0 and 1000 per kWh.'));
+    if (canCharge) for (const k of ['home', 'ac', 'dc']) if (d[k] !== '' && !(num(d[k]) >= 0 && num(d[k]) <= 1000)) fail(t('Prices must be between 0 and 1000 per kWh.'));
     // No home keys: the home place belongs to the Places page, and a prices save must leave it untouched.
     const res = await ctx.api.put('/api/settings', { tariff: { currency: String(d.currency).trim().toUpperCase(), home_kwh: d.home, public_ac_kwh: d.ac, public_dc_kwh: d.dc } });
-    saved = fromTariff(res.tariff || {}); Object.assign(d, saved);
+    if (hasFuel) await ctx.api.put(`/api/vehicles/${ctx.vid}`, { fuel_price: d.fuel });
+    saved = { ...fromTariff(res.tariff || {}), fuel: d.fuel }; Object.assign(d, saved);
     for (const k of Object.keys(els)) if (els[k] && k in d) els[k].value = d[k];
     syncExamples(); syncBar();
     await ctx.refresh();
@@ -131,9 +153,12 @@ export default async function prices(root, ctx) {
   discardBtn = button(t('Discard'), { ic: 'x', disabled: true, onClick: discard });
   const bar = h('div', { class: 'pr-bar' }, status, h('div', { class: 'row tight' }, discardBtn, saveBtn));
 
+  ctx.setTitle(t('Prices'));
   mount(root,
-    h('div', { class: 'stack' }, h('h1', null, t('Charge prices')), h('p', { class: 'muted' }, t('Set what each kWh costs, so Mate can price your charges.'))),
-    banner('info', t('Changes recalculate the cost of every charge and trip without a manual price, including past ones. A price you set by hand on a charge always wins.')),
-    pricesCard, placeCard, bar);
-  drawHome(); syncExamples(); syncBar();
+    h('div', { class: 'stack' }, h('h1', null, t('Prices')),
+      canCharge ? h('p', { class: 'muted' }, t('Set what each kWh costs, so Mate can price your charges.')) : null),
+    canCharge ? banner('info', t('Changes recalculate the cost of every charge and trip without a manual price, including past ones. A price you set by hand on a charge always wins.')) : null,
+    canCharge ? pricesCard : null, fuelCard, canCharge ? placeCard : null, bar);
+  if (canCharge) drawHome();
+  syncExamples(); syncBar();
 }
