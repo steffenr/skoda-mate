@@ -36,6 +36,64 @@ def test_discovery_is_unique_json_and_has_no_lock_command():
     assert num["command_topic"] == "sm/VIN1/cmd/set_charge_limit" and (num["min"], num["max"], num["step"]) == (50, 100, 10)
 
 
+def test_discovery_filters_entities_by_the_car_profile():
+    diesel = dict(ha_mqtt.discovery("sm", "VIN1", "Octavia", "TDI", commands=True,
+                                  profile={"drivetrain": "ice", "has_battery": False,
+                                           "can_charge": False, "has_fuel": True}))
+    keys = {t.split("/")[-2] for t in diesel}
+    assert {"fuel_pct", "fuel_range_km", "total_range_km", "last_trip_fuel_l"} <= keys
+    assert not {"soc", "range_km", "charge_power_kw", "charging", "plug_connected"} & keys
+    assert "start_charging" not in keys and "charge_limit" not in keys and "start_climate" in keys
+
+    bev = dict(ha_mqtt.discovery("sm", "VIN2", "Enyaq", "iV", profile={
+        "drivetrain": "bev", "has_battery": True, "can_charge": True, "has_fuel": False}))
+    keys = {t.split("/")[-2] for t in bev}
+    assert {"soc", "range_km", "charge_power_kw", "charging"} <= keys
+    assert not {"fuel_pct", "fuel_range_km", "last_trip_fuel_l"} & keys
+
+
+def test_a_capability_change_reannounces_and_removes_hidden_entities():
+    pub = publisher(commands=True)
+    pub.c.sent.clear()
+    pub.publish_state("VIN1", STATE, profile={"drivetrain": "ice", "has_battery": False,
+                                                "can_charge": False, "has_fuel": True})
+    sent = dict((t, p) for t, p, *_ in pub.c.sent)
+    assert "homeassistant/sensor/VIN1/fuel_pct/config" in sent
+    assert sent["homeassistant/button/VIN1/start_charging/config"] == ""
+    pub.c.sent.clear()
+    pub.publish_state("VIN1", STATE, profile={"drivetrain": "bev", "has_battery": True,
+                                                "can_charge": True, "has_fuel": False})
+    sent = dict((t, p) for t, p, *_ in pub.c.sent)
+    assert sent["homeassistant/sensor/VIN1/soc/config"]
+    assert sent["homeassistant/sensor/VIN1/fuel_pct/config"] == ""
+
+
+def test_a_restart_clears_retained_entities_the_car_does_not_have():
+    pub = ha_mqtt.Publisher("broker", 1883, "", "", "sm", client_factory=Broker)
+    pub.c.broker_accepts()
+    pub.announce("VIN1", "Octavia", profile={"drivetrain": "ice", "has_battery": False,
+                                                   "can_charge": False, "has_fuel": True})
+    sent = dict((t, p) for t, p, *_ in pub.c.sent)
+    assert "homeassistant/sensor/VIN1/fuel_pct/config" in sent
+    assert sent["homeassistant/sensor/VIN1/soc/config"] == ""  # a retained config from before the upgrade
+
+
+def test_the_same_profile_does_not_reannounce_on_every_poll():
+    pub = publisher()
+    bev = {"drivetrain": "bev", "has_battery": True, "can_charge": True, "has_fuel": False,
+           "seen_at": "2026-01-01T10:00:00Z"}
+    pub.publish_state("VIN1", STATE, profile=bev)
+    pub.c.sent.clear()
+    pub.publish_state("VIN1", STATE, profile={**bev, "seen_at": "2026-01-01T10:01:00Z"})
+    assert not [t for t, *_ in pub.c.sent if t.startswith("homeassistant/")]
+
+
+def test_unknown_profile_keeps_every_entity():
+    items = ha_mqtt.discovery("sm", "VIN1", "Enyaq", profile={"drivetrain": "unknown"})
+    keys = {t.split("/")[-2] for t, _ in items}
+    assert {"soc", "fuel_pct", "charge_power_kw"} <= keys
+
+
 def test_state_payload_keeps_unknowns_as_null():
     p = json.loads(ha_mqtt.state_payload({"soc": 50, "charging": False, "locked": None}))
     assert p["soc"] == 50 and p["charging"] is False and p["locked"] is None and p["range_km"] is None

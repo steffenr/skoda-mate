@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from skoda_mate import demo, ha_mqtt, ha_values, places, recorder, schema
+from skoda_mate import demo, ha_mqtt, ha_values, places, profile, recorder, schema
 
 NOW = datetime(2026, 1, 3, 12, 0, tzinfo=UTC)
 HOME = (50.11, 8.68)
@@ -97,6 +97,23 @@ def test_the_expensive_values_are_cached_until_the_car_has_a_new_event(monkeypat
     reading(conn, vid, 10, plug_connected=True)  # writes an event
     v.for_vin("VIN1")
     assert len(calls) == 3
+
+
+def test_a_diesel_reports_fuel_values_and_no_battery_values():
+    conn, vid = make(kwh=None)
+    profile.refresh(conn, vid, {"fuel": {"car_type": "DIESEL"}},
+                    {"charging": "unsupported", "fuelStatus": "present"}, {"fuel_pct": 55}, "2026-01-03T12:00:00Z")
+    conn.execute("UPDATE vehicles SET fuel_price=1.80, tank_capacity=55 WHERE id=?", (vid,))
+    conn.execute("INSERT INTO trips(vehicle_id,cloud_id,started_at,ended_at,distance_km,fuel_l,"
+                 "fuel_l_100km,start_fuel_pct,end_fuel_pct) VALUES(?,?,?,?,?,?,?,?,?)",
+                 (vid, "t1", "2026-01-03T09:00:00+00:00", "2026-01-03T10:00:00+00:00",
+                  110.0, 5.4, 4.91, 60.0, 48.0))
+    conn.commit()
+    got = values(conn).for_vin("VIN1")
+    assert (got["last_trip_km"], got["last_trip_fuel_l"], got["last_trip_fuel_consumption"]) == (110.0, 5.4, 4.91)
+    assert got["last_trip_cost"] == 9.72
+    assert all(got[key] is None for key in ("last_trip_kwh", "last_trip_consumption", "last_charge_kwh",
+                                             "parked_loss_7d_kwh", "capacity_estimate_kwh", "range_at_100_km"))
 
 
 def test_a_demo_car_shows_the_new_values():

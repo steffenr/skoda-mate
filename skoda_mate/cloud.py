@@ -11,7 +11,7 @@ import logging
 import time
 from collections.abc import Callable
 
-from . import automation, commands, costs, ha_mqtt, ha_values, mqtt_config, recorder, webhooks
+from . import automation, commands, costs, ha_mqtt, ha_values, mqtt_config, profile, recorder, webhooks
 from .client import SkodaApi
 from .config import Config
 from .poller import Poller
@@ -46,6 +46,10 @@ class Cloud:
         row = self.conn.execute("SELECT name FROM vehicles WHERE vin=?", (vin,)).fetchone()
         return row[0] if row else None
 
+    def vehicle_profile(self, vin: str) -> dict | None:
+        row = self.conn.execute("SELECT id FROM vehicles WHERE vin=?", (vin,)).fetchone()
+        return profile.as_dict(profile.load(self.conn, row["id"])) if row else None
+
     # ------------------------------------------------------------------ lifecycle
     def start(self, api, vins: list[str], poller: Poller | None = None) -> Poller:
         p = poller or Poller(self.conn, api, spin_getter=self.spin)
@@ -57,7 +61,7 @@ class Cloud:
         p.publisher = self._make_publisher(p)
         if p.publisher:
             for vin in vins:
-                p.publisher.announce(vin, self.vehicle_name(vin))
+                p.publisher.announce(vin, self.vehicle_name(vin), profile=self.vehicle_profile(vin))
         self.poller, self.api, self.task = p, api, asyncio.create_task(p.run())
         return p
 
@@ -158,8 +162,8 @@ class Cloud:
         pub = p.publisher = self._make_publisher(p)
         if pub:
             for vin in list(p.rt):
-                pub.announce(vin, self.vehicle_name(vin))
+                pub.announce(vin, self.vehicle_name(vin), profile=self.vehicle_profile(vin))
                 vid = self.conn.execute("SELECT id FROM vehicles WHERE vin=?", (vin,)).fetchone()
                 last = recorder.last_snapshot(self.conn, vid["id"]) if vid else None
                 if last:
-                    pub.publish_state(vin, dict(last))
+                    pub.publish_state(vin, dict(last), profile=self.vehicle_profile(vin))

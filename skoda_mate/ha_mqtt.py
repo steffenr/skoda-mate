@@ -21,7 +21,7 @@ _LOG = logging.getLogger(__name__)
 # key, name, unit, device_class, state_class, icon
 SENSORS = [
     ("soc", "Battery", "%", "battery", "measurement", None),
-    ("range_km", "Range", "km", "distance", "measurement", None),
+    ("range_km", "Electric range", "km", "distance", "measurement", None),
     ("charge_power_kw", "Charging power", "kW", "power", "measurement", None),
     ("target_soc", "Charge limit", "%", None, None, "mdi:battery-charging-high"),
     ("remaining_min", "Time to full", "min", "duration", "measurement", None),
@@ -29,6 +29,7 @@ SENSORS = [
     ("charge_error_reason", "Charge error reason", None, None, None, "mdi:alert-circle-outline"),
     ("charge_type", "Charge type", None, None, None, "mdi:current-ac"),
     ("mileage_km", "Odometer", "km", "distance", "total_increasing", None),
+    ("total_range_km", "Total range", "km", "distance", "measurement", None),
     ("fuel_pct", "Fuel level", "%", None, "measurement", "mdi:gas-station"),
     ("fuel_range_km", "Fuel range", "km", "distance", "measurement", None),
     ("climate_state", "Climate", None, None, None, "mdi:air-conditioner"),
@@ -42,6 +43,9 @@ EXTRAS = [
     ("last_trip_km", "Last trip distance", "km", "distance", None, "mdi:map-marker-distance"),
     ("last_trip_kwh", "Last trip energy", "kWh", "energy", None, None),
     ("last_trip_consumption", "Last trip consumption", "kWh/100 km", None, None, "mdi:speedometer"),
+    ("last_trip_fuel_l", "Last trip fuel", "l", "volume", "measurement", "mdi:gas-station"),
+    ("last_trip_fuel_consumption", "Last trip fuel consumption", "l/100 km", None, None, "mdi:speedometer"),
+    ("last_trip_cost", "Last trip cost", "{currency}", "monetary", None, None),
     ("last_charge_kwh", "Last charge energy", "kWh", "energy", None, None),
     ("last_charge_cost", "Last charge cost", "{currency}", "monetary", None, None),
     ("last_charge_place", "Last charge place", None, None, None, "mdi:ev-station"),
@@ -60,6 +64,17 @@ BINARY = [
     ("in_motion", "Driving", "moving"),
     ("climate_on", "Climate running", "running"),  # derived from climate_state, see state_values
 ]
+# What only a high-voltage battery or a fuel tank can report. A profile flags the ones to leave out.
+BATTERY_SENSORS = frozenset({"soc", "range_km", "charge_power_kw", "target_soc", "remaining_min", "charge_state",
+                             "charge_error_reason", "charge_type"})
+BATTERY_BINARY = frozenset({"charging", "plug_connected", "plug_locked"})
+BATTERY_EXTRAS = frozenset({"last_trip_kwh", "last_trip_consumption", "last_charge_kwh", "last_charge_cost",
+                            "last_charge_place", "parked_loss_7d_kwh", "parked_loss_7d_cost",
+                            "capacity_estimate_kwh", "range_at_100_km"})
+CHARGE_EXTRAS = frozenset({"last_charge_kwh", "last_charge_cost", "last_charge_place"})
+FUEL_SENSORS = frozenset({"fuel_pct", "fuel_range_km"})
+FUEL_EXTRAS = frozenset({"last_trip_fuel_l", "last_trip_fuel_consumption"})
+CHARGE_BUTTONS = frozenset({"start_charging", "stop_charging"})
 # No "start_aux_heating": it sends the stored S-PIN, so it is never offered over MQTT (only on the Control page).
 BUTTONS = [("start_charging", "Start charging"), ("stop_charging", "Stop charging"), ("start_climate", "Start climate"),
            ("stop_climate", "Stop climate"), ("stop_aux_heating", "Stop auxiliary heater"),
@@ -93,15 +108,43 @@ def command_discovery_topics(vin: str) -> list[str]:
             + [f"{DISCOVERY_PREFIX}/button/{vin}/{key}/config" for key in RETIRED_BUTTONS])
 
 
+def state_discovery_topics(vin: str) -> list[str]:
+    """Every sensor and binary topic Mate has ever announced: a profile change or a restart must also clear the
+    retained configs of entities this car no longer has."""
+    return ([f"{DISCOVERY_PREFIX}/sensor/{vin}/{key}/config" for key, *_ in SENSORS + EXTRAS]
+            + [f"{DISCOVERY_PREFIX}/binary_sensor/{vin}/{key}/config" for key, *_ in BINARY]
+            + [f"{DISCOVERY_PREFIX}/binary_sensor/{vin}/locked/config"])
+
+
+def _signature(profile: dict | None) -> tuple | None:
+    if not profile:
+        return None
+    return tuple(profile.get(k) for k in ("drivetrain", "has_battery", "can_charge", "has_fuel", "fuel_type", "fuel_unit"))
+
+
+def _capabilities(profile: dict | None) -> tuple[bool, bool, bool]:
+    """(battery, charge, fuel). No or unknown profile keeps every entity: hiding a real one is worse than a blank one."""
+    if not profile or profile.get("drivetrain") in (None, "unknown"):
+        return True, True, True
+    return bool(profile.get("has_battery")), bool(profile.get("can_charge")), bool(profile.get("has_fuel"))
+
+
 def discovery(prefix: str, vin: str, name: str | None, model: str | None = None, currency: str = "EUR",
-              commands: bool = False) -> list[tuple[str, dict]]:
+              commands: bool = False, profile: dict | None = None) -> list[tuple[str, dict]]:
     """Entity configs for one car. Command entities (buttons, charge-limit number) only with `commands`."""
+    battery, charge, fuel = _capabilities(profile)
     t = topics(prefix, vin)
     dev = {"identifiers": [f"skoda_mate_{vin}"], "name": name or vin, "manufacturer": "Škoda", "model": model or "Škoda",
            "sw_version": "skoda-mate", "serial_number": vin}
     common = {"device": dev, "availability_topic": t["avail"]}
     out = []
     for key, label, unit, dc, sc, icon in SENSORS + EXTRAS:
+        if (key in BATTERY_SENSORS and not battery) or (key in FUEL_SENSORS and not fuel):
+            continue
+        if (key in BATTERY_EXTRAS and not battery) or (key in CHARGE_EXTRAS and not charge):
+            continue
+        if key in FUEL_EXTRAS and not fuel:
+            continue
         p = {**common, "name": label, "unique_id": f"{vin}_{key}", "state_topic": t["state"],
              "value_template": f"{{{{ value_json.{key} if value_json.{key} is not none else '' }}}}"}
         for k, v in (("unit_of_measurement", unit.replace("{currency}", currency) if unit else unit), ("device_class", dc),
@@ -110,6 +153,8 @@ def discovery(prefix: str, vin: str, name: str | None, model: str | None = None,
                 p[k] = v
         out.append((f"{DISCOVERY_PREFIX}/sensor/{vin}/{key}/config", p))
     for key, label, dc in BINARY:
+        if key in BATTERY_BINARY and not charge:
+            continue
         p = {**common, "name": label, "unique_id": f"{vin}_{key}", "state_topic": t["state"],
              "payload_on": "ON", "payload_off": "OFF",
              "value_template": f"{{% if value_json.{key} is none %}}{{% elif value_json.{key} %}}ON{{% else %}}OFF{{% endif %}}"}
@@ -129,12 +174,15 @@ def discovery(prefix: str, vin: str, name: str | None, model: str | None = None,
                 {**common, "name": "Last command", "unique_id": f"{vin}_last_command", "state_topic": t["result"],
                  "value_template": "{{ value_json.command }}: {{ value_json.status }}", "json_attributes_topic": t["result"],
                  "icon": "mdi:remote"}))
-    out.append((f"{DISCOVERY_PREFIX}/number/{vin}/charge_limit/config",
-                {**common, "name": "Charge limit", "unique_id": f"{vin}_charge_limit_set", "min": CHARGE_LIMIT_RANGE[0],
-                 "max": CHARGE_LIMIT_RANGE[1], "step": 10,
-                 "unit_of_measurement": "%", "command_topic": f"{t['cmd']}/set_charge_limit",
-                 "state_topic": t["state"], "value_template": "{{ value_json.target_soc }}", "mode": "slider"}))
+    if charge:
+        out.append((f"{DISCOVERY_PREFIX}/number/{vin}/charge_limit/config",
+                    {**common, "name": "Charge limit", "unique_id": f"{vin}_charge_limit_set", "min": CHARGE_LIMIT_RANGE[0],
+                     "max": CHARGE_LIMIT_RANGE[1], "step": 10,
+                     "unit_of_measurement": "%", "command_topic": f"{t['cmd']}/set_charge_limit",
+                     "state_topic": t["state"], "value_template": "{{ value_json.target_soc }}", "mode": "slider"}))
     for key, label in BUTTONS:
+        if key in CHARGE_BUTTONS and not charge:
+            continue
         out.append((f"{DISCOVERY_PREFIX}/button/{vin}/{key}/config",
                     {**common, "name": label, "unique_id": f"{vin}_btn_{key}", "command_topic": f"{t['cmd']}/{key}",
                      "payload_press": "PRESS"}))
@@ -271,7 +319,7 @@ class Publisher:
         self.fields_sent: dict[str, dict[str, str]] = {}  # vin -> key -> the payload the broker has since this connect
         self.last_command: dict[str, float] = {}  # vin -> clock() of the last command taken from MQTT
         self.last_target: dict = {}
-        self.vehicles: dict[str, tuple] = {}   # vin -> (name, model)
+        self.vehicles: dict[str, tuple] = {}   # vin -> (name, model, profile)
         self.last: dict[str, dict] = {}        # vin -> last snapshot, republished after a reconnect
         self.connected = False
         self.error: str | None = None
@@ -361,13 +409,14 @@ class Publisher:
             _LOG.exception("MQTT: could not publish the result of %s", command)
 
     def _announce(self, vin):
-        name, model = self.vehicles[vin]
+        name, model, prof = self.vehicles[vin]
         if self.discovery_on:
-            items = discovery(self.prefix, vin, name, model, self.currency(), commands=self.commands_on)
+            items = discovery(self.prefix, vin, name, model, self.currency(), commands=self.commands_on, profile=prof)
             for topic, payload in items:
                 self.c.publish(topic, json.dumps(payload), retain=True)
             announced = {t for t, _ in items}
-            for topic in command_discovery_topics(vin):  # remove command entities announced earlier (or by older versions)
+            # Clear what this car does not have (a changed profile, or retained configs from before an upgrade).
+            for topic in state_discovery_topics(vin) + command_discovery_topics(vin):
                 if topic not in announced:
                     self.c.publish(topic, "", retain=True)
             self.entities = len(items) * len(self.vehicles)
@@ -376,9 +425,10 @@ class Publisher:
         if self.commands_on:
             self.c.subscribe(f"{topics(self.prefix, vin)['cmd']}/#")
 
-    def announce(self, vin, name, model=None):
+    def announce(self, vin, name, model=None, profile: dict | None = None):
         with self._lock:
-            self.vehicles[vin] = (name, model)
+            previous = self.vehicles.get(vin)
+            self.vehicles[vin] = (name, model, dict(profile) if profile is not None else (previous[2] if previous else None))
             if self.connected:
                 self._announce(vin)
 
@@ -416,11 +466,19 @@ class Publisher:
         for event in events:
             self.c.publish(topics(self.prefix, vin)["events"], json.dumps(event), qos=0, retain=False)
 
-    def publish_state(self, vin, snap, sections=None):
+    def publish_state(self, vin, snap, sections=None, profile: dict | None = None):
         self.last_target[vin] = snap.get("climate_target") or self.last_target.get(vin)
         with self._lock:
+            changed = False
+            if profile is not None and vin in self.vehicles:
+                current = self.vehicles[vin][2]
+                if _signature(current) != _signature(profile):
+                    self.vehicles[vin] = (*self.vehicles[vin][:2], dict(profile))
+                    changed = True
             self.last[vin] = dict(snap)
             if self.connected:
+                if changed:
+                    self._announce(vin)  # remove entities the car no longer has and add the new ones
                 self._send_state(vin, snap)
 
     def status(self) -> dict:

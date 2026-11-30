@@ -7,7 +7,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from .. import messages, recorder
+from .. import messages, profile, recorder
 from ..auth import SetupError, normalise_setup_code
 from ..client import normalise_vin, valid_vin
 from ..context import client_ip
@@ -161,7 +161,7 @@ async def setup_add_vehicle(body: dict, ctx: ContextDep):
         raise messages.UserError(400, messages.VIN_ERROR(vin=f"{vin[:3]}…{vin[-4:]}", error=messages.from_i18n(res["error_i18n"])))
     save_api_login(ctx.conn, ctx.box, creds[0], [*creds[1], vin], None)
     if p.publisher:
-        p.publisher.announce(vin, ctx.cloud.vehicle_name(vin))
+        p.publisher.announce(vin, ctx.cloud.vehicle_name(vin), profile=profile.as_dict(profile.load(ctx.conn, vid)))
     return {"ok": True, "id": vid}
 
 
