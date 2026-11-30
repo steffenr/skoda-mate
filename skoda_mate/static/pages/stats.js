@@ -1,6 +1,6 @@
 // Statistics: totals and monthly charts derived by Mate from its own snapshots, trips and charges.
 import { h, mount } from '../lib/dom.js';
-import { banner, button, card, chip, empty, loading, modal, seg, stat, table } from '../lib/ui.js';
+import { banner, button, card, chip, empty, fuelNeeds, loading, modal, seg, stat, table } from '../lib/ui.js';
 import { icon } from '../lib/icons.js';
 import { barChart } from '../lib/charts.js';
 import * as f from '../lib/format.js';
@@ -10,7 +10,8 @@ import { renderCharging } from '../lib/insight-charging.js';
 import { renderDriving } from '../lib/insight-driving.js';
 import { t, tn, N_ } from '../i18n.js';
 
-const TABS = ['overview', 'charging', 'driving', 'parked'];
+const ALL_TABS = ['overview', 'charging', 'driving', 'parked'];
+const TAB_LABEL = { overview: N_('Overview'), charging: N_('Charging'), driving: N_('Driving'), parked: N_('Parked') };
 const PARKED_PAGE = 50;  // stands per page of the Parked table
 const INSIGHTS = {
   charging: { render: renderCharging, error: N_('Could not load charging insight') },
@@ -23,19 +24,24 @@ const sum = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
 export default async function stats(root, ctx) {
   ctx.setTitle(t('Statistics'));
   const base = `/api/vehicles/${ctx.vid}`;
+  const canCharge = ctx.overview?.profile?.can_charge;
+  const canPark = ctx.overview?.profile?.has_battery;
+  const hasFuel = ctx.overview?.profile?.has_fuel;
+  const fuelUnit = ctx.overview?.profile?.fuel_unit === 'kg' ? 'kg' : 'l';
+  const tabs = () => ALL_TABS.filter((x) => (x !== 'charging' || canCharge) && (x !== 'parked' || canPark));
   // Per-viewer conveniences: the period and the tab survive navigation; both work without sessionStorage.
   const recall = (key) => { try { return sessionStorage.getItem(key); } catch { return null; } };
   const remember = (key, v) => { try { sessionStorage.setItem(key, v); } catch { /* optional */ } };
   let months = +(recall('b-stats-months') || 12);
   if (![6, 12, 0].includes(months)) months = 12;
   let data = null;
-  let tab = TABS.includes(recall('b-stats-tab')) ? recall('b-stats-tab') : 'overview';
+  let tab = tabs().includes(recall('b-stats-tab')) ? recall('b-stats-tab') : 'overview';
   let parked = null;
   let parkedOffset = 0;
   let seq = 0;  // only the newest tab request may draw: a slow 12-month answer must not overwrite 6 months or another tab
 
   // The tab control stays in every state (loading, error, content): a failing tab never traps the viewer on it.
-  const tabBar = () => h('div', { class: 'row', style: { marginBottom: '12px' } }, seg([['overview', t('Overview')], ['charging', t('Charging')], ['driving', t('Driving')], ['parked', t('Parked')]], tab,
+  const tabBar = () => h('div', { class: 'row', style: { marginBottom: '12px' } }, seg(tabs().map((x) => [x, t(TAB_LABEL[x])]), tab,
     (v) => { tab = v; remember('b-stats-tab', v); show(); }, t('View')));
   const shell = (...body) => mount(root, tabBar(), ...body);
   const fail = (e, message, retry) => shell(h('div', { class: 'card' }, banner('bad', `${message}: ${e.message}`),
@@ -94,9 +100,11 @@ export default async function stats(root, ctx) {
     // all-time totals come from the server; a shorter period is summed from the monthly rows
     if (months === 0 && data.totals) return { ...data.totals };
     const km = sum(rows, 'km'), kwh = sum(rows, 'charged_kwh'), cost = sum(rows, 'cost'), driven = sum(rows.filter((r) => r.km > 0), 'trip_kwh'), drivenKm = sum(rows.filter((r) => r.km > 0), 'km');
+    const fuel = sum(rows, 'fuel_l'), fuelKm = sum(rows, 'fuel_km');
     return { trips: sum(rows, 'trips'), km, charges: sum(rows, 'charges'), charged_kwh: kwh, home_kwh: sum(rows, 'home_kwh'), public_kwh: sum(rows, 'public_kwh'), unknown_place_kwh: sum(rows, 'unknown_place_kwh'),
-      inferred_charges: sum(rows, 'inferred_charges'), cost,
-      kwh_100km: drivenKm > 0 && driven > 0 ? (driven / drivenKm) * 100 : null, cost_per_100km: km > 0 && cost > 0 ? (cost / km) * 100 : null };
+      inferred_charges: sum(rows, 'inferred_charges'), cost, fuel_l: fuel,
+      kwh_100km: drivenKm > 0 && driven > 0 ? (driven / drivenKm) * 100 : null, fuel_l_100km: fuelKm > 0 ? (fuel / fuelKm) * 100 : null,
+      cost_per_100km: km > 0 && cost > 0 ? (cost / km) * 100 : null };
   }
 
   // The page: the tab control, then the active tab's body. Overview is unchanged apart from the tab control.
@@ -229,7 +237,7 @@ export default async function stats(root, ctx) {
       h('div', { class: 'row' }, ...periodControl(draw)),
       h('div', { class: 'row' },
         h('a', { class: 'btn sm', href: `${base}/export/trips.csv?tz=${encodeURIComponent(f.timeZone())}`, download: true }, t('Export trips (CSV)')),
-        h('a', { class: 'btn sm', href: `${base}/export/charges.csv`, download: 'skoda-mate-charges.csv' }, t('Export charges (CSV)'))));
+        canCharge ? h('a', { class: 'btn sm', href: `${base}/export/charges.csv`, download: 'skoda-mate-charges.csv' }, t('Export charges (CSV)')) : null));
 
     const totals = h('div', { class: 'grid auto' },
       // The one distance figure Škoda reports directly: the car's lifetime odometer.
@@ -239,33 +247,41 @@ export default async function stats(root, ctx) {
           : t('reported by the car') })) : null,
       card(null, h('div', { class: 'b-has-info' }, infoBtn(), stat(t('Distance'), f.num(toD(tot.km || 0)), { unit, ic: 'route',
         sub: `${tn('{n} trip', '{n} trips', tot.trips || 0)}${months === 0 && data.totals?.since ? ` · ${t('since {date}', { date: f.date(data.totals.since) })}` : ''}` }))),
-      card(null, stat(t('Energy charged'), f.num(tot.charged_kwh || 0, 0), { unit: 'kWh', ic: 'bolt',
-        sub: `${tn('{n} charge', '{n} charges', tot.charges || 0)}${tot.inferred_charges ? ` · ${tn('{n} inferred', '{n} inferred', tot.inferred_charges)}` : ''}` })),
-      card(null, stat(t('Charging cost'), f.money(tot.cost || 0, cur), { ic: 'coin' })),
-      card(null, stat(t('Consumption'), tot.kwh_100km != null ? f.num(conv(tot.kwh_100km), 1) : '–', { unit: f.consUnit(), ic: 'gauge' })),
+      canCharge ? card(null, stat(t('Energy charged'), f.num(tot.charged_kwh || 0, 0), { unit: 'kWh', ic: 'bolt',
+        sub: `${tn('{n} charge', '{n} charges', tot.charges || 0)}${tot.inferred_charges ? ` · ${tn('{n} inferred', '{n} inferred', tot.inferred_charges)}` : ''}` })) : null,
+      hasFuel ? card(null, stat(t('Total cost'), f.money(tot.cost || 0, cur), { ic: 'coin' })) : canCharge ? card(null, stat(t('Charging cost'), f.money(tot.cost || 0, cur), { ic: 'coin' })) : null,
+      canCharge ? card(null, stat(t('Consumption'), tot.kwh_100km != null ? f.num(conv(tot.kwh_100km), 1) : '–', { unit: f.consUnit(), ic: 'gauge' })) : null,
+      hasFuel ? card(null, stat(t('Fuel use'), tot.fuel_l_100km != null ? f.num(conv(tot.fuel_l_100km), 1) : '–', { unit: `${fuelUnit}/100 km`, ic: 'fuel' })) : null,
       card(null, stat(`${t('Cost per 100')} ${unit}`, tot.cost_per_100km != null ? f.money(conv(tot.cost_per_100km), cur) : '–', { ic: 'coin' })),
-      card(null, stat(t('Home vs public'), share != null ? `${f.num(share, 0)} / ${f.num(100 - share, 0)}` : '–', { unit: share != null ? '%' : null, ic: 'home',
+      canCharge ? card(null, stat(t('Home vs public'), share != null ? `${f.num(share, 0)} / ${f.num(100 - share, 0)}` : '–', { unit: share != null ? '%' : null, ic: 'home',
         sub: [share != null ? `${t('Home')} ${f.kwh(tot.home_kwh, 0)} · ${t('Public')} ${f.kwh(tot.public_kwh, 0)}` : null,
-          tot.unknown_place_kwh > 0 ? t('{energy} at an unknown place', { energy: f.kwh(tot.unknown_place_kwh, 0) }) : null].filter(Boolean).join(' · ') || null })));
+          tot.unknown_place_kwh > 0 ? t('{energy} at an unknown place', { energy: f.kwh(tot.unknown_place_kwh, 0) }) : null].filter(Boolean).join(' · ') || null })) : null);
     // Charges can only be called "home" once the home position is known (Charge prices, with a map).
     const needsHome = tot.unknown_place_kwh > 0 && !ctx.overview?.tariff?.home_lat;
 
     const charts = h('div', { class: 'grid g2' },
       card(`${t('Distance')} (${unit})`, barChart({ categories: cats((r) => [toD(r.km || 0)]), series: [{ name: t('Distance') }], fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'route', actions: infoBtn() }),
-      card(`${t('Energy charged')} (kWh)`, barChart({ categories: cats((r) => [r.ac_kwh || 0, r.dc_kwh || 0, r.inferred_kwh || 0]), series: [{ name: t('AC') }, { name: t('DC') }, { name: t('inferred (from battery level)'), color: 'var(--muted)' }], stacked: true, fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'bolt' }),
-      card(`${t('Charging cost')} (${cur})`, barChart({ categories: cats((r) => [r.cost || 0]), series: [{ name: t('Charging cost'), color: 'var(--chart-3)' }], fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'coin' }),
-      card(`${t('Consumption')} (${f.consUnit()})`, barChart({ categories: cats((r) => [r.kwh_100km != null ? conv(r.kwh_100km) : 0]), series: [{ name: t('Consumption'), color: 'var(--chart-2)' }], fmt: (v) => f.num(v, 1), height: 210 }), { ic: 'gauge' }));
+      canCharge ? card(`${t('Energy charged')} (kWh)`, barChart({ categories: cats((r) => [r.ac_kwh || 0, r.dc_kwh || 0, r.inferred_kwh || 0]), series: [{ name: t('AC') }, { name: t('DC') }, { name: t('inferred (from battery level)'), color: 'var(--muted)' }], stacked: true, fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'bolt' }) : null,
+      canCharge ? card(`${t('Charging cost')} (${cur})`, barChart({ categories: cats((r) => [r.cost || 0]), series: [{ name: t('Charging cost'), color: 'var(--chart-3)' }], fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'coin' }) : null,
+      hasFuel ? card(`${t('Fuel use')} (${fuelUnit}/100 km)`, barChart({ categories: cats((r) => [r.fuel_l_100km != null ? conv(r.fuel_l_100km) : 0]), series: [{ name: t('Fuel use'), color: 'var(--chart-4)' }], fmt: (v) => f.num(v, 1), height: 210 }), { ic: 'fuel' }) : null,
+      canCharge ? card(`${t('Consumption')} (${f.consUnit()})`, barChart({ categories: cats((r) => [r.kwh_100km != null ? conv(r.kwh_100km) : 0]), series: [{ name: t('Consumption'), color: 'var(--chart-2)' }], fmt: (v) => f.num(v, 1), height: 210 }), { ic: 'gauge' }) : null);
 
     const tbl = table([
       { label: t('Month'), render: (r) => f.monthLabel(r.month), cls: 'nowrap' },
       { label: t('Trips'), render: (r) => r.trips, num: true },
       { label: `${t('Distance')} (${unit})`, render: (r) => f.num(toD(r.km || 0)), num: true },
       { label: `${t('Odometer')} Δ (${unit})`, render: (r) => (r.odo_km != null ? f.num(toD(r.odo_km), 0) : '–'), num: true },
-      { label: t('Consumption'), render: (r) => (r.kwh_100km != null ? f.num(conv(r.kwh_100km), 1) : '–'), num: true },
-      { label: `${t('Charged')} (kWh)`, render: (r) => f.num(r.charged_kwh || 0, 1), num: true },
-      { label: t('AC'), render: (r) => f.num(r.ac_kwh || 0, 1), num: true },
-      { label: t('inferred'), render: (r) => f.num(r.inferred_kwh || 0, 1), num: true },
-      { label: t('DC'), render: (r) => f.num(r.dc_kwh || 0, 1), num: true },
+      ...(canCharge ? [
+        { label: t('Consumption'), render: (r) => (r.kwh_100km != null ? f.num(conv(r.kwh_100km), 1) : '–'), num: true },
+        { label: `${t('Charged')} (kWh)`, render: (r) => f.num(r.charged_kwh || 0, 1), num: true },
+        { label: t('AC'), render: (r) => f.num(r.ac_kwh || 0, 1), num: true },
+        { label: t('inferred'), render: (r) => f.num(r.inferred_kwh || 0, 1), num: true },
+        { label: t('DC'), render: (r) => f.num(r.dc_kwh || 0, 1), num: true },
+      ] : []),
+      ...(hasFuel ? [
+        { label: `${t('Fuel use')} (${fuelUnit}/100 km)`, render: (r) => (r.fuel_l_100km != null ? f.num(conv(r.fuel_l_100km), 1) : '–'), num: true },
+        { label: `${t('Fuel')} (${fuelUnit})`, render: (r) => f.num(r.fuel_l || 0, 1), num: true },
+      ] : []),
       { label: t('Cost'), render: (r) => f.money(r.cost || 0, cur), num: true, cls: 'nowrap' },
     ], [...rows].reverse(), { label: t('Monthly statistics'), emptyNode: empty(t('No statistics yet')) });
 
@@ -274,15 +290,18 @@ export default async function stats(root, ctx) {
     const coverage = odo && data.totals?.since && all_km < odo * 0.9
       ? banner('info', t('These statistics cover only what Mate has recorded since {date}: {recorded} of the {odometer} the car has driven in total (odometer). Škoda provides no trip history from before that.', { date: f.date(data.totals.since), recorded: f.km(all_km), odometer: f.km(odo) })) : null;
 
-    const homeHint = needsHome ? banner('info', t('Set your home position to split charges into Home and Public.'), ' ', h('a', { href: '#/prices' }, t('Open charge prices'))) : null;
+    const homeHint = canCharge && needsHome ? banner('info', t('Set your home position to split charges into Home and Public.'), ' ', h('a', { href: '#/prices' }, t('Open charge prices'))) : null;
     return [coverage, homeHint, ctx.overview.needs_capacity ? banner('info', t('Škoda does not report the battery size. Enter it to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings' }, t('Set battery capacity'))) : null,
-      header, totals, charts, card(t('Monthly overview'), tbl, { ic: 'calendar' }),
+      fuelNeeds(ctx.overview), header, totals, charts, card(t('Monthly overview'), tbl, { ic: 'calendar' }),
       card(t('How these numbers are made'), h('ul', { class: 'b-notes small' },
         h('li', null, t('Trips are derived by Mate from the odometer and the parked/driving state, not delivered by Škoda.')),
-        h('li', null, t('Energy comes from the battery capacity you entered in Settings and the change in charge level (charged: measured at the wall during detected charges).')),
-        h('li', null, t('Consumption is the energy used while driving divided by distance, so it is an estimate.')),
-        h('li', null, t('Škoda offers no charging history. Charges Mate sees live are measured; charges it did not see are inferred from the battery level rising between trips or readings (marked “inferred”, with estimated energy).')),
-        h('li', null, t('Costs use your prices from Charge prices; charges away from your home position count as public.')),
+        canCharge ? h('li', null, t('Energy comes from the battery capacity you entered in Settings and the change in charge level (charged: measured at the wall during detected charges).')) : null,
+        canCharge ? h('li', null, t('Consumption is the energy used while driving divided by distance, so it is an estimate.')) : null,
+        hasFuel ? h('li', null, t('Fuel use is the drop in fuel level multiplied by the tank capacity you entered. A refuel is not counted as negative use.')) : null,
+        canCharge ? h('li', null, t('Škoda offers no charging history. Charges Mate sees live are measured; charges it did not see are inferred from the battery level rising between trips or readings (marked “inferred”, with estimated energy).')) : null,
+        canCharge && hasFuel ? h('li', null, t('Costs are estimated at your home tariff and fuel price.'))
+          : hasFuel ? h('li', null, t('Cost = fuel × your fuel price.'))
+            : h('li', null, t('Costs use your prices from Charge prices; charges away from your home position count as public.')),
         anyGuess ? h('li', null, chip(t('Some months contain costs that are only a tariff guess.'), 'warn', 'info')) : null), { ic: 'info' })];
   }
 

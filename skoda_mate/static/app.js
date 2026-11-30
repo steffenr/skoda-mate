@@ -58,10 +58,11 @@ export const PAGES = [
   { path: '', name: 'overview', label: 'Overview', icon: 'overview' },
   { path: 'trips', name: 'trips', label: 'Trips', icon: 'route' },
   { path: 'trips/:id', name: 'trip', section: 'trips' },
-  { path: 'charges', name: 'charges', label: 'Charges', icon: 'plug' },
+  { path: 'charges', name: 'charges', label: 'Charges', icon: 'plug', requires: 'can_charge' },
   { path: 'charges/:id', name: 'charge', section: 'charges' },
   { path: 'prices', name: 'prices', label: 'Prices', icon: 'coin' },
-  { path: 'battery', name: 'battery', label: 'Battery', icon: 'battery' },
+  { path: 'battery', name: 'battery', label: 'Battery', icon: 'battery', requires: 'has_battery' },
+  { path: 'fuel', name: 'fuel', label: 'Fuel', icon: 'fuel', requires: 'has_fuel' },
   { path: 'control', name: 'control', label: 'Control', icon: 'sliders' },
   { path: 'stats', name: 'stats', label: 'Statistics', icon: 'chart' },
   { path: 'map', name: 'map', label: 'Map', icon: 'map' },
@@ -74,6 +75,9 @@ export const PAGES = [
   { path: 'capabilities', name: 'capabilities', section: 'system' },  // old link, redirected in route()
 ];
 export const NAV = PAGES.filter((p) => p.label);
+const profileOf = () => S.overview?.profile || S.vehicles.find((v) => v.id === S.vid)?.profile || null;
+// A page with a capability requirement stays out of the menu and off direct links; unknown profiles show everything.
+export const allowed = (page) => { const p = profileOf(); return !page.requires || !p || p.drivetrain === 'unknown' || Boolean(p[page.requires]); };
 const sectionOf = (page) => page.section ?? page.path;
 const patternOf = (page) => page.pattern ?? page.path.replace(/\/:id/g, '/(\\d+)');
 const pageByPath = (path) => PAGES
@@ -138,18 +142,20 @@ function paintShell() {
   const brand = h('a', { class: 'brand', href: '#/' }, h('div', { class: 'mark' }, icon('car', { size: 20 })),
     h('div', null, 'Škoda Mate', h('small', { 'aria-hidden': 'true' }, 'v' + (S.version || ''))));
   mount(els.sidebar, brand, h('nav', { class: 'nav', 'aria-label': 'Main' },
-    ...NAV.map((page) => [page.sepBefore ? h('div', { class: 'sep' }) : null, navLink(page.path, page.label, page.icon, page.path === section)]),
+    ...NAV.filter(allowed).map((page) => [page.sepBefore ? h('div', { class: 'sep' }) : null, navLink(page.path, page.label, page.icon, page.path === section)]),
     // Sign out is the last entry of the same list: same shape, same alignment as the links above
     h('div', { class: 'sep' }),
     h('button', { class: 'signout', type: 'button', onclick: signOut }, icon('logout', { size: 19 }), h('span', null, t('Sign out')))),
     S.overview?.demo ? h('div', { class: 'foot' }, h('span', { class: 'badge-demo' }, t('Demo'))) : null);
   const tab = (p, l, i) => h('a', { href: `#/${p}`, 'aria-current': p === section ? 'page' : null }, icon(i, { size: 21 }), t(l));
-  mount(els.tabbar, tab('', 'Overview', 'overview'), tab('trips', 'Trips', 'route'), tab('charges', 'Charges', 'plug'), tab('control', 'Control', 'sliders'),
+  mount(els.tabbar, tab('', 'Overview', 'overview'), tab('trips', 'Trips', 'route'),
+    ...(allowed(PAGES.find((p) => p.name === 'charges')) ? [tab('charges', 'Charges', 'plug')] : []),
+    tab('control', 'Control', 'sliders'),
     h('button', { type: 'button', onclick: moreMenu }, icon('menu', { size: 21 }), t('More')));
 }
 
 function moreMenu() {
-  const body = h('div', { class: 'stack' }, ...NAV.filter((page) => !['', 'trips', 'charges', 'control'].includes(page.path)).map((page) =>
+  const body = h('div', { class: 'stack' }, ...NAV.filter((page) => allowed(page) && !['', 'trips', 'charges', 'control'].includes(page.path)).map((page) =>
     h('a', { class: 'btn', href: `#/${page.path}`, onclick: () => document.querySelector('.scrim')?.remove() }, icon(page.icon, { size: 18 }), t(page.label))),
     h('button', { class: 'btn danger', type: 'button', onclick: signOut }, icon('logout', { size: 18 }), t('Sign out')));
   modal(t('More'), body, (close) => [button(t('Close'), { onClick: close })]);
@@ -234,6 +240,7 @@ function paintBanners() {
     else if (p.error && p.error_kind !== 'budget') list.push(banner('warn', tx(p), ' ', t('Mate will retry automatically.')));
     const d = daysUntil(p.key_expires_at);
     if (d != null && d <= 14 && !p.blocked) list.push(banner('warn', d < 0 ? t('The API key has expired.') : tn('The API key expires in {n} day.', 'The API key expires in {n} days.', d), ' ', h('a', { href: '#/settings' }, t('Create a new one in the MyŠkoda app and enter it here.'))));
+    if (o.profile?.drivetrain === 'unknown') list.push(banner('info', t('Status only partly reported')));
     if (o.needs_capacity) list.push(banner('info', t('Škoda does not report the battery size. Enter it to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings' }, t('Set battery capacity'))));
     if (o.demo) list.push(banner('info', t('Demo mode: this is a fictional car. Nothing is sent to Škoda.')));
   }
@@ -257,6 +264,10 @@ async function route() {
   window.scrollTo(0, 0);
   try {
     if (!S.vid) { mount(els.view, empty(t('No vehicle yet'), t('Waiting for the first reading from Škoda…'), 'car')); return; }
+    if (!allowed(page)) {
+      mount(els.view, empty(t('Not available for this car'), null, 'info'));
+      return;
+    }
     const mod = await import(`./pages/${name}.js`).catch((e) => { if (String(e).includes('Failed to fetch') || String(e).includes('error loading')) return null; throw e; });
     if (seq !== S.seq) return;
     if (!mod) { mount(els.view, empty(t('This page is not available yet'), null, 'info')); return; }
