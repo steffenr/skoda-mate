@@ -7,6 +7,7 @@
  "Open##action": "Button that opens a page of the app.",
  "Open": "State of a door, window or flap: it is open (not closed).",
  "Opened": "Value reported by the car: has been opened, is open.",
+ "Range##distance": "Card label: how far the car can still drive, in km (driving range), not a time period.",
  "Range##period": "Label of the control that chooses the time period shown in a chart (24 hours, 7 days, ...).",
  "To##place": "Table column: the destination of a trip (where it went to).",
  "To": "End of a date or time range, next to 'From' (a filter field: until this date).",
