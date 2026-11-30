@@ -243,7 +243,7 @@ def projected_range(conn, vid: int, tz_offset: int = 0) -> dict:
 
 def _compute_range(conn, vid: int, tz_offset: int) -> dict:
     drivetrain = profile.load(conn, vid).drivetrain
-    if drivetrain in ("ice", "unknown_fuel"):
+    if drivetrain == "ice":
         return {"samples": 0, "rejected": 0, "daily": [], "latest": None, "trend_km_per_year": None,
                 "degradation": None, "reason": "no_battery"}
     low, high = RANGE_PLAUSIBLE_KM.get(drivetrain, RANGE_PLAUSIBLE_KM["unknown"])
