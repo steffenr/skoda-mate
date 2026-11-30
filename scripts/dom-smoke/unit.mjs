@@ -340,7 +340,7 @@ assert.equal(evccPausedAt({ ...lp, error: 'unreachable' }, chargeError), null, '
 {
   const { chargeStateView } = await import('../../skoda_mate/static/lib/chargestate.js');
   const err = { charge_state: 'CHARGING_ERROR', charge_error_reason: 'ERROR_CHARGING_SYSTEM', soc: 62 };
-  const show = (s, l, ems) => chargeStateView(s, l, ems).show;
+  const show = (s, l, ems, tariff) => chargeStateView(s, l, ems, tariff).show;
   assert.equal(show(err, lp, false), 'evcc', 'evcc pausing in Smart: only its pause label, no red error');
   assert.equal(chargeStateView(err, lp, false).evccMin, 50, 'the note names the Min SoC');
   assert.equal(show({ ...err, charge_error_reason: 'ERROR_LOCK' }, lp, true), 'car', 'a plug lock error is a fault, also with evcc or the EMS switch');
@@ -354,5 +354,20 @@ assert.equal(evccPausedAt({ ...lp, error: 'unreachable' }, chargeError), null, '
   assert.deepEqual(chargeStateView({ charge_state: 'CHARGING_INTERRUPTED', soc: 62 }, lp, false), { show: 'car', evccMin: 50, hint: false },
     'an interruption keeps the car state, with the evcc label next to it');
   assert.deepEqual(chargeStateView({ charge_state: 'CHARGING', soc: 62 }, null, true), { show: 'car', evccMin: null, hint: false }, 'charging: nothing changes');
+  // The cable pulled at home: evcc sees it live, the car only reports it when it wakes up.
+  const home = { home_lat: 52.7867, home_lon: 9.2408, home_radius_m: 150 };
+  const atHome = { ...err, lat: 52.7868, lon: 9.2409 };
+  const gone = { ...lp, connected: false };
+  assert.equal(show(atHome, gone, false, home), 'unplugged', 'at home, evcc sees no car: the stale error goes');
+  assert.equal(chargeStateView(atHome, gone, false, home).hint, false, 'and no EMS question');
+  assert.equal(show({ ...atHome, charge_state: 'READY_FOR_CHARGING', charge_error_reason: null }, gone, false, home), 'unplugged',
+    'a stale "plugged in" too');
+  assert.equal(show({ ...atHome, lat: 52.9, lon: 9.5 }, gone, false, home), 'car', 'away from home evcc says nothing about the plug');
+  assert.equal(show({ ...atHome, lat: null }, gone, false, home), 'car', 'no position: no guess');
+  assert.equal(show(atHome, gone, false, {}), 'car', 'no home place: no guess');
+  assert.equal(show(atHome, { ...gone, error: 'unreachable' }, false, home), 'car', 'evcc unreadable: no guess');
+  assert.equal(show(atHome, { ...gone, at_wallbox: false }, false, home), 'car', 'the car is at none of evcc\'s wallboxes');
+  assert.equal(show(atHome, lp, false, home), 'evcc', 'still connected: evcc\'s pause as before');
+  assert.equal(show({ ...atHome, charge_state: 'CONNECT_CABLE' }, gone, false, home), 'car', 'the car already says so');
 }
 console.log('frontend unit checks OK');

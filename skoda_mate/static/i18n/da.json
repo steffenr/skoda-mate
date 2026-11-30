@@ -40,6 +40,8 @@
  "API version": "API-version",
  "About these numbers": "Om disse tal",
  "Ac": "AC",
+ "According to evcc": "Ifølge evcc",
+ "According to evcc, no car is connected to the wallbox. The car will report this the next time it wakes up.": "Ifølge evcc er der ingen bil tilsluttet wallboxen. Bilen melder det, næste gang den vågner.",
  "Activated": "Aktiveret",
  "Active (car is busy)": "Aktiv (bilen er i brug)",
  "Active interval (seconds)": "Aktivt interval (sekunder)",

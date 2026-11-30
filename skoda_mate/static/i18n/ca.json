@@ -40,6 +40,8 @@
  "API version": "Versió de l’API",
  "About these numbers": "Sobre aquestes xifres",
  "Ac": "Ac",
+ "According to evcc": "Segons evcc",
+ "According to evcc, no car is connected to the wallbox. The car will report this the next time it wakes up.": "Segons evcc, no hi ha cap cotxe connectat al wallbox. El cotxe ho informarà la propera vegada que es desperti.",
  "Activated": "Activat",
  "Active (car is busy)": "Actiu (el cotxe està ocupat)",
  "Active interval (seconds)": "Interval actiu (segons)",

@@ -40,6 +40,8 @@
  "API version": "API-verzió",
  "About these numbers": "A számokról",
  "Ac": "AC",
+ "According to evcc": "Az evcc szerint",
+ "According to evcc, no car is connected to the wallbox. The car will report this the next time it wakes up.": "Az evcc szerint nincs autó csatlakoztatva a wallboxhoz. Az autó ezt a következő ébredésekor jelzi.",
  "Activated": "Aktív",
  "Active (car is busy)": "Aktív (az autó használatban)",
  "Active interval (seconds)": "Aktív időköz (másodperc)",

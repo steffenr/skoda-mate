@@ -7,7 +7,7 @@ import * as f from '../lib/format.js';
 import { t, tx, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { evccModeControl } from '../lib/evcc.js';
-import { chargeStateChips, chargeStateNote } from '../lib/chargestate.js';
+import { chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
 
 const CHARGE_STATE = {
   CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],
@@ -156,16 +156,17 @@ export default async function control(root, ctx) {
 
     const live = liveSoc(s, o.vehicle?.capacity_kwh);
     const status = h('div', { class: 'stack' }, h('div', { class: 'row' },
-      ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE),
+      ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE, o.tariff),
       s.charging && s.charge_power_kw != null ? chip(f.kw(s.charge_power_kw), 'good') : null,
       s.charging && s.remaining_min != null ? chip(t('{duration} remaining', { duration: f.duration(s.remaining_min) }), '') : null,
       s.soc != null ? chip(`${live ? '≈ ' : ''}${Math.round(live ? live.soc : s.soc)} %`, '', 'battery') : null,
       // with a single mode there is nothing to choose: just state it
       modes.length <= 1 && ch?.settings?.preferred_mode ? chip(`${t('Charge mode')}: ${t(MODE_LABEL[ch.settings.preferred_mode] || ch.settings.preferred_mode)}`, '', 'sliders') : null),
-      chargeStateNote(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses),
+      chargeStateNote(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, o.tariff),
       estimateNote(live, s));
     const startStop = toggle({ key: 'charging', on: s.charging, start: 'start_charging', stop: 'stop_charging', ic: ['play', 'stop'],
-      blocked: s.plug_connected === false ? t('Plug in the car to start charging.') : null });
+      // evcc may see the cable pulled before the car reports it
+      blocked: s.plug_connected === false || unpluggedPerEvcc(s, evccEl?.loadpoint(), o.tariff) ? t('Plug in the car to start charging.') : null });
     const parts = [can('start_charging', 'stop_charging') ? startStop : null, can('set_charge_limit') ? limit : null, can('set_charge_mode') && modes.length > 1 ? mode : null].filter(Boolean);
     return card(t('Charging'), h('div', { class: 'stack' }, status, ...parts.flatMap((p, i) => (i ? [h('hr', { class: 'b-sep' }), p] : [p]))), { ic: 'bolt' });
   }

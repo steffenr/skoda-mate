@@ -40,6 +40,8 @@
  "API version": "API-versio",
  "About these numbers": "Tietoa näistä luvuista",
  "Ac": "AC",
+ "According to evcc": "evcc:n mukaan",
+ "According to evcc, no car is connected to the wallbox. The car will report this the next time it wakes up.": "evcc:n mukaan wallboxiin ei ole kytketty autoa. Auto ilmoittaa tämän, kun se seuraavan kerran herää.",
  "Activated": "Käytössä",
  "Active (car is busy)": "Aktiivinen (auto toiminnassa)",
  "Active interval (seconds)": "Aktiivinen kyselyväli (sekunteina)",

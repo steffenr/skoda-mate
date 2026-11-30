@@ -40,6 +40,8 @@
  "API version": "Версія API",
  "About these numbers": "Про ці числа",
  "Ac": "AC",
+ "According to evcc": "За даними evcc",
+ "According to evcc, no car is connected to the wallbox. The car will report this the next time it wakes up.": "За даними evcc, до wallbox не підключено жодного авто. Авто повідомить про це, коли наступного разу прокинеться.",
  "Activated": "Активовано",
  "Active (car is busy)": "Активний (авто зайняте)",
  "Active interval (seconds)": "Активний інтервал (секунди)",

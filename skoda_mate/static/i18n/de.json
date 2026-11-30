@@ -40,6 +40,8 @@
  "API version": "API-Version",
  "About these numbers": "Zu diesen Zahlen",
  "Ac": "AC",
+ "According to evcc": "Laut evcc",
+ "According to evcc, no car is connected to the wallbox. The car will report this the next time it wakes up.": "Laut evcc ist kein Auto an der Wallbox angeschlossen. Das Auto meldet das, sobald es das nächste Mal aufwacht.",
  "Activated": "Aktiviert",
  "Active (car is busy)": "Aktiv (Auto ist beschäftigt)",
  "Active interval (seconds)": "Intervall bei Aktivität (Sekunden)",

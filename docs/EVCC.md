@@ -68,6 +68,10 @@ evcc's remote access (via evcc.cloud) is not needed: Mate talks to evcc on the l
   reason `ERROR_CHARGING_SYSTEM`; during evcc's pause Mate shows only the label and the note, not the error. Fast or
   Off, a level below the Min SoC, an unreadable evcc or any other error reason (a plug lock error, no grid voltage)
   keep the red error: then it is worth a look.
+- A parked car reports only when it wakes up, so after the cable is pulled it may still say "plugged in" or "charging
+  error" for a while. evcc sees the wallbox live: while the car stands at the home place (Places) and evcc reports no
+  car connected, Overview and Control show "Cable not connected" with a note that this comes from evcc, and Start
+  charging is disabled. Away from home, or without a home place or a position, the car's own state stands.
 - If evcc cannot be reached, the prices from the last good sync stay and Settings shows the error.
 
 ## Other energy managers

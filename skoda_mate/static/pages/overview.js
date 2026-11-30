@@ -10,7 +10,7 @@ import { t, tx, tn, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { kwhOrFloor, medianLossStat } from '../lib/floor.js';
 import { evccModeControl } from '../lib/evcc.js';
-import { chargeStateChips, chargeStateNote } from '../lib/chargestate.js';
+import { chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
 
 // The cached profile decides, so a PHEV whose charging part is briefly disabled keeps its battery and plug cards.
 // Without a known profile the reported charging part decides, as before.
@@ -78,6 +78,7 @@ export default async function overview(root, ctx) {
     const hasFuel = !!o.profile?.has_fuel || !!fuel;
     const fuelUnit = f.fuelUnit(o.profile?.fuel_unit);
     const cs = CHARGE_STATE[s.charge_state];
+    const evccUnplugged = unpluggedPerEvcc(s, evccEl?.loadpoint(), o.tariff);
 
     // --- hero: car + battery
     // Charging is shown once: state line, then power / time left / done at. Nothing repeats the battery number or limit.
@@ -106,8 +107,8 @@ export default async function overview(root, ctx) {
         s.total_range_km != null && hasBattery ? h('div', { class: 'small' }, `${t('Total range')}: ${f.km(s.total_range_km)}`) : null,
         fuelNeeds(o)) : null,
       canCharge && cs && s.charging ? h('div', { class: 'status-line' }, icon('bolt', { size: 16 }), t(cs[0]), typeLabel ? [h('span', { class: 'sep' }, '·'), h('span', { class: 'meta' }, typeLabel)] : null)
-        : canCharge && cs ? h('div', { class: 'row' }, ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE), typeLabel ? chip(typeLabel, '') : null) : null,
-      canCharge ? chargeStateNote(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses) : null,
+        : canCharge && cs ? h('div', { class: 'row' }, ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE, o.tariff), typeLabel ? chip(typeLabel, '') : null) : null,
+      canCharge ? chargeStateNote(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, o.tariff) : null,
       figs.length ? h('div', { class: 'figs', style: { gridTemplateColumns: `repeat(${figs.length}, minmax(0, 1fr))` } },
         ...figs.map(([n, l, lead]) => h('div', { class: ['fig', lead ? 'lead' : ''] }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l)))) : null,
       !hasBattery && !fuel ? h('div', { class: 'muted' }, t('No battery or fuel data reported by this car.')) : null);
@@ -118,8 +119,10 @@ export default async function overview(root, ctx) {
       card(null, stat(t('Odometer'), s.mileage_km != null ? f.num(f.toDist(s.mileage_km)) : '–', { unit: f.distUnit(), ic: 'gauge', sub: o.sections.info?.license_plate })),
       card(null, stat(t('Climate'), cl ? (cl.running ? t(CLIMATE_STATE[cl.state] || 'Running') : t('Off')) : '–', {
         ic: 'thermo', sub: cl ? `${t('target {temp}', { temp: f.temp(cl.target?.value ?? s.climate_target) })}${cl.reach_at && cl.running ? ` · ${t('ready {time}', { time: f.time(cl.reach_at) })}` : ''}` : o.parts.airConditioning?.reason })),
-      canCharge ? card(null, stat(t('Plug'), s.plug_connected == null ? '–' : s.plug_connected ? t('Connected') : t('Not connected'), {
-        ic: 'plug', sub: s.plug_locked == null ? null : s.plug_locked ? t('cable locked') : t('cable unlocked') })) : null);
+      // evcc sees the cable pulled at home before the car reports it (lib/chargestate.js)
+      canCharge ? card(null, evccUnplugged ? stat(t('Plug'), t('Not connected'), { ic: 'plug', sub: t('According to evcc') })
+        : stat(t('Plug'), s.plug_connected == null ? '–' : s.plug_connected ? t('Connected') : t('Not connected'), {
+          ic: 'plug', sub: s.plug_locked == null ? null : s.plug_locked ? t('cable locked') : t('cable unlocked') })) : null);
 
     // --- position
     const place = pos?.state === 'IN_MOTION' ? t('Driving: the position is not reported while moving') : f.shortPlace(pos?.address);
@@ -182,7 +185,7 @@ export default async function overview(root, ctx) {
       if (r.ok) { toast(t('Sent. The car confirms on the next reading.'), 'good'); await ctx.refresh(); } else toast(tx(r), 'bad');
     };
     const quick = [];
-    const unplugged = s.plug_connected === false;
+    const unplugged = s.plug_connected === false || evccUnplugged;  // evcc may know before the car reports it
     const aux = ['HEATING_AUXILIARY', 'VENTILATION'].includes(cl?.state);
     const climateOn = !!cl?.running && !aux, ventOn = !!cl?.running && cl?.state === 'VENTILATION';
     // one toggle per function; Start is disabled (with the reason in its tooltip) when the car cannot do it right now

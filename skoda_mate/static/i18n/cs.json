@@ -40,6 +40,8 @@
  "API version": "Verze API",
  "About these numbers": "O těchto číslech",
  "Ac": "AC",
+ "According to evcc": "Podle evcc",
+ "According to evcc, no car is connected to the wallbox. The car will report this the next time it wakes up.": "Podle evcc není k wallboxu připojené žádné auto. Auto to nahlásí, až se příště probudí.",
  "Activated": "Aktivováno",
  "Active (car is busy)": "Aktivní (auto je zaneprázdněné)",
  "Active interval (seconds)": "Interval aktivity (sekundy)",
