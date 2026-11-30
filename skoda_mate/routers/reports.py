@@ -15,7 +15,20 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .. import __version__, activity, analytics, commands, exporter, importer, messages, places, recorder, stats, store
+from .. import (
+    __version__,
+    activity,
+    analytics,
+    commands,
+    exporter,
+    importer,
+    messages,
+    places,
+    profile,
+    recorder,
+    stats,
+    store,
+)
 from ..deps import ContextDep
 from ..presenters import csv_cell, local_bound, local_day, redact, rows, snap_out, vehicle
 
@@ -38,13 +51,36 @@ def statistics(vid: int, ctx: ContextDep):
 def battery(vid: int, ctx: ContextDep, hours: int = Query(168, ge=1, le=24 * 365),
             tz_offset: int = Query(0, ge=-840, le=840)):
     vehicle(ctx.conn, vid)
+    p = profile.load(ctx.conn, vid)
+    if not p.has_battery:
+        return {"available": False, "reason": "no_battery", "drivetrain": p.drivetrain}
     sec = store.load_sections(ctx.conn, vid)
     b = stats.battery(ctx.conn, vid)
+    b["available"] = True
     b["projected_range"] = analytics.projected_range(ctx.conn, vid, tz_offset)
     b["history"] = stats.soc_history(ctx.conn, vid, hours, ctx.now_iso())
     b["charging"] = sec.get("charging")
     b["profiles"] = sec.get("profiles")
     return b
+
+
+@router.get("/api/vehicles/{vid}/fuel")
+def fuel(vid: int, ctx: ContextDep, hours: int = Query(168, ge=1, le=24 * 365)):
+    vehicle(ctx.conn, vid)
+    p = profile.load(ctx.conn, vid)
+    if not p.has_fuel:
+        return {"available": False, "reason": "no_fuel", "drivetrain": p.drivetrain}
+    snap = recorder.last_snapshot(ctx.conn, vid)
+    cutoff = (datetime.fromisoformat(ctx.now_iso()) - timedelta(hours=hours)).isoformat()
+    history = rows(ctx.conn.execute(
+        "SELECT recorded_at t, fuel_pct, fuel_range_km FROM snapshots WHERE vehicle_id=? AND recorded_at>=? "
+        "AND fuel_pct IS NOT NULL ORDER BY recorded_at", (vid, cutoff)))
+    return {"available": True, "drivetrain": p.drivetrain, "fuel_type": p.fuel_type, "fuel_unit": p.fuel_unit,
+            "fuel_pct": snap["fuel_pct"] if snap else None,
+            "fuel_range_km": snap["fuel_range_km"] if snap else None,
+            "total_range_km": snap["total_range_km"] if snap else None,
+            "tank_capacity": recorder.tank_capacity(ctx.conn, vid), "fuel_price": recorder.fuel_price(ctx.conn, vid),
+            "history": history}
 
 
 @router.get("/api/vehicles/{vid}/history")

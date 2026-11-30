@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from .. import commands, features, messages, recorder, store
+from .. import commands, features, messages, profile, recorder, store
 from ..deps import ContextDep
 from ..presenters import HIDDEN_SECTIONS, charge_out, rows, snap_out, trip_out, vehicle
 
@@ -19,6 +19,11 @@ def vehicles(ctx: ContextDep):
         v["info"] = sec.get("info")
         v["active"] = bool(ctx.poller and v["vin"] in ctx.poller.rt)  # False = history only (the car was removed)
         v["soc"] = snap["soc"] if snap else None
+        p = profile.load(ctx.conn, v["id"])
+        v["profile"] = profile.as_dict(p)
+        v["needs_capacity"] = p.can_charge and recorder.battery_kwh(ctx.conn, v["id"]) is None
+        v["needs_tank"] = p.has_fuel and recorder.tank_capacity(ctx.conn, v["id"]) is None
+        v["needs_fuel_price"] = p.has_fuel and recorder.fuel_price(ctx.conn, v["id"]) is None
         out.append(v)
     return out
 
@@ -26,16 +31,34 @@ def vehicles(ctx: ContextDep):
 @router.put("/api/vehicles/{vid}")
 def update_vehicle(vid: int, body: dict, ctx: ContextDep):
     vehicle(ctx.conn, vid)
-    kwh = body.get("battery_kwh")
-    if kwh is not None:
+
+    def number(key: str, lo: float, hi: float) -> float | None:
+        raw = body.get(key)
+        if raw is None:
+            return None
         try:
-            kwh = None if kwh == "" else float(kwh)
+            value = None if raw == "" else float(raw)
         except (TypeError, ValueError):
-            raise messages.UserError(400, messages.BATTERY_NUMBER) from None
-        if kwh is not None and not 10 <= kwh <= 200:
-            raise messages.UserError(400, messages.BATTERY_RANGE)
+            raise messages.UserError(400, messages.CMD_NUMBER(key=key)) from None
+        if value is not None and not lo <= value <= hi:
+            raise messages.UserError(400, messages.SETTING_RANGE(key=key, lo=lo, hi=hi))
+        return value
+
+    kwh = number("battery_kwh", 10, 200)
+    tank = number("tank_capacity", 10, 200)
+    price = number("fuel_price", 0, 100)
+    if kwh is not None or "battery_kwh" in body:
         ctx.conn.execute("UPDATE vehicles SET battery_kwh=? WHERE id=?", (kwh, vid))
-        ctx.conn.commit()
+    if tank is not None or "tank_capacity" in body:
+        ctx.conn.execute("UPDATE vehicles SET tank_capacity=? WHERE id=?", (tank, vid))
+    if price is not None or "fuel_price" in body:
+        ctx.conn.execute("UPDATE vehicles SET fuel_price=? WHERE id=?", (price, vid))
+    if "fuel_unit" in body:
+        unit = body.get("fuel_unit") or None
+        if unit not in (None, "l", "kg", "m3"):
+            raise messages.UserError(400, messages.SETTING_CHOICE(key="fuel_unit", choices="l, kg, m3"))
+        ctx.conn.execute("UPDATE vehicles SET fuel_unit=? WHERE id=?", (unit, vid))
+    ctx.conn.commit()
     return {"ok": True}
 
 
@@ -52,6 +75,8 @@ def overview(vid: int, ctx: ContextDep):
     last_trip = conn.execute("SELECT * FROM trips WHERE vehicle_id=? AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1", (vid,)).fetchone()
     last_charge = conn.execute("SELECT * FROM charges WHERE vehicle_id=? ORDER BY started_at DESC LIMIT 1", (vid,)).fetchone()
     open_trip = recorder.open_trip(conn, vid)
+    price = recorder.fuel_price(conn, vid)
+    p = profile.load(conn, vid)
     return {
         "vehicle": {**v, "capacity_kwh": recorder.battery_kwh(conn, vid)},
         "snapshot": snap_out(snap),
@@ -59,11 +84,14 @@ def overview(vid: int, ctx: ContextDep):
         "operations": ops, "operation_params": (sec.get("operations") or {}).get("params"), "parts": features.parts(part_state), "features": features.features(ops, part_state),
         "api_errors": (sec.get("api_errors") or {}).get("list", []),
         "poller": poller.status(v["vin"]) if poller else None,
-        "last_trip": trip_out(dict(last_trip), tariff) if last_trip else None,
-        "open_trip": trip_out(dict(open_trip), tariff) if open_trip else None,
+        "last_trip": trip_out(dict(last_trip), tariff, price) if last_trip else None,
+        "open_trip": trip_out(dict(open_trip), tariff, price) if open_trip else None,
         "last_charge": charge_out(dict(last_charge), tariff, conn) if last_charge else None,
         "tariff": tariff, "commands": commands.catalogue(ops), "unavailable": features.UNAVAILABLE,
-        "needs_capacity": recorder.battery_kwh(conn, vid) is None,
+        "profile": profile.as_dict(p),
+        "needs_capacity": p.can_charge and recorder.battery_kwh(conn, vid) is None,
+        "needs_tank": p.has_fuel and recorder.tank_capacity(conn, vid) is None,
+        "needs_fuel_price": p.has_fuel and recorder.fuel_price(conn, vid) is None,
         "demo": ctx.demo,
     }
 

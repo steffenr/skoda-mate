@@ -40,7 +40,9 @@ def get_settings(ctx: ContextDep):
             "languages": [asdict(x) for x in languages.LANGUAGES],
             "theme": get_setting(conn, "theme", "auto"),
             "battery_kwh_default": get_setting(conn, "battery_kwh"),
-            "vehicles": [{"id": v["id"], "name": v["name"], "vin": v["vin"], "battery_kwh": v["battery_kwh"]}
+            "vehicles": [{"id": v["id"], "name": v["name"], "vin": v["vin"], "battery_kwh": v["battery_kwh"],
+                          "drivetrain": v["drivetrain"], "fuel_type": v["fuel_type"], "tank_capacity": v["tank_capacity"],
+                          "fuel_unit": v["fuel_unit"], "fuel_price": v["fuel_price"]}
                          for v in rows(conn.execute("SELECT * FROM vehicles ORDER BY id"))]}
 
 

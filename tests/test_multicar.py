@@ -1,5 +1,6 @@
 import copy
 
+from skoda_mate import recorder
 from skoda_mate.client import ApiError, RateInfo
 
 from .fixtures import BEV
@@ -50,6 +51,26 @@ def test_two_cars_at_setup_have_separate_data_and_budgets():
         # capacity is per car
         c.put(f"/api/vehicles/{cars[0]['id']}", json={"battery_kwh": 77})
         assert c.get(f"/api/vehicles/{cars[1]['id']}/overview").json()["needs_capacity"] is True
+
+
+def test_fuel_settings_are_validated_and_can_be_cleared():
+    a, conn = app()
+    with client_for(a) as c:
+        sign_up(c)
+        assert c.post("/api/setup/skoda", json={"api_key": KEY, "vins": VIN1}).status_code == 200
+        vid = c.get("/api/vehicles").json()[0]["id"]
+        assert c.put(f"/api/vehicles/{vid}", json={"tank_capacity": 45, "fuel_price": 1.8, "fuel_unit": "l"}).status_code == 200
+        row = conn.execute("SELECT tank_capacity, fuel_price, fuel_unit FROM vehicles WHERE id=?", (vid,)).fetchone()
+        assert tuple(row) == (45.0, 1.8, "l")
+        assert c.put(f"/api/vehicles/{vid}", json={"fuel_price": 0}).status_code == 200
+        assert recorder.fuel_price(conn, vid) == 0.0
+        assert c.put(f"/api/vehicles/{vid}", json={"fuel_price": 1.8}).status_code == 200
+        for body in ({"tank_capacity": 5}, {"tank_capacity": 201}, {"fuel_price": -1}, {"fuel_price": 101},
+                     {"fuel_unit": "gal"}):
+            assert c.put(f"/api/vehicles/{vid}", json=body).status_code == 400
+        assert tuple(conn.execute("SELECT tank_capacity, fuel_price, fuel_unit FROM vehicles WHERE id=?", (vid,)).fetchone()) == (45.0, 1.8, "l")
+        assert c.put(f"/api/vehicles/{vid}", json={"tank_capacity": "", "fuel_price": "", "fuel_unit": ""}).status_code == 200
+        assert tuple(conn.execute("SELECT tank_capacity, fuel_price, fuel_unit FROM vehicles WHERE id=?", (vid,)).fetchone()) == (None, None, None)
 
 
 def test_add_and_remove_a_car_with_the_stored_key():
