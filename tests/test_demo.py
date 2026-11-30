@@ -38,6 +38,34 @@ def test_demo_mode_needs_no_login_or_account_and_has_history():
         assert c.get(f"/api/vehicles/{vid}/battery").json()["samples"] >= 1
 
 
+def test_demo_three_cars_cover_bev_phev_and_diesel():
+    cfg = Config(db_path=":memory:", demo=True, demo_cars=3)
+    with client_for(create_app(cfg, schema.connect(":memory:"))) as c:
+        cars = {v["name"]: v for v in c.get("/api/vehicles").json()}
+        assert set(cars) == {"Demo Enyaq", demo.PHEV["name"], demo.DIESEL["name"]}
+        assert cars["Demo Enyaq"]["profile"]["drivetrain"] == "bev"
+        phev = cars[demo.PHEV["name"]]
+        diesel = cars[demo.DIESEL["name"]]
+        assert phev["profile"]["drivetrain"] == "phev" and phev["needs_fuel_price"] is False
+        assert diesel["profile"]["drivetrain"] == "ice" and diesel["profile"]["fuel_type"] == "diesel"
+        assert diesel["profile"]["has_battery"] is False
+        fuel = c.get(f"/api/vehicles/{diesel['id']}/fuel").json()
+        assert fuel["available"] is True and fuel["fuel_unit"] == "l" and fuel["tank_capacity"] == 55
+        assert fuel["fuel_range_km"] and fuel["total_range_km"] == fuel["fuel_range_km"]
+        assert fuel["history"] and all(s["fuel_range_km"] for s in fuel["history"])
+        assert c.get(f"/api/vehicles/{cars['Demo Enyaq']['id']}/fuel").json()["available"] is False
+        assert c.get(f"/api/vehicles/{diesel['id']}/battery").json()["available"] is False
+        trips = c.get(f"/api/vehicles/{diesel['id']}/trips?limit=500").json()["items"]
+        assert trips and all(t["fuel_l"] is not None and t["energy_kwh"] is None for t in trips)
+
+def test_demo_phev_charging_range_matches_its_electric_range():
+    now = datetime(2026, 11, 29, 12, tzinfo=UTC)
+    data = demo.vehicle_response(now, 60, False, fuel_pct=50, fuel_range_km=525, fuel_type="HYBRID", ev_range_km=41)
+    battery = data["vehicle"]["charging"]["status"]["battery"]
+    assert battery["remainingCruisingRangeInMeters"] == 41000
+    assert data["vehicle"]["fuelStatus"]["primaryEngineRange"]["remainingRangeInKm"] == 41
+
+
 def test_demo_has_named_places_and_links():
     with demo_client() as c:
         conn = c.app.state.ctx.conn
@@ -125,6 +153,17 @@ def test_demo_odometer_is_whole_km_so_the_live_demo_continues_without_a_decrease
     first_live = demo.vehicle_response(now, 50, False, odo=last)["vehicle"]["odometer"]["mileageInKm"]  # what DemoApi sends
     assert first_live == last
     assert {c["id"]: c["count"] for c in quality.checks(conn, vid, now.isoformat())}["odometer_jumps"] == 0
+
+
+def test_demo_diesel_refuel_is_in_time_order_and_never_rewinds_the_odometer():
+    """A seeded refuel used to be stamped at 12:00 after the day's later trips were already written. Sorted by time,
+    the chart then jumped to 92 % and back to 16 %, and the odometer ran backwards."""
+    conn = schema.connect(":memory:")
+    now = datetime(2026, 11, 29, 21, 42, tzinfo=UTC)
+    vid = demo.seed_diesel(conn, now=now)
+    rows = conn.execute("SELECT recorded_at, fuel_pct, mileage_km FROM snapshots WHERE vehicle_id=? "
+                        "ORDER BY recorded_at, id", (vid,)).fetchall()
+    assert rows and all(b["mileage_km"] >= a["mileage_km"] for a, b in zip(rows, rows[1:], strict=False))
 
 
 def test_demo_started_on_a_charge_evening_never_shows_a_phantom_charge():

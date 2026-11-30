@@ -84,13 +84,29 @@ def _start_demo(ctx: AppContext) -> None:
     if not conn.execute("SELECT 1 FROM vehicles WHERE vin=?", (demo.DEMO_VIN,)).fetchone():
         demo.seed(conn)
         demo.seed_webhook(conn, ctx.box)
-    if ctx.cfg.demo_cars >= 2 and not conn.execute("SELECT 1 FROM vehicles WHERE vin=?", (demo.DEMO_VIN2,)).fetchone():
-        demo.seed(conn, rng_seed=11, vin=demo.DEMO_VIN2, name=demo.SECOND["name"], plate=demo.SECOND["plate"],
-                  model=demo.SECOND["model"], render_url=None)
-    last = recorder.last_snapshot(conn, conn.execute("SELECT id FROM vehicles WHERE vin=?", (demo.DEMO_VIN,)).fetchone()["id"])
-    vins = [demo.DEMO_VIN, *([demo.DEMO_VIN2] if ctx.cfg.demo_cars >= 2 else [])]
+    if ctx.cfg.demo_cars >= 3:
+        if not conn.execute("SELECT 1 FROM vehicles WHERE vin=?", (demo.DEMO_VIN3,)).fetchone():
+            demo.seed_phev(conn)
+        if not conn.execute("SELECT 1 FROM vehicles WHERE vin=?", (demo.DEMO_VIN4,)).fetchone():
+            demo.seed_diesel(conn)
+        vins = [demo.DEMO_VIN, demo.DEMO_VIN3, demo.DEMO_VIN4]
+    else:
+        if ctx.cfg.demo_cars >= 2 and not conn.execute("SELECT 1 FROM vehicles WHERE vin=?", (demo.DEMO_VIN2,)).fetchone():
+            demo.seed(conn, rng_seed=11, vin=demo.DEMO_VIN2, name=demo.SECOND["name"], plate=demo.SECOND["plate"],
+                      model=demo.SECOND["model"], render_url=None)
+        vins = [demo.DEMO_VIN, *([demo.DEMO_VIN2] if ctx.cfg.demo_cars >= 2 else [])]
+    def latest(vin):
+        row = conn.execute("SELECT id FROM vehicles WHERE vin=?", (vin,)).fetchone()
+        return recorder.last_snapshot(conn, row["id"]) if row else None
+
+    last, phev, diesel = latest(demo.DEMO_VIN), latest(demo.DEMO_VIN3), latest(demo.DEMO_VIN4)
     ctx.cloud.start(demo.DemoApi(odo=(last["mileage_km"] if last and last["mileage_km"] else 14820),
-                                 soc=(last["soc"] if last and last["soc"] is not None else 64.0)), vins)
+                                 soc=(last["soc"] if last and last["soc"] is not None else 64.0), vins=vins,
+                                 phev_soc=(phev["soc"] if phev and phev["soc"] is not None else None),
+                                 phev_fuel=(phev["fuel_pct"] if phev and phev["fuel_pct"] is not None else None),
+                                 phev_odo=(phev["mileage_km"] if phev and phev["mileage_km"] else None),
+                                 diesel_fuel=(diesel["fuel_pct"] if diesel and diesel["fuel_pct"] is not None else None),
+                                 diesel_odo=(diesel["mileage_km"] if diesel and diesel["mileage_km"] else None)), vins)
 
 
 def app():  # uvicorn --factory skoda_mate.web:app

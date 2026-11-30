@@ -10,12 +10,16 @@ import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import places, recorder, store, webhooks
+from . import places, profile, recorder, store, webhooks
 from .client import ApiResult, RateInfo
 from .secrets_store import SecretBox
 
 DEMO_VIN = "TMBDEMO0000000001"
 DEMO_VIN2 = "TMBDEMO0000000002"  # second car, only with DEMO_CARS=2 (to try switching between cars)
+DEMO_VIN3 = "TMBDEMO0000000003"  # plug-in hybrid, DEMO_CARS=3
+DEMO_VIN4 = "TMBDEMO0000000004"  # diesel, DEMO_CARS=3
+PHEV: dict[str, Any] = {"name": "Demo Superb iV", "plate": "F-DM 2027", "model": "Superb iV", "soc": 62.0, "fuel_pct": 58.0}
+DIESEL: dict[str, Any] = {"name": "Demo Octavia TDI", "plate": "F-DM 2028", "model": "Octavia 2.0 TDI", "fuel_pct": 72.0}
 # A real Škoda render for the demo car (the API host the CSP already allows); None would draw the silhouette.
 RENDER_URL = ("https://iprenders.blob.core.windows.net/base5azv23200005/"
               "5X5XPawIvAgN0CK-W9Zpg0iQkduqX6JN8mR-9Z0uKAb2IOPUxtyih6_B-Mwqxg09cEBhHk3YT16uJsbRolW8-"
@@ -40,8 +44,9 @@ DC_TARGET = 80
 DC_STEP = timedelta(minutes=2)
 
 
-def vehicle_response(now: datetime, soc: float, charging: bool, parked_at=HOME, moving=False, odo=14820,
-                     climate="OFF", target_soc=80, vin=DEMO_VIN, name="Demo Enyaq", plate="F-DM 2026") -> dict:
+def vehicle_response(now: datetime, soc: float | None, charging: bool, parked_at=HOME, moving=False, odo=14820,
+                     climate="OFF", target_soc=80, vin=DEMO_VIN, name="Demo Enyaq", plate="F-DM 2026",
+                     can_charge=True, fuel_pct=None, fuel_range_km=None, fuel_type=None, ev_range_km=None) -> dict:
     ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     state = "CHARGING" if charging else "READY_FOR_CHARGING"
     veh = {
@@ -62,7 +67,9 @@ def vehicle_response(now: datetime, soc: float, charging: bool, parked_at=HOME, 
             "isVehicleInSavedLocation": parked_at == HOME, "carCapturedTimestamp": ts,
             "status": {"state": state, "chargeType": "AC" if charging else "OFF", "plugConnectionState": "CONNECTED" if parked_at == HOME else "DISCONNECTED",
                        "plugLockState": "LOCKED" if charging else "UNLOCKED",
-                       "battery": {"stateOfChargeInPercent": round(soc), "remainingCruisingRangeInMeters": int(soc * 5600)},
+                       "battery": {"stateOfChargeInPercent": round(soc or 0),
+                                   "remainingCruisingRangeInMeters": int((ev_range_km if ev_range_km is not None
+                                                                           else (soc or 0) * 5.6) * 1000)},
                        **({"chargePowerInKw": 10.8, "chargingRateInKilometersPerHour": 56.0,
                            "remainingTimeToFullyChargedInMinutes": int(max(0, (target_soc - soc)) * 0.95)} if charging else {})},
             "settings": {"targetStateOfChargeInPercent": target_soc, "batteryCareModeTargetValueInPercent": 80,
@@ -84,7 +91,28 @@ def vehicle_response(now: datetime, soc: float, charging: bool, parked_at=HOME, 
         "operations": [{"name": n, "vehicleDependentParameters": []} for n in ("startCharging", "stopCharging", "setChargingLimit", "setChargeMode", "updateChargingProfile",
                                               "startAirConditioning", "stopAirConditioning")],
     }
-    return {"vehicle": veh, "errors": [dict(error) for error in API_ERRORS]}
+    if fuel_pct is not None and fuel_type:
+        is_hybrid = fuel_type == "HYBRID"
+        ev_km = ev_range_km if ev_range_km is not None else (round((soc or 0) * 0.69) if is_hybrid else None)
+        primary = ({"engineType": "ELECTRIC", "currentSoCInPercent": round(soc or 0), "remainingRangeInKm": ev_km}
+                   if is_hybrid else {"engineType": fuel_type, "currentFuelLevelInPercent": fuel_pct,
+                                      "remainingRangeInKm": fuel_range_km})
+        fuel = {"carType": fuel_type, "totalRangeInKm": (ev_km or 0) + (fuel_range_km or 0),
+                "carCapturedTimestamp": ts, "primaryEngineRange": primary}
+        if is_hybrid:
+            fuel["secondaryEngineRange"] = {"engineType": "GASOLINE", "currentFuelLevelInPercent": fuel_pct,
+                                            "remainingRangeInKm": fuel_range_km}
+        elif fuel_type == "DIESEL":
+            fuel["adBlueRange"] = 4200
+        veh["fuelStatus"] = fuel
+    if not can_charge:
+        for key in ("charging", "chargingProfiles"):
+            veh.pop(key, None)
+        veh["operations"] = [o for o in veh["operations"] if o["name"] in ("startAirConditioning", "stopAirConditioning")]
+    errors = [dict(e) for e in API_ERRORS if not (fuel_pct is not None and e["type"] == "FUEL_STATUS_UNSUPPORTED")]
+    if not can_charge:
+        errors.append({"type": "CHARGING_UNSUPPORTED", "description": "No high-voltage battery"})
+    return {"vehicle": veh, "errors": errors}
 
 
 API_ERRORS = (
@@ -97,7 +125,9 @@ API_ERRORS = (
 class DemoApi:
     """Evolves a little with wall-clock time: charges at night, drives in the morning, sits parked otherwise."""
 
-    def __init__(self, clock=None, odo: float = 14820, soc: float = 64.0):
+    def __init__(self, clock=None, odo: float = 14820, soc: float = 64.0, vins: list[str] | None = None,
+                 phev_soc: float | None = None, phev_fuel: float | None = None, phev_odo: float | None = None,
+                 diesel_fuel: float | None = None, diesel_odo: float | None = None):
         import time
 
         self.clock = clock or time.time
@@ -107,6 +137,12 @@ class DemoApi:
         self.target = 80
         self.charging_forced: bool | None = None
         self.odo = odo  # continue from the seeded history, or the first reading looks like a 1000 km trip
+        self.vins = vins or [DEMO_VIN]
+        self.phev_soc = phev_soc if phev_soc is not None else PHEV["soc"]
+        self.phev_fuel = phev_fuel if phev_fuel is not None else PHEV["fuel_pct"]
+        self.phev_odo = phev_odo if phev_odo is not None else 2400.0
+        self.diesel_fuel = diesel_fuel if diesel_fuel is not None else DIESEL["fuel_pct"]
+        self.diesel_odo = diesel_odo if diesel_odo is not None else 68400.0
 
     async def get_vehicle(self, vin, include=None):
         self.calls += 1
@@ -115,7 +151,20 @@ class DemoApi:
         charging = self.charging_forced if self.charging_forced is not None else (hour >= 22 or hour < 5) and self.soc < self.target
         if charging:
             self.soc = min(self.target, self.soc + 1.2)
-        if vin == DEMO_VIN2:  # the second demo car just sits parked, with its own level and odometer
+        if vin == DEMO_VIN3:
+            charging = (hour >= 22 or hour < 6) and self.phev_soc < self.target and self.phev_fuel > 5
+            if charging:
+                self.phev_soc = min(self.target, self.phev_soc + 1.5)
+            data = vehicle_response(now, self.phev_soc, charging, odo=self.phev_odo, vin=DEMO_VIN3,
+                                    name=PHEV["name"], plate=PHEV["plate"], fuel_pct=round(self.phev_fuel),
+                                    fuel_range_km=round(self.phev_fuel * 10.5), fuel_type="HYBRID",
+                                    ev_range_km=round(self.phev_soc * 0.69))
+        elif vin == DEMO_VIN4:
+            data = vehicle_response(now, None, False, odo=self.diesel_odo, vin=DEMO_VIN4,
+                                    name=DIESEL["name"], plate=DIESEL["plate"], can_charge=False,
+                                    fuel_pct=round(self.diesel_fuel), fuel_range_km=round(self.diesel_fuel * 9.4),
+                                    fuel_type="DIESEL")
+        elif vin == DEMO_VIN2:  # the second demo car just sits parked, with its own level and odometer
             data = vehicle_response(now, SECOND["soc"], False, odo=SECOND["odo"], vin=DEMO_VIN2, name=SECOND["name"], plate=SECOND["plate"])
         else:
             data = vehicle_response(now, self.soc, charging, odo=self.odo, climate=self.climate, target_soc=self.target)
@@ -138,6 +187,138 @@ class DemoApi:
     async def close(self):
         pass
 
+
+def _save_demo_car(conn, vid, vin, name, plate, model, render_url, sections, at):
+    store.save_sections(conn, vid, {
+        "info": {"vin": vin, "name": name, "license_plate": plate, "render_url": render_url},
+        **sections,
+    }, at.isoformat())
+
+
+def _trip_snap(t, *, soc, fuel, odo, lat, lon, address, moving=False):
+    out = {"ts": t.isoformat(), "charging": False, "in_motion": moving, "mileage_km": int(odo),
+           "lat": lat, "lon": lon, "address": address, "locked": True, "plug_connected": False,
+           "charge_state": None, "climate_state": "OFF", "climate_target": 21.0}
+    if soc is not None:
+        out["soc"] = round(soc)
+    if fuel is not None:
+        out["fuel_pct"] = round(fuel)
+        # A hybrid's fuel part is real fuel range; an ICE's total range is that fuel range. The demo computes both the
+        # same way the live DemoApi answers, so the seeded history and the first live poll do not contradict each other.
+        per_pct = 10.5 if soc is not None else 9.4
+        out["fuel_range_km"] = round(fuel * per_pct)
+        if soc is not None:
+            out["range_km"] = round(soc * 0.69, 1)
+            out["total_range_km"] = out["fuel_range_km"] + out["range_km"]
+        else:
+            out["total_range_km"] = out["fuel_range_km"]
+    return out
+
+
+def seed_phev(conn, days: int = 60, now: datetime | None = None, rng_seed: int = 21) -> int:
+    """A plug-in hybrid with both plugs and a petrol tank: electric commute, occasional fuel-only drive."""
+    rng = random.Random(rng_seed)
+    now = now or datetime.now(UTC)
+    vid = recorder.upsert_vehicle(conn, DEMO_VIN3, PHEV["name"], PHEV["model"], 13.0)
+    conn.execute("UPDATE vehicles SET tank_capacity=45, fuel_price=1.80 WHERE id=?", (vid,))
+    _save_demo_car(conn, vid, DEMO_VIN3, PHEV["name"], PHEV["plate"], PHEV["model"], None,
+                   {"fuel": {"car_type": "HYBRID"}}, now)
+    profile.refresh(conn, vid, {"fuel": {"car_type": "HYBRID", "primary": {"engine_type": "ELECTRIC"},
+                                     "secondary": {"engine_type": "GASOLINE"}}},
+                    {"charging": "present", "fuelStatus": "present"}, {}, now.isoformat())
+    soc, fuel, odo = PHEV["soc"], PHEV["fuel_pct"], 2400.0
+    start = (now - timedelta(days=days)).replace(hour=6, minute=0, second=0, microsecond=0)
+    here, dest = HOME, WORK
+    day = start
+    while day < now:
+        trips = 2 if day.weekday() < 5 else (1 if rng.random() < 0.65 else 0)
+        for n in range(trips):
+            hour = 8 if n == 0 else 17
+            t = day.replace(hour=hour, minute=rng.randint(5, 40))
+            if t >= now:
+                break
+            dist = round(rng.uniform(18, 38), 1)
+            recorder.ingest(conn, vid, _trip_snap(t, soc=soc, fuel=fuel, odo=odo, lat=here[0], lon=here[1], address=here[2]))
+            t2 = t + timedelta(minutes=6)
+            recorder.ingest(conn, vid, _trip_snap(t2, soc=soc, fuel=fuel, odo=odo, lat=None, lon=None, address=None, moving=True))
+            soc = max(12.0, soc - dist * rng.uniform(0.25, 0.36))
+            fuel = max(8.0, fuel - dist * rng.uniform(0.065, 0.095))
+            odo += dist
+            t3 = t + timedelta(minutes=max(12, round(dist * 1.4)))
+            recorder.ingest(conn, vid, _trip_snap(t3, soc=soc, fuel=fuel, odo=odo, lat=dest[0], lon=dest[1], address=dest[2]))
+            here = dest
+            dest = HOME if here is WORK else WORK
+        if fuel < 22:
+            # After the day's drives and before the nightly charge. Stamping this at 06:00 used to put it before
+            # trips that were already written for later that day, so the chart jumped and the odometer ran backwards.
+            fuel = 88.0
+            recorder.ingest(conn, vid, _trip_snap(min(day.replace(hour=19, minute=0), now), soc=soc, fuel=fuel, odo=odo,
+                                                   lat=HOME[0], lon=HOME[1], address=HOME[2]))
+        if soc < 30:
+            t = day.replace(hour=22, minute=0)
+            recorder.ingest(conn, vid, {**_trip_snap(t, soc=soc, fuel=fuel, odo=odo, lat=HOME[0], lon=HOME[1], address=HOME[2]),
+                                        "charging": True, "charge_state": "CHARGING", "charge_power_kw": 3.6,
+                                        "charge_type": "AC", "plug_connected": True, "target_soc": 80})
+            steps = 0
+            while soc < 80 and steps < 12:
+                soc += 6
+                t += timedelta(minutes=20)
+                recorder.ingest(conn, vid, {**_trip_snap(min(t, now), soc=soc, fuel=fuel, odo=odo, lat=HOME[0], lon=HOME[1], address=HOME[2]),
+                                            "charging": True, "charge_state": "CHARGING", "charge_power_kw": 3.6,
+                                            "charge_type": "AC", "plug_connected": True, "target_soc": 80})
+                steps += 1
+            recorder.ingest(conn, vid, {**_trip_snap(min(t, now), soc=soc, fuel=fuel, odo=odo, lat=HOME[0], lon=HOME[1], address=HOME[2]),
+                                        "charge_state": "READY_FOR_CHARGING", "plug_connected": True})
+            here = HOME
+        day += timedelta(days=1)
+    recorder.ingest(conn, vid, _trip_snap(now, soc=soc, fuel=fuel, odo=odo, lat=HOME[0], lon=HOME[1], address=HOME[2]))
+    _seed_duplicate_trip(conn, vid, now)
+    conn.commit()
+    return vid
+
+
+def seed_diesel(conn, days: int = 60, now: datetime | None = None, rng_seed: int = 31) -> int:
+    """A diesel with no high-voltage parts: fuel level, range and consumption come from fuelStatus alone."""
+    rng = random.Random(rng_seed)
+    now = now or datetime.now(UTC)
+    vid = recorder.upsert_vehicle(conn, DEMO_VIN4, DIESEL["name"], DIESEL["model"], None)
+    conn.execute("UPDATE vehicles SET tank_capacity=55, fuel_price=1.75, fuel_unit='l' WHERE id=?", (vid,))
+    _save_demo_car(conn, vid, DEMO_VIN4, DIESEL["name"], DIESEL["plate"], DIESEL["model"], None,
+                   {"fuel": {"car_type": "DIESEL"}}, now)
+    profile.refresh(conn, vid, {"fuel": {"car_type": "DIESEL"}},
+                    {"charging": "unsupported", "fuelStatus": "present"}, {}, now.isoformat())
+    fuel, odo = DIESEL["fuel_pct"], 68400.0
+    start = (now - timedelta(days=days)).replace(hour=6, minute=0, second=0, microsecond=0)
+    here, dest = HOME, WORK
+    day = start
+    while day < now:
+        trips = 2 if day.weekday() < 5 else (1 if rng.random() < 0.7 else 0)
+        for n in range(trips):
+            hour = 7 if n == 0 else 16
+            t = day.replace(hour=hour, minute=rng.randint(5, 50))
+            if t >= now:
+                break
+            dist = round(rng.uniform(30, 95), 1)
+            recorder.ingest(conn, vid, _trip_snap(t, soc=None, fuel=fuel, odo=odo, lat=here[0], lon=here[1], address=here[2]))
+            recorder.ingest(conn, vid, _trip_snap(t + timedelta(minutes=8), soc=None, fuel=fuel, odo=odo,
+                                                   lat=None, lon=None, address=None, moving=True))
+            fuel = max(6.0, fuel - dist * rng.uniform(5.2, 6.4) / 55)
+            odo += dist
+            t3 = t + timedelta(minutes=max(18, round(dist * 0.9)))
+            recorder.ingest(conn, vid, _trip_snap(t3, soc=None, fuel=fuel, odo=odo, lat=dest[0], lon=dest[1], address=dest[2]))
+            here = dest
+            dest = HOME if here is WORK else WORK
+        if fuel < 18:
+            # The same ordering rule as the PHEV: the refuel belongs after both of the day's drives, never in the
+            # middle of them. At 06:00 it sorted before the 16:xx trip and produced a 92 % -> 16 % spike.
+            fuel = 92.0
+            recorder.ingest(conn, vid, _trip_snap(min(day.replace(hour=19, minute=0), now), soc=None, fuel=fuel, odo=odo,
+                                                   lat=HOME[0], lon=HOME[1], address=HOME[2]))
+        day += timedelta(days=1)
+    recorder.ingest(conn, vid, _trip_snap(now, soc=None, fuel=fuel, odo=odo, lat=HOME[0], lon=HOME[1], address=HOME[2]))
+    _seed_duplicate_trip(conn, vid, now)
+    conn.commit()
+    return vid
 
 def seed_webhook(conn, box: SecretBox) -> None:
     """A webhook to look at on the Automation card. Disabled, so the demo sends nothing anywhere."""
@@ -182,6 +363,7 @@ def seed(conn, days: int = 75, now: datetime | None = None, rng_seed: int = 7, v
     # carView() scales it to fit, and if it cannot load, the silhouette shows as usual.
     store.save_sections(conn, vid, {"info": {"vin": vin, "name": name, "license_plate": plate, "render_url": render_url}},
                         now.isoformat())
+    profile.refresh(conn, vid, {}, {"charging": "present", "fuelStatus": "unsupported"}, {}, now.isoformat())
     import json
 
     conn.execute("INSERT INTO settings(key,value) VALUES('tariff',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
