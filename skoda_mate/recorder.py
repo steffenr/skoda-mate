@@ -512,7 +512,10 @@ def _finish(conn, vid, trip_id, s, *, start_iso, end_iso, km, odo_start, start_s
     end_soc = s.get("soc")
     end_fuel = s.get("fuel_pct")
     energy = fuel = None
-    if (p.can_charge or p.drivetrain == "unknown") and kwh and start_soc is not None and end_soc is not None and start_soc > end_soc:
+    # A car without fuel keeps the old rule: an unchanged SoC is a 0 kWh trip. A car that also burns fuel needs a real
+    # drop, or a fuel-only trip would be stored as "0.0 kWh by the SoC delta".
+    soc_used = start_soc is not None and end_soc is not None and (start_soc > end_soc or (start_soc == end_soc and not p.has_fuel))
+    if (p.can_charge or p.drivetrain == "unknown") and kwh and soc_used:
         energy = round((start_soc - end_soc) * kwh / 100, 2)
     tank = tank_capacity(conn, vid)
     if p.has_fuel and tank and start_fuel is not None and end_fuel is not None and km and km >= 2:

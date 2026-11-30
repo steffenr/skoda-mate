@@ -321,6 +321,16 @@ def test_phev_never_uses_global_battery_default():
     assert tr['energy_basis'] != 'soc_delta'
 
 
+def test_bev_trip_without_a_soc_drop_stays_zero_kwh():
+    """Unchanged BEV behaviour: a short hop that does not move the whole-percent SoC is 0 kWh by the SoC delta."""
+    conn, vid = make()
+    recorder.ingest(conn, vid, snap(t(8), 70, in_motion=False, mileage_km=1000))
+    recorder.ingest(conn, vid, snap(t(8, 5), 70, in_motion=True, mileage_km=1001))
+    recorder.ingest(conn, vid, snap(t(8, 15), 70, in_motion=False, mileage_km=1004))
+    tr = _last_trip(conn)
+    assert tr['energy_kwh'] == 0.0 and tr['energy_basis'] == 'soc_delta'
+
+
 def test_refuel_does_not_create_negative_fuel():
     conn, vid = _phev()
     _drive(conn, vid, 70, 70, 40, 55)
