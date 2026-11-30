@@ -7,9 +7,9 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 
 | leapmotor-mate | Škoda Mate | Status |
 |---|---|---|
-| Overview: live status, battery, range, car picture, map | Overview with Škoda's render, battery, range, charging, doors/windows/lock, climate, position | Done |
+| Overview: live status, battery, range, car picture, map | Overview with Škoda's render, battery **or fuel**, range, charging, doors/windows/lock, climate, position | Done (BEV, PHEV, HEV, petrol, diesel, CNG and LPG are recognised from the API's own fields) |
 | "Is the data fresh / trustworthy" indicator | Header shows when the car last reported and the next check; request budget chip; key-expiry and error banners | Done |
-| Trips with route map, distance, energy, efficiency | Trips list/month view, detail with start/end map, cost, notes, search, CSV | Adapted (derived from odometer + parked/driving, or imported from the app's CSV; no route line, the API gives no position while driving) |
+| Trips with route map, distance, energy, efficiency | Trips list/month view, detail with start/end map, electric **and fuel** use, cost, notes, search, CSV | Adapted (derived from odometer + parked/driving, or imported from the app's CSV; no route line, the API gives no position while driving; fuel use needs the tank size) |
 | Trip history from before the app started | CSV import with duplicate protection and export instructions; the trip export uses the app's BEV or PHEV layout and imports back | Done (the app seems to keep only ~7 months) |
 | Consumption measured by the car | Imported trips carry the car's own kWh and kWh/100 km | Adapted |
 | Elevation, outside temperature | – | Not possible (not in the API) |
@@ -22,7 +22,7 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Data-quality check | System card with severity, Fix for open trips, open charges and near-duplicate trips (the card's fixes lose nothing, "Undo merge" restores; the card explains each fix before it runs; exact start-and-end copies are removed by the startup clean-up), Mark as reviewed / Undo | Done (new) |
 | Charges: AC/DC, energy, curve, cost | Charges list/detail, curve, cost (tariff or manual), Home vs Public | Adapted (measured when seen live, otherwise inferred from battery levels and clearly marked) |
 | Recover missed charges | Automatic inference from trips and readings, runs at start and after imports | Done |
-| Prices: flat / time-of-use / dynamic / custom | Flat home / public AC / public DC prices, manual cost per charge | Partly (no time-of-use or dynamic prices) |
+| Prices: flat / time-of-use / dynamic / custom | Flat home / public AC / public DC prices, manual cost per charge; one fuel price per litre or kilogram | Partly (no time-of-use or dynamic prices) |
 | Battery health (SoH) | Capacity estimate from long AC charges | Adapted (Škoda reports no health value) |
 | Charging-station names, find chargers | – | Not possible (not in the API) |
 | Wallbox integration, V2L | – | Not possible |
@@ -35,17 +35,17 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Auxiliary heater, ventilation | Both, with S-PIN | Done |
 | Navigation: send destination | – | Not possible |
 | Vehicle software update info | – | Not possible |
-| Statistics (monthly, cost, consumption) | Statistics with odometer-based distance, coverage note and info popup | Done |
+| Statistics (monthly, cost, consumption) | Statistics with odometer-based distance, electric **or fuel** consumption, cost split, coverage note and info popup | Done |
 | Charging insight (power, curve, cost per kWh, where and when) | Statistics, Charging tab ([details](INSIGHTS.md#charging)) | Adapted (power and curve only from charges Mate measured) |
 | Driving insight (destinations, trip lengths, consumption trend) | Statistics, Driving tab, with a yearly distance projection after 60 days ([details](INSIGHTS.md#driving)) | Adapted (no speed, route or elevation: the API reports none) |
 | Range trend | Battery page, projected range at 100 % ([details](INSIGHTS.md#projected-range)) | Adapted (from the range the car reports; not battery health) |
-| Home Assistant via MQTT | Discovery with ~40 entities (sensors, tracker, Mate's own trip and charge values; buttons and charge-limit slider opt-in via "Allow commands from Home Assistant", no aux-heater start); set up in the dashboard with connection test and live status, reconnects by itself | Done |
+| Home Assistant via MQTT | Discovery with only the entities the car supports (battery/charging for BEV and PHEV, fuel for combustion and hybrid cars, tracker, Mate's own trip and charge values; buttons and charge-limit slider opt-in via "Allow commands from Home Assistant", no aux-heater start); set up in the dashboard with connection test and live status, reconnects and re-announces after a capability change | Done |
 | Automation: MQTT field and event topics, webhooks | One retained topic per value, an event topic, and signed webhooks with retries and a delivery log under Settings → Automation ([details](WEBHOOKS.md)) | Done (events only for what Mate watched, not for inferred charges) |
 | Settings: units, language, theme | km/mi, fifteen languages, light/dark/auto | Done |
 | Login, setup wizard | First-run setup, dashboard login, encrypted API key | Done |
 | Diagnostics bundle, raw data | System page, redacted download, raw viewer | Done |
 | Backup / export | Database backup, CSV exports (trips in the app's importable layout) | Done |
-| Demo mode | `DEMO=1` | Done |
+| Demo mode | `DEMO=1`; `DEMO_CARS=3` adds a PHEV and a diesel car to the BEV | Done |
 | Languages | Fifteen: Catalan, Czech, Danish, Dutch, English, Finnish, French, German, Hungarian, Italian, Norwegian, Spanish, Swedish, Turkish, Ukrainian (leapmotor-mate has 9) | Partly |
 | Capabilities overview | Capabilities page: every operation and field, this car's support | Done (new) |
 

@@ -41,7 +41,7 @@ Also: Home Assistant via MQTT Discovery, [signed webhooks](docs/WEBHOOKS.md), a 
 
 ## Screenshots
 
-From the built-in demo (`DEMO=1`): a fictional Enyaq with 60 days of history, no account and no network.
+From the built-in demo (`DEMO=1`): a fictional Enyaq with 60 days of history, no account and no network. `DEMO_CARS=3` adds a Superb iV plug-in hybrid and an Octavia TDI diesel.
 
 | Overview | Trips |
 |:--:|:--:|
@@ -199,7 +199,7 @@ The API returns **one live reading per request** and a short command list. It ha
 | `COOKIE_SECURE` | off | `true` forces the `Secure` flag on the session cookie (HTTPS). |
 | `API_TOKEN` | unset | Bearer token so scripts can call the JSON API without a session. |
 | `SETUP_CODE` | generated | Your own first-run setup code; then no `setup-code.txt` is written. |
-| `DEMO` / `DEMO_CARS` | off / `1` | Fictional car(s) with 60 days of history, no account, no network. `DEMO_CARS=2` adds a second car. |
+| `DEMO` / `DEMO_CARS` | off / `1` | Fictional car(s) with 60 days of history, no account, no network. `DEMO_CARS=2` adds a second Enyaq; `DEMO_CARS=3` adds a PHEV and a diesel. |
 | `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` | unset, `1883`, empty | Home Assistant fallback for older installs; dashboard settings win. |
 | `MQTT_PREFIX` | `skoda_mate` | Discovery and topic prefix. |
 
@@ -255,7 +255,7 @@ Entities, dashboard and automation examples, troubleshooting: [docs/HOME-ASSISTA
 
 Up to **5 cars** with one API key that covers all of them (choose all cars when creating it). Add VINs during setup, or
 add and remove cars under Settings. Each car has its own data, quota (Škoda counts per car) and battery capacity. With
-two or more a car switcher appears in the header. Try it: `DEMO=1 DEMO_CARS=2`.
+two or more a car switcher appears in the header. Try it: `DEMO=1 DEMO_CARS=3` for a BEV, PHEV and diesel.
 
 ## Development
 

@@ -90,7 +90,7 @@ address, port or TLS setting, enter the password again: Mate only sends the stor
 
 ### 6. Find your car in Home Assistant
 
-*Settings → Devices & services → MQTT → Devices*. Your car appears as a device named like the car, with about 35 entities (about 45 with commands allowed).
+*Settings → Devices & services → MQTT → Devices*. Your car appears as a device named like the car, with the entities it supports: charging sensors for a BEV or PHEV, fuel sensors for a petrol, diesel, CNG, LPG or hybrid car, both for a PHEV. Commands add a few more.
 Add them to a dashboard: *Overview → pencil icon → Add card → Tile / Entities*.
 
 ## What you get
@@ -100,23 +100,27 @@ Add them to a dashboard: *Overview → pencil icon → Add card → Tile / Entit
 | Entity | Unit |
 |---|---|
 | Battery | % |
-| Range | km |
+| Electric range | km |
 | Charging power | kW |
 | Charge limit | % |
 | Time to full | min |
 | Charge state / Charge error reason / Charge type | text |
 | Odometer | km |
+| Total range (all cars; the car's own total, never EV + fuel added up) | km |
 | Climate, Climate target | text, °C |
 | Auxiliary heater, Ventilation | text |
-| Fuel level, Fuel range (combustion/hybrid cars) | %, km |
+| Fuel level, Fuel range (fuel cars) | %, km |
 | Last update from car | timestamp |
 
 **Values Mate calculates itself** (not provided by Škoda). What cannot be worked out is *unknown*, never zero.
 
 | Entity | Key | Unit | What it is |
 |---|---|---|---|
-| Last trip distance, energy, consumption | `last_trip_km`, `last_trip_kwh`, `last_trip_consumption` | km, kWh, kWh/100 km | the last finished trip |
-| Last charge energy, cost, place | `last_charge_kwh`, `last_charge_cost`, `last_charge_place` | kWh, your currency, text | the last finished charge; cost uses your **Prices** |
+| Last trip distance | `last_trip_km` | km | the last finished trip |
+| Last trip energy, electric consumption | `last_trip_kwh`, `last_trip_consumption` | kWh, kWh/100 km | battery and plug-in hybrid cars |
+| Last trip fuel, fuel consumption | `last_trip_fuel_l`, `last_trip_fuel_consumption` | l (or kg for CNG), l/100 km | fuel cars |
+| Last trip cost | `last_trip_cost` | your currency | electric and/or fuel cost, using your **Prices** |
+| Last charge energy, cost, place | `last_charge_kwh`, `last_charge_cost`, `last_charge_place` | kWh, your currency, text | the last finished charge; only charge-capable cars |
 | Place | `place` | text | the [place](PLACES.md) the car is parked in; unknown while driving or away from your places |
 | Parked loss (7 days), and its cost | `parked_loss_7d_kwh`, `parked_loss_7d_cost` | kWh, your currency | [battery lost while parked](ACTIVITY.md#parked-loss) |
 | Capacity estimate (from the wall) | `capacity_estimate_kwh` | kWh | wall energy per 100 % from long AC charges, so it includes charging losses; **not** battery health |
@@ -126,13 +130,19 @@ Add them to a dashboard: *Overview → pencil icon → Add card → Tile / Entit
 Parked loss, capacity, range and quality are recalculated at most every 15 minutes, and at once when something happens
 (a trip or charge ends, the cable is plugged in, ...).
 
-**Binary sensors**: Charging, Plug connected, Plug locked, Doors open, Windows open, Trunk open, Bonnet open, Lights, Driving,
-Climate running, Unlocked. The lock state is **read-only** because the Škoda API cannot lock or unlock the car.
+Mate reads the cached vehicle profile before announcing anything. A diesel gets fuel entities and no battery, charging or
+charge-history entities; a BEV gets the charging and battery entities and no fuel entities; a PHEV gets both. When the
+profile is still unknown Mate keeps every entity rather than hide one the car may have. If the profile changes, Mate
+re-announces the car and removes the entities it no longer has.
+
+**Binary sensors**: Charging, Plug connected, Plug locked (charge-capable cars); Doors open, Windows open, Trunk open,
+Bonnet open, Lights, Driving, Climate running, Unlocked. The lock state is **read-only** because the Škoda API cannot lock or unlock the car.
 
 **Position**: a *device tracker*, so the car appears on the Home Assistant map.
 
-**Controls** (opt-in): only when **Allow commands from Home Assistant** is ticked, Mate adds buttons *Start/Stop charging*,
-*Start/Stop climate*, *Start/Stop ventilation*, *Stop auxiliary heater*, and a **Charge limit** slider (50–100 %, steps of 10),
+**Controls** (opt-in): only when **Allow commands from Home Assistant** is ticked, Mate adds buttons *Start/Stop charging*
+(charge-capable cars only), *Start/Stop climate*, *Start/Stop ventilation*, *Stop auxiliary heater*, and a **Charge limit**
+slider (50–100 %, steps of 10, charge-capable cars only),
 and listens for them on `<prefix>/<VIN>/cmd/<name>`. With the box unticked (the default) Mate ignores every command message and
 removes these entities from Home Assistant again.
 

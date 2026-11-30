@@ -39,10 +39,16 @@ Routes live in one table, `PAGES` in `app.js`: `{ path, name, label?, icon?, sec
 one entry plus its `pages/<name>.js`. Detail routes reuse a page module with a different pattern and name their section
 (`trips/:id` → `trip` in section `trips`).
 
-`''` overview · `trips` · `trips/:id` → `trip` · `charges` · `charges/:id` → `charge` · `battery` · `control` ·
-`prices` · `stats` · `map` · `places` · `places/:id` → `place` · `events` · `import` · `settings` · `system` ·
-`system/:tab` → `system` (`status|capabilities|calls|diagnostics`). The old `#/capabilities` link redirects to
-`system/capabilities`.
+`''` overview · `trips` · `trips/:id` → `trip` · `charges` · `charges/:id` → `charge` · `battery` ·
+`fuel` · `control` · `prices` · `stats` · `map` · `places` · `places/:id` → `place` · `events` · `import` ·
+`settings` · `system` · `system/:tab` → `system` (`status|capabilities|calls|diagnostics`). The old `#/capabilities`
+link redirects to `system/capabilities`.
+
+The car's `profile` gates the pages: `charges` needs `can_charge`, `battery` needs `has_battery`, and `fuel` needs
+`has_fuel`. Overview, Control, Prices, Statistics, Map, Places, Activity, Settings and System stay. Statistics shows its
+Charging tab only for `can_charge` and its Parked tab only for `has_battery`; the monthly table shows electric or fuel
+columns to match. A car with `drivetrain: unknown` keeps every page and shows a banner until Mate can classify it; a
+direct link to a hidden page renders `Not available for this car`, never a 404.
 
 ## Libraries (`static/lib/`)
 `dom.js` h()/svg()/mount()/clear() — **no innerHTML, ever** (names, addresses and notes come from outside).
