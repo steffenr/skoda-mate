@@ -39,6 +39,14 @@ export function banner(kind, ...content) {
   return h('div', { class: ['banner', kind], role: kind === 'bad' ? 'alert' : null }, icon(ic, { size: 18 }), h('div', { class: 'grow' }, ...content));
 }
 
+export function fuelNeeds(needs) {
+  // Small inline prompts, not banners: a missing tank or fuel price matters, but it must not shout on every page.
+  const rows = [];
+  if (needs?.needs_tank) rows.push(h('div', { class: 'tiny' }, t('Tank capacity'), ': ', t('Not set'), ' · ', h('a', { href: '#/settings' }, t('Settings'))));
+  if (needs?.needs_fuel_price) rows.push(h('div', { class: 'tiny' }, t('Fuel price'), ': ', t('Not set'), ' · ', h('a', { href: '#/prices' }, t('Prices'))));
+  return rows.length ? h('div', { class: 'stack need-hints' }, ...rows) : null;
+}
+
 export function empty(title, text, ic = 'info') {
   return h('div', { class: 'empty' }, icon(ic, { size: 30 }), h('strong', null, title), text ? h('div', null, text) : null);
 }

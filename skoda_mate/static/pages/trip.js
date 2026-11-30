@@ -58,14 +58,21 @@ export default async function trip(root, ctx) {
 
   // ---- stats
   const cap = ctx.overview?.needs_capacity;
+  const p = ctx.overview?.profile || {};
+  const fuelUnit = p.fuel_unit === 'kg' ? 'kg' : 'l';
+  const fuelAmount = (v) => (f.getUnits() === 'mi' ? v / 0.621371 : v);
   const stats = h('div', { class: 'grid auto' },
     card(null, stat(t('Distance'), f.num(f.toDist(x.distance_km), 1), { unit: f.distUnit(), ic: 'route', sub: x.odo_start != null && x.odo_end != null ? `${t('Odometer')} ${f.num(f.toDist(x.odo_start), 0)} → ${f.num(f.toDist(x.odo_end), 0)}` : null })),
     card(null, stat(t('Duration'), tilde + f.duration(x.duration_min), { ic: 'clock', sub: approx ? t('estimated') : null })),
     card(null, stat(t('Average speed'), x.avg_speed_kmh != null ? tilde + f.num(f.toDist(x.avg_speed_kmh), 0) : '–', { unit: x.avg_speed_kmh != null ? (f.getUnits() === 'mi' ? 'mph' : 'km/h') : null, ic: 'gauge', sub: speedBad ? t('looks implausible') : null })),
-    card(null, stat(t('Energy'), x.energy_kwh != null ? f.num(x.energy_kwh, 1) : '–', { unit: x.energy_kwh != null ? 'kWh' : null, ic: 'bolt', sub: x.energy_kwh != null ? (x.energy_basis === 'fuel' ? t('from fuel level') : t('estimated from battery level')) : t('unknown') })),
-    card(null, stat(t('Consumption'), x.avg_kwh_100km != null ? f.num(f.getUnits() === 'mi' ? x.avg_kwh_100km / 0.621371 : x.avg_kwh_100km, 1) : '–', { unit: x.avg_kwh_100km != null ? f.consUnit() : null, ic: 'leaf' })),
-    card(null, stat(t('Cost'), x.cost != null ? f.money(x.cost, ctx.currency) : '–', { ic: 'coin', sub: x.cost != null ? t('at home price') : null })),
-    card(null, stat(t('Battery start → end'), `${f.pct(x.start_soc)} → ${f.pct(x.end_soc)}`, { ic: 'battery' })));
+    x.energy_kwh != null ? card(null, stat(t('Energy'), f.num(x.energy_kwh, 1), { unit: 'kWh', ic: 'bolt', sub: x.energy_basis === 'mixed' ? t('battery and fuel') : t('estimated from battery level') })) : null,
+    x.avg_kwh_100km != null ? card(null, stat(t('Consumption'), f.num(f.getUnits() === 'mi' ? x.avg_kwh_100km / 0.621371 : x.avg_kwh_100km, 1), { unit: f.consUnit(), ic: 'leaf' })) : null,
+    x.fuel_l != null ? card(null, stat(t('Fuel'), f.num(fuelAmount(x.fuel_l), 1), { unit: fuelUnit, ic: 'fuel', sub: x.fuel_l_100km != null ? `${f.num(fuelAmount(x.fuel_l_100km), 1)} ${fuelUnit}/100 km` : null })) : null,
+    card(null, stat(t('Cost'), x.cost != null ? f.money(x.cost, ctx.currency) : '–', { ic: 'coin',
+      sub: x.cost_partial ? t('some prices missing')
+        : x.electric_cost != null && x.fuel_cost != null ? `${t('Electric')} ${f.money(x.electric_cost, ctx.currency)} · ${t('Fuel')} ${f.money(x.fuel_cost, ctx.currency)}`
+          : x.cost != null && x.fuel_cost == null ? t('at home price') : null })),
+    x.start_soc != null || x.end_soc != null ? card(null, stat(t('Battery start → end'), `${f.pct(x.start_soc)} → ${f.pct(x.end_soc)}`, { ic: 'battery' })) : null);
 
   // ---- map
   const hasStart = x.start_lat != null && x.start_lon != null, hasEnd = x.end_lat != null && x.end_lon != null;
@@ -103,11 +110,12 @@ export default async function trip(root, ctx) {
     t('A shorter idle interval catches more of these drives, but every reading uses one of the about 20 requests per hour per car.'), ' ',
     h('a', { href: '#/settings' }, t('Change the polling interval'))));
   if (speedBad || (approx && x.distance_km > 1500)) why.push(banner('warn', t('This value looks implausible. Several drives may have been merged, or the odometer jumped.')));
-  if (x.energy_kwh == null) {
+  if (x.energy_kwh == null && x.fuel_l == null) {
     why.push(cap ? banner('info', t('Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings' }, t('Set battery capacity')))
-      : banner('info', t('Energy is unknown because the battery level was not reported at the start or end of this trip.')));
+      : banner('info', p.has_fuel ? t('Fuel use is unknown because the tank size was not reported. Enter it in Settings to get fuel consumption and costs.') : t('Energy is unknown because the battery level was not reported at the start or end of this trip.')));
   } else {
-    why.push(banner('info', x.energy_basis === 'fuel' ? t('Energy comes from the fuel level, not the battery.') : t('Energy is estimated from the change in battery level and your battery capacity. It is not measured.'), ' ', t('Cost = energy × your home price per kWh.')));
+    if (x.energy_kwh != null) why.push(banner('info', x.energy_basis === 'mixed' ? t('Energy is estimated from the battery level and, for the fuel part, from the fuel level. It is not measured.') : t('Energy is estimated from the change in battery level and your battery capacity. It is not measured.'), ' ', t('Cost = energy × your home price per kWh.')));
+    if (x.fuel_l != null) why.push(banner('info', t('Fuel use is estimated from the fuel level and the tank size. It is not measured.'), ' ', t('Cost = fuel × your fuel price.')));
   }
   const whyCard = why.length ? card(t('About these numbers'), h('div', { class: 'stack' }, ...why), { ic: 'info' }) : null;
 

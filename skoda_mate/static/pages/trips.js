@@ -95,16 +95,25 @@ export default async function trips(root, ctx) {
   // ---- parts
   function totals(items) {
     const withE = items.filter((x) => x.energy_kwh != null && x.distance_km > 0);
+    const withF = items.filter((x) => x.fuel_l != null && x.distance_km > 0);
     const kwh = sum(items, 'energy_kwh');
     const eKm = sum(withE, 'distance_km');
     const cons = eKm > 0 ? (sum(withE, 'energy_kwh') / eKm) * 100 : null;
+    const fuel = sum(items, 'fuel_l');
+    const fKm = sum(withF, 'distance_km');
+    const fCons = fKm > 0 ? (fuel / fKm) * 100 : null;
+    const fuelUnit = ctx.overview?.profile?.fuel_unit === 'kg' ? 'kg' : 'l';
     return h('div', { class: 'grid auto a-totals' },
       card(null, stat(t('Trips found'), f.num(S.total), { ic: 'route', sub: S.total > items.length ? t('of {total}', { total: f.num(S.total) }) : null })),
       card(null, stat(t('Total distance'), f.num(f.toDist(sum(items, 'distance_km')), 0), { unit: f.distUnit(), ic: 'gauge' })),
       card(null, stat(t('Total duration'), f.duration(sum(items, 'duration_min')), { ic: 'clock' })),
-      card(null, stat(t('Total energy'), withE.length ? f.num(kwh, 1) : '–', { unit: withE.length ? 'kWh' : null, ic: 'bolt', sub: withE.length && withE.length < items.length ? t('{n} of {total} with energy', { n: withE.length, total: items.length }) : null })),
-      card(null, stat(t('Average consumption'), cons != null ? f.num(f.getUnits() === 'mi' ? cons / 0.621371 : cons, 1) : '–', { unit: cons != null ? f.consUnit() : null, ic: 'gauge' })),
-      card(null, stat(t('Total cost'), withE.length ? f.money(sum(items, 'cost'), ctx.currency) : '–', { ic: 'coin', sub: withE.length ? t('Costs are estimated at your home tariff.') : null })));
+      withE.length ? card(null, stat(t('Total energy'), f.num(kwh, 1), { unit: 'kWh', ic: 'bolt', sub: withE.length < items.length ? t('{n} of {total} with energy', { n: withE.length, total: items.length }) : null })) : null,
+      withF.length ? card(null, stat(t('Total fuel'), f.num(fuel, 1), { unit: fuelUnit, ic: 'fuel', sub: withF.length < items.length ? t('{n} of {total} with fuel', { n: withF.length, total: items.length }) : null })) : null,
+      cons != null ? card(null, stat(t('Average consumption'), f.num(f.getUnits() === 'mi' ? cons / 0.621371 : cons, 1), { unit: f.consUnit(), ic: 'gauge' })) : null,
+      fCons != null ? card(null, stat(t('Average fuel use'), f.num(f.getUnits() === 'mi' ? fCons / 0.621371 : fCons, 1), { unit: `${fuelUnit}/100 km`, ic: 'fuel' })) : null,
+      withE.length || withF.length ? card(null, stat(t('Total cost'), f.money(sum(items, 'cost'), ctx.currency), { ic: 'coin',
+        sub: withE.length && withF.length ? t('Costs are estimated at your home tariff and fuel price.')
+          : withF.length ? t('Cost = fuel × your fuel price.') : t('Costs use your prices from Charge prices; charges away from your home position count as public.') })) : null);
   }
 
   const row = (x) => h('a', { class: ['a-row', x.approx ? 'approx' : ''], href: `#/trips/${x.id}` },
@@ -112,8 +121,11 @@ export default async function trips(root, ctx) {
     h('div', { class: 'a-route' }, h('strong', null, `${f.shortPlace(x.start_place)} → ${f.shortPlace(x.end_place)}`),
       x.note ? h('div', { class: 'tiny muted a-note' }, x.note) : null),
     h('dl', { class: 'a-metrics' },
-      metric(t('Distance'), f.km(x.distance_km, 1)), metric(t('Duration'), f.duration(x.duration_min)), metric(t('Energy'), f.kwh(x.energy_kwh)),
-      metric(t('Consumption'), x.avg_kwh_100km != null ? f.cons(x.avg_kwh_100km) : '–'), metric(t('Cost'), x.cost != null ? f.money(x.cost, ctx.currency) : '–')),
+      metric(t('Distance'), f.km(x.distance_km, 1)), metric(t('Duration'), f.duration(x.duration_min)),
+      x.energy_kwh != null ? metric(t('Energy'), f.kwh(x.energy_kwh)) : null,
+      x.avg_kwh_100km != null ? metric(t('Consumption'), f.cons(x.avg_kwh_100km)) : null,
+      x.fuel_l != null ? metric(t('Fuel'), `${f.num(x.fuel_l, 1)} ${ctx.overview?.profile?.fuel_unit === 'kg' ? 'kg' : 'l'}`) : null,
+      metric(t('Cost'), x.cost != null ? f.money(x.cost, ctx.currency) : '–')),
     icon('right', { size: 16 }));
   const metric = (k, v) => h('div', null, h('dt', null, k), h('dd', null, v));
 
