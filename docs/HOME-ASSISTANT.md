@@ -118,7 +118,7 @@ Add them to a dashboard: *Overview → pencil icon → Add card → Tile / Entit
 |---|---|---|---|
 | Last trip distance | `last_trip_km` | km | the last finished trip |
 | Last trip energy, electric consumption | `last_trip_kwh`, `last_trip_consumption` | kWh, kWh/100 km | battery and plug-in hybrid cars |
-| Last trip fuel, fuel consumption | `last_trip_fuel_l`, `last_trip_fuel_consumption` | l (or kg for CNG), l/100 km | fuel cars |
+| Last trip fuel, fuel consumption | `last_trip_fuel_l`, `last_trip_fuel_consumption` | the car's fuel unit: L, kg (CNG, device class weight) or m³; the same per 100 km | fuel cars |
 | Last trip cost | `last_trip_cost` | your currency | electric and/or fuel cost, using your **Prices** |
 | Last charge energy, cost, place | `last_charge_kwh`, `last_charge_cost`, `last_charge_place` | kWh, your currency, text | the last finished charge; only charge-capable cars |
 | Place | `place` | text | the [place](PLACES.md) the car is parked in; unknown while driving or away from your places |

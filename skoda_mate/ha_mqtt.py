@@ -43,8 +43,8 @@ EXTRAS = [
     ("last_trip_km", "Last trip distance", "km", "distance", None, "mdi:map-marker-distance"),
     ("last_trip_kwh", "Last trip energy", "kWh", "energy", None, None),
     ("last_trip_consumption", "Last trip consumption", "kWh/100 km", None, None, "mdi:speedometer"),
-    ("last_trip_fuel_l", "Last trip fuel", "l", "volume", "measurement", "mdi:gas-station"),
-    ("last_trip_fuel_consumption", "Last trip fuel consumption", "l/100 km", None, None, "mdi:speedometer"),
+    ("last_trip_fuel_l", "Last trip fuel", "{fuel}", "{fuel_class}", "measurement", "mdi:gas-station"),
+    ("last_trip_fuel_consumption", "Last trip fuel consumption", "{fuel}/100 km", None, None, "mdi:speedometer"),
     ("last_trip_cost", "Last trip cost", "{currency}", "monetary", None, None),
     ("last_charge_kwh", "Last charge energy", "kWh", "energy", None, None),
     ("last_charge_cost", "Last charge cost", "{currency}", "monetary", None, None),
@@ -74,6 +74,7 @@ BATTERY_EXTRAS = frozenset({"last_trip_kwh", "last_trip_consumption", "last_char
 CHARGE_EXTRAS = frozenset({"last_charge_kwh", "last_charge_cost", "last_charge_place"})
 FUEL_SENSORS = frozenset({"fuel_pct", "fuel_range_km"})
 FUEL_EXTRAS = frozenset({"last_trip_fuel_l", "last_trip_fuel_consumption"})
+FUEL_UNITS = {"l": ("L", "volume"), "kg": ("kg", "weight"), "m3": ("m³", "volume")}  # Mate's unit -> HA unit, device class
 CHARGE_BUTTONS = frozenset({"start_charging", "stop_charging"})
 # No "start_aux_heating": it sends the stored S-PIN, so it is never offered over MQTT (only on the Control page).
 BUTTONS = [("start_charging", "Start charging"), ("stop_charging", "Stop charging"), ("start_climate", "Start climate"),
@@ -133,6 +134,8 @@ def discovery(prefix: str, vin: str, name: str | None, model: str | None = None,
               commands: bool = False, profile: dict | None = None) -> list[tuple[str, dict]]:
     """Entity configs for one car. Command entities (buttons, charge-limit number) only with `commands`."""
     battery, charge, fuel = _capabilities(profile)
+    # Home Assistant's own unit spelling; CNG is a mass, so it is never announced as a volume
+    fuel_unit, fuel_class = FUEL_UNITS.get((profile or {}).get("fuel_unit") or "l", FUEL_UNITS["l"])
     t = topics(prefix, vin)
     dev = {"identifiers": [f"skoda_mate_{vin}"], "name": name or vin, "manufacturer": "Škoda", "model": model or "Škoda",
            "sw_version": "skoda-mate", "serial_number": vin}
@@ -147,7 +150,11 @@ def discovery(prefix: str, vin: str, name: str | None, model: str | None = None,
             continue
         p = {**common, "name": label, "unique_id": f"{vin}_{key}", "state_topic": t["state"],
              "value_template": f"{{{{ value_json.{key} if value_json.{key} is not none else '' }}}}"}
-        for k, v in (("unit_of_measurement", unit.replace("{currency}", currency) if unit else unit), ("device_class", dc),
+        if unit:
+            unit = unit.replace("{currency}", currency).replace("{fuel}", fuel_unit)
+        if dc == "{fuel_class}":
+            dc = fuel_class
+        for k, v in (("unit_of_measurement", unit), ("device_class", dc),
                      ("state_class", sc), ("icon", icon)):
             if v:
                 p[k] = v

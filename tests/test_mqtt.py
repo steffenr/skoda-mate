@@ -52,6 +52,19 @@ def test_discovery_filters_entities_by_the_car_profile():
     assert not {"fuel_pct", "fuel_range_km", "last_trip_fuel_l"} & keys
 
 
+def test_fuel_sensors_use_the_car_fuel_unit():
+    def fuel(unit):
+        d = dict(ha_mqtt.discovery("sm", "VIN1", "Car", profile={"drivetrain": "ice", "has_battery": False,
+                                                                 "can_charge": False, "has_fuel": True, "fuel_unit": unit}))
+        return d["homeassistant/sensor/VIN1/last_trip_fuel_l/config"], d["homeassistant/sensor/VIN1/last_trip_fuel_consumption/config"]
+    amount, per100 = fuel("l")
+    assert (amount["unit_of_measurement"], amount["device_class"], per100["unit_of_measurement"]) == ("L", "volume", "L/100 km")
+    amount, per100 = fuel("kg")  # CNG: a mass, never shown as litres
+    assert (amount["unit_of_measurement"], amount["device_class"], per100["unit_of_measurement"]) == ("kg", "weight", "kg/100 km")
+    amount, _ = fuel("m3")
+    assert (amount["unit_of_measurement"], amount["device_class"]) == ("m³", "volume")
+
+
 def test_a_capability_change_reannounces_and_removes_hidden_entities():
     pub = publisher(commands=True)
     pub.c.sent.clear()
