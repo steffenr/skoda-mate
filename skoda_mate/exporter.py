@@ -27,7 +27,8 @@ from .importer import get_tz
 from .presenters import csv_cell
 
 # Mate's own columns, last in both layouts. "Note" stays the last column.
-MATE_EXTRA = ("Start of trip (UTC)", "End of trip (UTC)", "Estimated", "Energy basis", "Note")
+# "Fuel used" carries the amount itself: rebuilt from l/100 km × distance it drifts by a few hundredths on a long trip.
+MATE_EXTRA = ("Start of trip (UTC)", "End of trip (UTC)", "Estimated", "Energy basis", "Fuel used", "Note")
 
 # The MyŠkoda app's English trip export, then the app's further figures and Mate's own columns.
 HEADER = (
@@ -122,7 +123,7 @@ def _trips(conn, vid: int):
 
 def _mate_cells(t) -> list[str]:
     return [_exact(t["started_at"]), _exact(t["ended_at"]), "true" if t["approx"] else "false",
-            t["energy_basis"] or "", csv_cell(t["note"])]
+            t["energy_basis"] or "", _n(t["fuel_l"]), csv_cell(t["note"])]
 
 
 def _app_row(t, tz) -> list[str]:

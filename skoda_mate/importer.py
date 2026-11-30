@@ -93,7 +93,7 @@ COLUMNS = {
     "soc_start": ("start soc in %", "start_soc"), "soc_end": ("end soc in %", "end_soc"),
     "stops": ("public charging stops", "public_stops"),
     "gained": ("public charge soc gained in %", "public_soc_gained"), "short": ("short trip", "short_trip"),
-    "cost": ("total cost", "cost"), "fuel_l": ("fuel amount in l", "fuel amount", "fuel_l"),
+    "cost": ("total cost", "cost"), "fuel_l": ("fuel used", "fuel amount in l", "fuel amount", "fuel_l"),
     "fuel100": ("average fuel consumption in l/100km", "fuel_l_100km"),
     "aux100": ("average auxiliary consumption in kwh/100km", "aux_kwh_100km"),
     "recup100": ("average recuperation in kwh/100km", "recup_kwh_100km"),

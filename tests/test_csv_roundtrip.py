@@ -169,6 +169,20 @@ def test_phev_csv_round_trip_keeps_fuel_and_basis():
     assert any(t["energy_basis"] == "mixed" for t in imported)
 
 
+def test_fuel_used_round_trips_exactly_on_a_long_trip():
+    """Rebuilt from l/100 km × km, 31.37 l over 612 km came back as 31.4 l; Mate's own column carries the amount."""
+    conn, vid = setup()
+    profile.refresh(conn, vid, {"fuel": {"car_type": "DIESEL"}}, {"charging": "unsupported", "fuelStatus": "present"},
+                    {"fuel_pct": 30}, "2026-11-29T10:00:00Z")
+    add_trip(conn, vid, started_at="2026-11-29T04:00:00+00:00", ended_at="2026-11-29T10:30:00+00:00",
+             distance_km=612.0, fuel_l=31.37, fuel_l_100km=5.13, start_fuel_pct=90.0, end_fuel_pct=33.0, energy_basis="fuel")
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    assert next(csv.DictReader(io.StringIO(text)))["Fuel used"] == "31.37"
+    empty, vid2 = setup()
+    assert not run(empty, vid2, [f(exporter.trip_file_name(VIN), text)])["files"][0]["errors"]
+    assert [t["fuel_l"] for t in trips(empty)] == [31.37]
+
+
 def test_a_known_bev_keeps_the_bev_layout_even_with_a_stale_fuel_trip():
     conn, vid = setup()
     profile.refresh(conn, vid, {"charging": {"range_km": 400}},
