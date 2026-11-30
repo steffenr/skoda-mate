@@ -116,8 +116,10 @@ def curve_gaps(curve: list[dict], estimated_end: str | None) -> list[dict]:
     return gaps
 
 
-def trip_out(t: dict, tariff: dict, detail: bool = False) -> dict:
-    t["cost"] = costs.trip_cost(t, tariff)
+def trip_out(t: dict, tariff: dict, fuel_price: float | None = None, detail: bool = False) -> dict:
+    cc = costs.trip_cost(t, tariff, fuel_price)
+    t["cost"], t["electric_cost"], t["fuel_cost"], t["cost_partial"] = (
+        cc["cost"], cc["electric_cost"], cc["fuel_cost"], cc["cost_partial"])
     route = t.pop("route_json", None)
     if detail:
         t["route"] = json.loads(route) if route else []

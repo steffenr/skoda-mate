@@ -57,3 +57,47 @@ def test_charge_out_names_the_place_and_prices_with_it():
     out = presenters.charge_out(row, costs.DEFAULT_TARIFF, conn)
     assert out["place"] == {"id": work["id"], "name": "Work", "kind": "work"}
     assert out["cost"] == 5.0 and out["cost_basis"] == "place" and out["place_kind_resolved"] == "public"
+
+
+def test_explicit_imported_cost_keeps_its_total_and_splits_by_the_energy_share():
+    c = costs.trip_cost({'energy_kwh': 6.84, 'fuel_l': 1.92, 'cost': 5.53}, TARIFF, 1.80)
+    assert c == {'electric_cost': 2.06, 'fuel_cost': 3.47, 'cost': 5.53, 'cost_partial': False}
+    assert round(c['electric_cost'] + c['fuel_cost'], 2) == c['cost']
+
+
+def test_explicit_cost_on_a_single_energy_trip_goes_wholly_to_that_energy():
+    assert costs.trip_cost({'energy_kwh': 8.0, 'cost': 2.40}, TARIFF, None) == {
+        'electric_cost': 2.40, 'fuel_cost': None, 'cost': 2.40, 'cost_partial': False}
+    assert costs.trip_cost({'fuel_l': 5.0, 'cost': 9.00}, TARIFF, 1.80) == {
+        'electric_cost': None, 'fuel_cost': 9.00, 'cost': 9.00, 'cost_partial': False}
+
+
+def test_explicit_cost_with_one_missing_price_uses_the_other_part_as_a_residual():
+    # Electric is known from the home tariff; the total then tells us what the fuel part must have been.
+    assert costs.trip_cost({'energy_kwh': 10.0, 'fuel_l': 2.0, 'cost': 4.00}, TARIFF, None) == {
+        'electric_cost': 3.00, 'fuel_cost': 1.00, 'cost': 4.00, 'cost_partial': False}
+    # If even the known electric part is larger than the authoritative total, a split would need a negative
+    # fuel cost. The total still wins; the split stays honestly unknown.
+    assert costs.trip_cost({'energy_kwh': 10.0, 'fuel_l': 2.0, 'cost': 2.00}, TARIFF, None) == {
+        'electric_cost': None, 'fuel_cost': None, 'cost': 2.00, 'cost_partial': False}
+
+
+def test_presenter_returns_the_split_for_an_explicit_total():
+    out = presenters.trip_out({'energy_kwh': 10.0, 'fuel_l': 2.0, 'cost': 4.00, 'ended_at': '2026-11-29T10:00:00+00:00',
+                               'route_json': None, 'merged_json': None}, TARIFF, 1.80)
+    assert (out['cost'], out['electric_cost'], out['fuel_cost'], out['cost_partial']) == (4.00, 1.82, 2.18, False)
+
+
+def test_mixed_trip_splits_cost():
+    c = costs.trip_cost({'energy_kwh': 2.0, 'fuel_l': 5.4}, TARIFF, 1.80)
+    assert c == {'electric_cost': 0.6, 'fuel_cost': 9.72, 'cost': 10.32, 'cost_partial': False}
+
+
+def test_fuel_only_without_price_is_unknown_not_free():
+    c = costs.trip_cost({'energy_kwh': None, 'fuel_l': 5.4}, TARIFF, None)
+    assert c == {'electric_cost': None, 'fuel_cost': None, 'cost': None, 'cost_partial': True}
+
+
+def test_missing_electric_energy_does_not_create_a_zero():
+    c = costs.trip_cost({'energy_kwh': None, 'fuel_l': None}, TARIFF, 1.80)
+    assert c['cost'] is None and c['cost_partial'] is False

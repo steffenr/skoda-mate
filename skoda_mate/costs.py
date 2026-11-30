@@ -124,5 +124,46 @@ def energy_cost(charge: dict, tariff: dict, place: dict | None = None) -> dict:
     return _tariff_cost(charge, tariff, kind)
 
 
-def trip_cost(trip: dict, tariff: dict) -> float | None:
-    return None if not trip.get("energy_kwh") else round(trip["energy_kwh"] * tariff["home_kwh"], 2)
+def _split_explicit(total: float, kwh, litres, electric: float | None, fuel: float | None):
+    """Split an authoritative whole-trip total without changing it.
+
+    One energy source takes the whole total. Two sources are split in proportion to their priced shares; if only
+    one share can be priced, the other is the residual - but only when it is non-negative. When neither fits, the
+    total is still returned and the split stays unknown, never invented. Returns (electric, fuel) or (None, None).
+    """
+    has_electric, has_fuel = kwh is not None and kwh > 0, litres is not None and litres > 0
+    if has_electric and not has_fuel:
+        return total, None
+    if has_fuel and not has_electric:
+        return None, total
+    if not has_electric and not has_fuel:
+        return None, None
+    if electric is not None and fuel is not None and electric + fuel > 0:
+        e = round(total * electric / (electric + fuel), 2)
+        return e, round(total - e, 2)
+    if electric is not None and 0 <= electric <= total:
+        return round(electric, 2), round(total - electric, 2)
+    if fuel is not None and 0 <= fuel <= total:
+        return round(total - fuel, 2), round(fuel, 2)
+    return None, None
+
+
+def trip_cost(trip: dict, tariff: dict, fuel_price: float | None = None) -> dict:
+    """Split a trip's cost into electric and fuel parts. Missing input stays unknown, never 0.0.
+
+    Without an explicit total, `cost` is the sum of the known parts and `cost_partial` says an applicable part could
+    not be priced. A trip with no fuel or electric energy is not \"free\", it is unknown. An explicit import/manual
+    total stays authoritative and is split from the energy quantities when that is possible; the split never changes it.
+    """
+    kwh, litres = trip.get("energy_kwh"), trip.get("fuel_l")
+    electric = round(kwh * tariff["home_kwh"], 2) if kwh is not None else None
+    fuel = round(litres * fuel_price, 2) if litres is not None and fuel_price is not None else None
+    explicit = trip.get("cost")
+    if explicit is not None:
+        total = round(float(explicit), 2)
+        e, f = _split_explicit(total, kwh, litres, electric, fuel)
+        return {"electric_cost": e, "fuel_cost": f, "cost": total, "cost_partial": False}
+    partial = litres is not None and fuel_price is None
+    known = [v for v in (electric, fuel) if v is not None]
+    return {"electric_cost": electric, "fuel_cost": fuel, "cost": round(sum(known), 2) if known else None,
+            "cost_partial": partial}
