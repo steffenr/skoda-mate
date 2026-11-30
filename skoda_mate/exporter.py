@@ -2,9 +2,9 @@
 through the dashboard (importer.py) and a spreadsheet opens it without renaming columns.
 
 The app writes two layouts: the English one for battery-electric cars, the PHEV one for cars that burn fuel (issue
-#11). Mate recognises a fuel car by its own fuel figures and leads with that layout. Each layout then carries the
-columns the app leaves out (cost/fuel for the English one; start time, addresses, coordinates and SoC for the PHEV
-one), so an export imports back without losing anything.
+#11). Mate uses the cached vehicle profile for that choice and falls back to the car's own fuel figures for an older
+database without one. Each layout then carries the columns the app leaves out (cost/fuel for the English one; start
+time, addresses, coordinates and SoC for the PHEV one), so an export imports back without losing anything.
 
 Both layouts end with Mate's own columns (MATE_EXTRA). Their presence tells the importer that the file is Mate's, not
 the app's: it then restores what Mate knew (estimated trips, how the energy was obtained, the note) and never treats
@@ -21,7 +21,8 @@ import csv
 import io
 from datetime import UTC, datetime
 
-from .costs import load_tariff
+from . import profile, recorder
+from .costs import load_tariff, trip_cost
 from .importer import get_tz
 from .presenters import csv_cell
 
@@ -97,8 +98,11 @@ def trip_file_name(vin: str) -> str:
 
 
 def is_hybrid(conn, vid: int) -> bool:
-    """Whether the car burns fuel, which makes the app export the PHEV layout. Mate stores no engine type, so the
-    car's own fuel figures decide: a fuel consumption or level on a trip or a reading."""
+    """Whether the car burns fuel, which makes the app export the PHEV layout. The cached profile answers this; an
+    older database without one falls back to the car's own fuel figures."""
+    known = profile.load(conn, vid)
+    if known.drivetrain != "unknown":
+        return known.has_fuel
     for sql in (
         "SELECT 1 FROM trips WHERE vehicle_id=? AND (fuel_l_100km IS NOT NULL OR start_fuel_pct IS NOT NULL"
         " OR end_fuel_pct IS NOT NULL) LIMIT 1",
@@ -134,10 +138,14 @@ def _app_row(t, tz) -> list[str]:
 
 def _phev_row(t, tz, currency: str) -> list[str]:
     cost = _n(t["cost"])
+    electric, fuel = _n(t["electric_cost"]), _n(t["fuel_cost"])
+    has_cost, has_electric, has_fuel = t["cost"] is not None, t["electric_cost"] is not None, t["fuel_cost"] is not None
     return [
         _local(t["ended_at"], tz), _n(t["odo_start"]), _n(t["odo_end"]), _n(t["distance_km"]), _n(t["duration_min"]),
-        _n(t["avg_speed_kmh"]), cost, currency if cost else "", _n(t["avg_kwh_100km"]), "", "", "",
-        _n(t["aux_kwh_100km"]), _n(t["recup_kwh_100km"]), _n(t["fuel_l_100km"]), "", "", "",
+        _n(t["avg_speed_kmh"]), cost, currency if has_cost else "", _n(t["avg_kwh_100km"]), electric,
+        currency if has_electric else "", _n(t["electric_price"]),
+        _n(t["aux_kwh_100km"]), _n(t["recup_kwh_100km"]), _n(t["fuel_l_100km"]), fuel,
+        currency if has_fuel else "", _n(t["fuel_price"]),
         _local(t["started_at"], tz), csv_cell(t["start_place"]), csv_cell(t["end_place"]),
         _xy(t["start_lat"], t["start_lon"]), _xy(t["end_lat"], t["end_lon"]), _n(t["driving_min"]),
         _n(t["energy_kwh"]), _n(t["start_soc"]), _n(t["end_soc"]), _n(t["public_stops"]), _n(t["public_soc_gained"]),
@@ -149,11 +157,18 @@ def trip_csv(conn, vid: int, tz_name: str = "UTC") -> str:
     """The trips of one vehicle as the app's export for that car. Raises importer.ImportError_ for an unknown zone."""
     tz = get_tz(tz_name)
     phev = is_hybrid(conn, vid)
-    currency = load_tariff(conn).get("currency", "EUR") if phev else ""
+    tariff = load_tariff(conn)
+    fuel_price = recorder.fuel_price(conn, vid) if phev else None
+    currency = tariff.get("currency", "EUR") if phev else ""
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(PHEV_HEADER if phev else HEADER)
-    for t in _trips(conn, vid):
+    for row in _trips(conn, vid):
+        t = dict(row)
+        c = trip_cost(t, tariff, fuel_price)  # the dashboard's figure, not only an imported one
+        t.update(cost=c["cost"], electric_cost=c["electric_cost"], fuel_cost=c["fuel_cost"],
+                 electric_price=tariff["home_kwh"] if c["electric_cost"] is not None else None,
+                 fuel_price=fuel_price if c["fuel_cost"] is not None else None)
         w.writerow(_phev_row(t, tz, currency) if phev else _app_row(t, tz))
     return buf.getvalue()
 

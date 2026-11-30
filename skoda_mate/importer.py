@@ -93,7 +93,8 @@ COLUMNS = {
     "soc_start": ("start soc in %", "start_soc"), "soc_end": ("end soc in %", "end_soc"),
     "stops": ("public charging stops", "public_stops"),
     "gained": ("public charge soc gained in %", "public_soc_gained"), "short": ("short trip", "short_trip"),
-    "cost": ("total cost", "cost"), "fuel100": ("average fuel consumption in l/100km", "fuel_l_100km"),
+    "cost": ("total cost", "cost"), "fuel_l": ("fuel amount in l", "fuel amount", "fuel_l"),
+    "fuel100": ("average fuel consumption in l/100km", "fuel_l_100km"),
     "aux100": ("average auxiliary consumption in kwh/100km", "aux_kwh_100km"),
     "recup100": ("average recuperation in kwh/100km", "recup_kwh_100km"),
     "note": ("note",),
@@ -259,11 +260,23 @@ def parse_file(name: str, text: str, tz: ZoneInfo) -> tuple[list[dict], FileRepo
             kwh = round(kwh100 * km / 100, 2)  # the PHEV export knows consumption, not the trip's kWh
         if kwh100 is None and kwh is not None and km >= 2:
             kwh100 = round(kwh / km * 100, 1)
-        basis = get("basis").lower() if mate else ""
+        fuel100, litres = _num(get("fuel100")), _num(get("fuel_l"))
+        if litres is None and fuel100 is not None and km > 0:
+            litres = round(fuel100 * km / 100, 2)  # a PHEV export carries consumption, not the trip's litres
+        if mate:
+            basis = get("basis").lower()
+        elif kwh is not None and litres is not None and litres > 0:
+            basis = "mixed"
+        elif litres is not None and kwh is None:
+            basis = "fuel"
+        elif kwh is not None:
+            basis = "car"
+        else:
+            basis = ""
         out.append({
             "line": n, "start": start, "end": end, "distance_km": km, "duration_min": travel_min,
             "driving_min": _int(get("driving")), "avg_speed_kmh": _num(get("speed")), "energy_kwh": kwh, "avg_kwh_100km": kwh100,
-            "cost": _num(get("cost")), "fuel_l_100km": _num(get("fuel100")),
+            "cost": _num(get("cost")), "fuel_l": litres, "fuel_l_100km": fuel100,
             "aux_kwh_100km": _num(get("aux100")), "recup_kwh_100km": _num(get("recup100")),
             "start_soc": _num(get("soc_start")), "end_soc": _num(get("soc_end")),
             "start_place": _text(get("start_addr"), mate) or None, "end_place": _text(get("end_addr"), mate) or None,
@@ -324,7 +337,7 @@ def _want(r: dict) -> dict:
             "duration_min": r["duration_min"], "avg_speed_kmh": r["avg_speed_kmh"], "avg_kwh_100km": r["avg_kwh_100km"],
             "driving_min": r["driving_min"], "public_stops": r["public_stops"], "public_soc_gained": r["public_soc_gained"],
             "short_trip": r["short_trip"], "start_lat": r["start_lat"], "start_lon": r["start_lon"],
-            "end_lat": r["end_lat"], "end_lon": r["end_lon"], "cost": r["cost"], "fuel_l_100km": r["fuel_l_100km"],
+            "end_lat": r["end_lat"], "end_lon": r["end_lon"], "cost": r["cost"], "fuel_l": r["fuel_l"], "fuel_l_100km": r["fuel_l_100km"],
             "aux_kwh_100km": r["aux_kwh_100km"], "recup_kwh_100km": r["recup_kwh_100km"]}
 
 
@@ -333,7 +346,9 @@ def _gaps(t: dict, r: dict) -> dict:
     database, maybe this one, so it is never better than what is stored: no figure, time or provenance is replaced."""
     # A recorded trip leaves these empty where the export writes false/0: that is not a figure the trip lacks.
     defaults = ("short_trip", "public_stops", "public_soc_gained")
-    return {k: v for k, v in _want(r).items() if v is not None and t.get(k) is None and (v or k not in defaults)}
+    # A total cost that the exporter computed is not a stored figure: writing it back would change an untouched trip.
+    return {k: v for k, v in _want(r).items()
+            if k != "cost" and v is not None and t.get(k) is None and (v or k not in defaults)}
 
 
 def _changes(t: dict, r: dict) -> dict:
@@ -345,8 +360,8 @@ def _changes(t: dict, r: dict) -> dict:
         cur = t.get(k)
         if cur is None or (abs(cur - v) > 1e-6 if isinstance(v, (int, float)) and isinstance(cur, (int, float)) else cur != v):
             out[k] = v
-    if t.get("energy_basis") != "car" and r["energy_kwh"] is not None:
-        out["energy_basis"] = "car"
+    if r["energy_basis"] and t.get("energy_basis") != r["energy_basis"]:
+        out["energy_basis"] = r["energy_basis"]
     if t.get("source") != "import":
         out["source"] = "import"
     if t.get("approx"):
@@ -409,15 +424,15 @@ def apply(conn, vid: int, actions: list[dict]) -> dict:
                 conn.execute(
                     "INSERT INTO trips(vehicle_id,cloud_id,started_at,ended_at,distance_km,duration_min,avg_speed_kmh,avg_kwh_100km,energy_kwh,"
                     "start_soc,end_soc,start_place,end_place,start_lat,start_lon,end_lat,end_lon,odo_start,odo_end,route_json,approx,"
-                    "energy_basis,source,cost,fuel_l_100km,aux_kwh_100km,recup_kwh_100km,driving_min,public_stops,public_soc_gained,short_trip,"
-                    "note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "energy_basis,source,cost,fuel_l,fuel_l_100km,aux_kwh_100km,recup_kwh_100km,driving_min,public_stops,public_soc_gained,short_trip,"
+                    "note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (vid, _free_cloud_id(conn, vid, f"csv-{_iso(r['start'])}"), _iso(r["start"]), _iso(r["end"]), r["distance_km"],
                      r["duration_min"], r["avg_speed_kmh"],
                      r["avg_kwh_100km"], r["energy_kwh"], r["start_soc"], r["end_soc"], r["start_place"], r["end_place"], r["start_lat"],
                      r["start_lon"], r["end_lat"], r["end_lon"], r["odo_start"], r["odo_end"], _route(r), r["approx"],
                      # Mate's own export says how Mate got the energy; the app's figures are the car's own
-                     r["energy_basis"] if r["mate"] else ("car" if r["energy_kwh"] is not None else None),
-                     "import", r["cost"], r["fuel_l_100km"], r["aux_kwh_100km"],
+                     r["energy_basis"] or None,
+                     "import", r["cost"], r["fuel_l"], r["fuel_l_100km"], r["aux_kwh_100km"],
                      r["recup_kwh_100km"], r["driving_min"], r["public_stops"], r["public_soc_gained"], r["short_trip"], r["note"]))
             elif a["changes"]:  # "updated", or "unchanged" apart from the provenance tags
                 ch = a["changes"]

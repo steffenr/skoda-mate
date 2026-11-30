@@ -2,7 +2,7 @@
 import csv
 import io
 
-from skoda_mate import exporter, importer
+from skoda_mate import exporter, importer, profile
 
 from .fixtures import VIN
 from .test_importer import HEADER, WORK, f, run, setup, trips
@@ -121,6 +121,80 @@ def test_a_hybrid_export_imports_back_with_fuel_cost_and_the_note():
     # The imported trips have fuel figures, so the next export keeps the PHEV layout; importing it again changes nothing.
     again = run(empty, vid2, [f(exporter.trip_file_name(VIN), exporter.trip_csv(empty, vid2, "Europe/Berlin"))])
     assert (again["new"], again["unchanged"], again["updated"]) == (0, 2, 0)
+
+def test_diesel_csv_uses_the_fuel_layout_and_computes_cost():
+    conn, vid = setup()
+    profile.refresh(conn, vid, {"fuel": {"car_type": "DIESEL"}},
+                    {"charging": "unsupported", "fuelStatus": "present"}, {"fuel_pct": 55}, "2026-11-29T10:00:00Z")
+    conn.execute("UPDATE vehicles SET fuel_price=1.75, tank_capacity=55 WHERE id=?", (vid,))
+    add_trip(conn, vid, started_at="2026-11-29T09:00:00+00:00", ended_at="2026-11-29T10:00:00+00:00",
+             distance_km=100.0, fuel_l=5.0, fuel_l_100km=5.0, start_fuel_pct=60.0, end_fuel_pct=55.0)
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    header = next(csv.reader(io.StringIO(text)))
+    assert tuple(header[:len(exporter.PHEV_HEADER)]) == exporter.PHEV_HEADER
+    row = next(csv.DictReader(io.StringIO(text)))
+    assert (row["Total cost"], row["Total cost currency"]) == ("8.75", "EUR")
+    assert (row["Fuel cost"], row["Fuel cost currency"], row["Fuel price per litre"]) == ("8.75", "EUR", "1.75")
+    assert (row["Electricity cost"], row["Electricity cost currency"], row["Electricity price per kWh"]) == ("", "", "")
+    assert row["Average fuel consumption in l/100km"] == "5"
+
+
+def test_an_explicit_total_is_exported_with_its_energy_split():
+    conn, vid = setup()
+    profile.refresh(conn, vid, {"fuel": {"car_type": "HYBRID"}, "charging": {"range_km": 55}},
+                    {"charging": "present", "fuelStatus": "present"},
+                    {"soc": 55, "fuel_pct": 48}, "2026-11-29T10:00:00Z")
+    conn.execute("UPDATE vehicles SET fuel_price=1.80 WHERE id=?", (vid,))
+    add_trip(conn, vid, started_at="2026-11-29T09:00:00+00:00", ended_at="2026-11-29T10:00:00+00:00",
+             distance_km=100.0, energy_kwh=10.0, fuel_l=2.0, cost=4.0)
+    row = next(csv.DictReader(io.StringIO(exporter.trip_csv(conn, vid, "Europe/Berlin"))))
+    assert (row["Total cost"], row["Electricity cost"], row["Fuel cost"]) == ("4", "1.82", "2.18")
+    assert (row["Electricity price per kWh"], row["Fuel price per litre"]) == ("0.3", "1.8")
+
+
+def test_phev_csv_round_trip_keeps_fuel_and_basis():
+    conn, vid = setup()
+    profile.refresh(conn, vid, {"fuel": {"car_type": "HYBRID"}, "charging": {"range_km": 55}},
+                    {"charging": "present", "fuelStatus": "present"},
+                    {"soc": 55, "fuel_pct": 48}, "2026-11-29T10:00:00Z")
+    add_trip(conn, vid, started_at="2026-11-29T09:00:00+00:00", ended_at="2026-11-29T10:50:00+00:00",
+             distance_km=110.0, energy_kwh=1.95, start_soc=70.0, end_soc=55.0,
+             fuel_l=5.4, fuel_l_100km=4.91, start_fuel_pct=60.0, end_fuel_pct=48.0, energy_basis="mixed")
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    empty, vid2 = setup()
+    r = run(empty, vid2, [f(exporter.trip_file_name("TMBJB9NY5RF999999"), text)])
+    assert not r["files"][0]["errors"]
+    imported = trips(empty)
+    assert any(t["fuel_l"] == 5.4 for t in imported)
+    assert any(t["energy_basis"] == "mixed" for t in imported)
+
+
+def test_a_known_bev_keeps_the_bev_layout_even_with_a_stale_fuel_trip():
+    conn, vid = setup()
+    profile.refresh(conn, vid, {"charging": {"range_km": 400}},
+                    {"charging": "present", "fuelStatus": "unsupported"}, {"soc": 70}, "2026-11-29T10:00:00Z")
+    add_trip(conn, vid, started_at="2026-11-29T09:00:00+00:00", ended_at="2026-11-29T10:00:00+00:00",
+             distance_km=30.0, fuel_l=2.0, fuel_l_100km=6.67)
+    header = next(csv.reader(io.StringIO(exporter.trip_csv(conn, vid, "Europe/Berlin"))))
+    assert tuple(header[:len(exporter.HEADER)]) == exporter.HEADER
+
+
+def test_diesel_csv_round_trip_has_fuel_without_electric_energy():
+    conn, vid = setup()
+    profile.refresh(conn, vid, {"fuel": {"car_type": "DIESEL"}},
+                    {"charging": "unsupported", "fuelStatus": "present"}, {"fuel_pct": 55}, "2026-11-29T10:00:00Z")
+    conn.execute("UPDATE vehicles SET fuel_price=1.75, tank_capacity=55 WHERE id=?", (vid,))
+    add_trip(conn, vid, started_at="2026-11-29T09:00:00+00:00", ended_at="2026-11-29T10:00:00+00:00",
+             distance_km=100.0, fuel_l=5.0, fuel_l_100km=5.0, start_fuel_pct=60.0, end_fuel_pct=55.0,
+             energy_basis="fuel")
+    text = exporter.trip_csv(conn, vid, "Europe/Berlin")
+    empty, vid2 = setup()
+    r = run(empty, vid2, [f(exporter.trip_file_name("TMBJB9NY5RF999999"), text)])
+    assert not r["files"][0]["errors"]
+    t = trips(empty)[0]
+    assert (t["energy_kwh"], t["fuel_l"], t["energy_basis"]) == (None, 5.0, "fuel")
+    assert t["cost"] == 8.75
+
 
 OLD_HEADER = ("id,vehicle_id,cloud_id,started_at,ended_at,distance_km,duration_min,avg_speed_kmh,avg_kwh_100km,energy_kwh,"
               "start_soc,end_soc,start_place,end_place,note,cost,fuel_l_100km,recup_kwh_100km,aux_kwh_100km,short_trip,"
