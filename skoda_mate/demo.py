@@ -424,11 +424,11 @@ def seed(conn, days: int = 75, now: datetime | None = None, rng_seed: int = 7, v
             t += DC_STEP
         snap(t, charge_state="READY_FOR_CHARGING", plug_connected=False, **at)
 
-    # One weekday-morning pre-heat in the last week (parked, before the first commute that is written).
+    # One weekday-morning pre-heat in the last week, parked before the commute. It is written on that morning whether
+    # or not the commute happens: tied to the random commute it could slip to a morning after `now` and vanish.
     preheat_day = (now - timedelta(days=2)).date()
     while preheat_day.weekday() >= 5:
         preheat_day -= timedelta(days=1)
-    preheated = False
 
     day = start
     here = HOME
@@ -436,16 +436,16 @@ def seed(conn, days: int = 75, now: datetime | None = None, rng_seed: int = 7, v
         wk = day.weekday() < 5
         t = day
         snap(t, lat=here[0], lon=here[1], address=here[2])
+        if day.date() == preheat_day:  # 06:40-07:00, before the earliest commute (07:10); no rng, so the rest is unchanged
+            for minute, state in ((40, "HEATING"), (50, "HEATING"), (60, "OFF")):
+                snap(day.replace(hour=6) + timedelta(minutes=minute), climate_state=state, lat=here[0], lon=here[1],
+                     address=here[2])
         if wk:  # commute
             for dest, back in ((WORK, False), (HOME, True)):
                 if rng.random() < 0.08:
                     break
                 km = round(rng.uniform(34, 41), 1)
                 t0 = day.replace(hour=7, minute=rng.randint(10, 50)) if not back else day.replace(hour=17, minute=rng.randint(0, 50))
-                if not back and not preheated and day.date() >= preheat_day:
-                    preheated = True
-                    for lead in (20, 10):  # the car heats itself for the commute: 20 minutes of climate on the timeline
-                        snap(t0 - timedelta(minutes=lead), climate_state="HEATING", lat=here[0], lon=here[1], address=here[2])
                 snap(t0, lat=here[0], lon=here[1], address=here[2])
                 snap(t0 + timedelta(minutes=8), in_motion=True, lat=None, lon=None, address=None)
                 soc -= km * rng.uniform(0.27, 0.36)

@@ -180,6 +180,19 @@ def test_demo_started_on_a_charge_evening_never_shows_a_phantom_charge():
     assert conn.execute("SELECT COUNT(*) FROM charges WHERE vehicle_id=? AND source='inferred'", (vid,)).fetchone()[0] == 0
 
 
+@pytest.mark.parametrize("offset", range(14))
+def test_demo_last_week_always_has_one_preheat(offset):
+    """The pre-heat must not depend on that morning's random commute: a skipped commute moved it to a later morning,
+    which could still lie after `now` (a Monday before 07:00) and was then dropped, leaving the week without climate."""
+    conn = schema.connect(":memory:")
+    now = datetime(2026, 11, 30, 5, 5, tzinfo=UTC) + timedelta(days=offset)
+    vid = demo.seed(conn, now=now)
+    since = (now - timedelta(days=6)).isoformat()
+    heating = conn.execute("SELECT COUNT(*) FROM snapshots WHERE vehicle_id=? AND climate_state='HEATING' AND recorded_at>=?",
+                           (vid, since)).fetchone()[0]
+    assert heating >= 2
+
+
 def test_demo_week_shows_activity_parked_loss_and_a_quality_finding():
     """The demo's last week must make the Activity page, the Parked tab and the System quality card worth opening."""
     with demo_client() as c:
