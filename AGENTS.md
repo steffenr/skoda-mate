@@ -8,12 +8,13 @@
 - Any dashboard page or `static/lib/` code: [docs/DASHBOARD.md](docs/DASHBOARD.md) (shell contract, helpers, data facts).
 - Anything visual (colour, type, spacing, components, motion, copy): [DESIGN.md](DESIGN.md).
 - MQTT / Home Assistant: [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
+- evcc (solar vs grid charging, optional module): [docs/EVCC.md](docs/EVCC.md).
 - Why the API shapes everything: `docs/superpowers/specs/2026-11-23-official-api-rewrite.md`.
 
 ## Commands
 
 - Tests: `uv run --extra dev pytest -q` (in DDEV: `ddev test`). Keep the suite green; every fix gets a test.
-- Lint and types, both gates: `uv run --extra dev ruff check` and `uv run --extra dev mypy` (49 source files).
+- Lint and types, both gates: `uv run --extra dev ruff check` and `uv run --extra dev mypy` (53 source files).
 - Node 26 for everything under `scripts/dom-smoke` (`.nvmrc`; CI reads the same file). The app itself ships no Node code.
 - Demo server (fictional car, no account, no network):
   `DEMO=1 DB_PATH=<scratch>/demo.db uv run uvicorn --factory skoda_mate.web:app --port 8766` (add `DEMO_CARS=2` for two cars, or `DEMO_CARS=3` for a BEV, a PHEV and a diesel; `browser_e2e.mjs` needs `3` for
@@ -47,6 +48,9 @@
   `ContextDep` (`context.AppContext`). Shared shaping of API responses belongs in `presenters.py`, the Škoda/MQTT
   lifecycle in `cloud.py`. Do not put endpoints back into `web.py`.
 - **MQTT commands** stay opt-in and allowlisted; starting the auxiliary heater (S-PIN) stays dashboard-only.
+- **evcc is used, not rebuilt.** Mate reads only what tells solar from grid charging (sessions, evcc's state);
+  everything else stays in evcc's own interface. Only local evcc endpoints that need no login, all in `evcc.py`; never
+  one that needs evcc's admin password. Without evcc set up, none of it shows.
 - **Translations** ([docs/TRANSLATIONS.md](docs/TRANSLATIONS.md)). Every visible string is `t('English')`, or `tn()` for a
   count, with an entry in `static/i18n/de.json`. A sentence is one key with `{placeholders}`, never joined pieces. A
   text that reaches `t()` through a variable is marked `N_('English')`. Backend texts shown to users are templates in
@@ -56,6 +60,7 @@
 - **Routes.** One table, `PAGES` in `static/app.js`: a page is one entry plus `static/pages/<name>.js`. Sidebar, router,
   nav highlight and preloading all derive from it, so never add a second list.
 - **Docs in sync.** README for env vars, setup and security; `docs/HOME-ASSISTANT.md` for entities and topics;
+  `docs/EVCC.md` for what Mate takes from evcc (endpoints, matching, pricing);
   `docs/FEATURE-PARITY.md` when a feature lands or is ruled out; `docs/UNRAID.md` plus `unraid/` when the port, the data
   path or an environment variable changes (template and compose file mirror the image). The published image name
   (`steffenr/skoda-mate`) and its tags live in README, `docker-compose.yml`, `unraid/` and `docs/UNRAID.md`; change them

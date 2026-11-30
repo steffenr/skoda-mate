@@ -139,6 +139,8 @@ EXTRA_COLUMNS: dict[str, dict[str, str]] = {
         "energy_battery_kwh": "REAL",  # soc delta x battery capacity: what reached the pack
         "end_estimated": "INTEGER DEFAULT 0",  # 1 = no reading when it ended: ended_at is worked out from the last one
         "geofence_id": "INTEGER",  # the named place the charge happened in
+        # From evcc (evcc.py): metered wallbox energy, its real price (solar priced at the feed-in tariff) and solar share
+        "evcc_kwh": "REAL", "evcc_cost": "REAL", "evcc_solar_pct": "REAL", "evcc_sessions": "INTEGER",
     },
 }
 

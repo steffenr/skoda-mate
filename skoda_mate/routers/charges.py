@@ -1,15 +1,12 @@
 """Charges: list, detail (with the power curve), manual corrections, and "use this place as home"."""
 from __future__ import annotations
 
-import json
-
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import messages, places, store
+from .. import costs, messages, places, store
 from ..deps import ContextDep
 from ..presenters import charge_out, curve_gaps, local_bound, rows, vehicle
-from ..store import set_setting
 
 router = APIRouter()
 
@@ -109,6 +106,6 @@ def home_here(vid: int, ctx: ContextDep, charge_id: int | None = None):
         pos = (store.load_sections(ctx.conn, vid).get("position") or {})
     if pos.get("lat") is None or pos.get("lon") is None:
         raise messages.UserError(400, messages.CAR_POSITION_UNKNOWN)
-    set_setting(ctx.conn, "tariff", json.dumps({**ctx.tariff(), "home_lat": pos["lat"], "home_lon": pos["lon"]}))
+    costs.save_tariff(ctx.conn, {**ctx.tariff(), "home_lat": pos["lat"], "home_lon": pos["lon"]})
     places.upsert_home(ctx.conn, pos["lat"], pos["lon"])  # no radius: the home place keeps the one it has
     return {"ok": True, "home_lat": pos["lat"], "home_lon": pos["lon"]}

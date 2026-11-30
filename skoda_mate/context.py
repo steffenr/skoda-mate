@@ -21,6 +21,7 @@ from .auth import COOKIE, SESSION_TTL, Auth, from_private_network, new_setup_cod
 from .client import SkodaApi
 from .cloud import Cloud
 from .config import Config
+from .evcc import EvccSync
 from .poller import Poller
 from .schema import SafeConnection
 from .secrets_store import SecretBox
@@ -49,6 +50,7 @@ class AppContext:
     box: SecretBox
     cloud: Cloud
     api_factory: Callable[[str], SkodaApi]
+    evcc: EvccSync
     setup_value: str | None = None  # the one-time first-run code, while it is unused
     setup_file: Path | None = None
 

@@ -28,7 +28,7 @@ no shared code.
 | **Overview** | Car render, battery or fuel level, electric and total range, charging state, doors/windows/lock, climate, position, last trip and charge, 48 h chart |
 | **Trips** | Derived trips, day/month views, search, map, notes, electric and fuel use, refuel flag, cost, CSV export in the MyŠkoda app's layout for the car — BEV or PHEV (so it can be imported again), and import of the app's trip CSV (duplicate-safe) |
 | **Charges** | Sessions with energy, AC/DC, Home/Public, charging curve, cost, CSV export |
-| **Prices** | Your kWh prices (home, public AC, public DC), a fuel price per litre or kilogram, and home position; costs recalculate everywhere |
+| **Prices** | Your kWh prices (home, public AC, public DC), a fuel price per litre or kilogram, and home position; costs recalculate everywhere. Optional [evcc](https://evcc.io) link prices home charges with their real cost and solar share |
 | **Battery** | SoC history, charging settings and profiles, capacity estimate from charges, projected range at 100 % ([how it is computed](docs/INSIGHTS.md#projected-range)) |
 | **Fuel** | Fuel use per trip and month, average consumption, fuel cost, AdBlue range for diesels |
 | **Control** | Charging on/off, charge limit and mode, charging profiles, climate, auxiliary heater, ventilation |
@@ -197,6 +197,9 @@ The API returns **one live reading per request** and a short command list. It ha
 - **Tank size and fuel price** are not reported either; a fuel car needs both in Settings and Prices to turn the fuel
   level into consumption and cost. Without a fuel price, fuel cost and the total show as unknown, never as 0.
 - **Costs** come from your prices; they are estimates unless you enter a charge's real total.
+- **evcc** (optional, Settings, next to Home Assistant): tells solar charging from grid charging at home, so home
+  charges cost what they really cost. Mate reads this from evcc instead of rebuilding it, using only local requests that
+  need no evcc login. See [evcc](#evcc) below.
 - **The API key expires.** Mate shows the date and warns two weeks ahead.
 
 ## Configuration
@@ -259,6 +262,20 @@ opt-in (**Allow commands from Home Assistant**); starting the auxiliary heater i
 lock entity, because the API cannot lock.
 
 Entities, dashboard and automation examples, troubleshooting: [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
+
+## evcc
+
+With PV at home, a kWh charged from your own solar surplus costs only the feed-in tariff you give up, while a kWh
+from the grid costs the full price. [evcc](https://evcc.io) already knows which is which: it supports practically every
+wallbox, follows the PV surplus and meters every session. Škoda Mate uses that knowledge instead of building its own
+meter or inverter integration, and it deliberately stops there. It does not rebuild evcc or mirror its features;
+evcc is a mature product, and its own interface remains the place for charging plans and everything else.
+
+What Mate takes from evcc is small: the sessions with their real price and solar share, and evcc's state. All of it
+uses local API requests that evcc answers without a login; Mate never calls anything that needs evcc's admin password. Set it up under
+**Settings → Solar charging (evcc)**; without it, none of this is visible and every charge is priced from your tariff.
+
+Details, the exact endpoints and how sessions are matched: [docs/EVCC.md](docs/EVCC.md).
 
 ## Several cars
 

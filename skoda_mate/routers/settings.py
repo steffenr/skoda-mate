@@ -1,7 +1,6 @@
 """Settings: tariff, poll intervals, units, language, theme and the battery capacity per car."""
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import asdict
 
@@ -54,7 +53,7 @@ def put_settings(body: SettingsBody, ctx: ContextDep):
             new = costs.clean_tariff(body.tariff)
         except (ValueError, TypeError) as e:
             raise messages.UserError(400, e) from e
-        set_setting(conn, "tariff", json.dumps({**ctx.tariff(), **new}))
+        costs.save_tariff(conn, {**ctx.tariff(), **new})
         # Legacy clients still send the home coordinates with the tariff; keep the home place in step. An omitted,
         # cleared or non-finite coordinate is not a home: it leaves the place alone (SQLite stores NaN as NULL).
         lat, lon = new.get("home_lat"), new.get("home_lon")

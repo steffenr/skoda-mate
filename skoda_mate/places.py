@@ -6,12 +6,11 @@ of a `PlaceError` into an HTTP response.
 """
 from __future__ import annotations
 
-import json
 import sqlite3
 from bisect import bisect_right
 from datetime import datetime
 
-from . import costs, messages, store
+from . import costs, messages
 
 KINDS = ("home", "work", "place")
 MIN_RADIUS_M = 20
@@ -147,7 +146,7 @@ def _mirror_home(conn, place: dict) -> None:
         return
     tariff = costs.load_tariff(conn)
     tariff.update({"home_lat": place["lat"], "home_lon": place["lon"], "home_radius_m": place["radius_m"]})
-    store.set_setting(conn, "tariff", json.dumps(tariff))
+    costs.save_tariff(conn, tariff)  # without the derived `evcc` entry
 
 
 def summaries(conn, tz_offset: int = 0) -> list[dict]:

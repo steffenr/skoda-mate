@@ -13,6 +13,8 @@ const ROWS = [
   { key: 'ac', ic: 'plug', tone: 'info', title: N_('Public AC'), sub: N_('Public AC charging stations (up to 22 kW)') },
   { key: 'dc', ic: 'bolt', tone: 'warn', title: N_('Public DC'), sub: N_('DC fast chargers') },
 ];
+// Only while evcc is set up: a solar kWh charged at home costs the feed-in tariff you give up, not the home price.
+const FEEDIN = { key: 'feedin', ic: 'sun', tone: 'good', title: N_('Feed-in tariff (home solar)'), sub: N_('What a solar kWh charged at home costs: the feed-in tariff you give up') };
 const EXAMPLE_KWH = 30;
 const FUEL_LABEL = { diesel: N_('Diesel'), petrol: N_('Gasoline'), cng: N_('Cng'), lpg: N_('Lpg') };
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
@@ -39,9 +41,13 @@ export default async function prices(root, ctx) {
   const hasFuel = unknown || !!p.has_fuel;
   const fuelUnit = f.fuelUnit(p.fuel_unit);
   const fuelLabel = FUEL_LABEL[p.fuel_type] || t('Fuel price');
-  const fromTariff = (x) => ({ currency: x.currency || 'EUR', home: x.home_kwh ?? '', ac: x.public_ac_kwh ?? '', dc: x.public_dc_kwh ?? '' });
+  let E = null;  // evcc module settings; the feed-in row exists only while evcc is set up
+  try { E = await ctx.api.get('/api/evcc'); } catch { /* the evcc card shows the error */ }
+  const evccOn = (e) => !!(e?.config?.enabled && e?.config?.url);
+  const fromTariff = (x, e) => ({ currency: x.currency || 'EUR', home: x.home_kwh ?? '', ac: x.public_ac_kwh ?? '', dc: x.public_dc_kwh ?? '',
+    feedinOn: e?.config?.feedin_kwh != null, feedin: e?.config?.feedin_kwh ?? e?.status?.feedin_kwh ?? '' });
   const fuelPrice = ctx.overview?.vehicle?.fuel_price ?? '';
-  let saved = { ...fromTariff(tf), fuel: fuelPrice };
+  let saved = { ...fromTariff(tf, E), fuel: fuelPrice };
   const d = { ...saved };
   const els = {};
 
@@ -67,6 +73,7 @@ export default async function prices(root, ctx) {
       if (!examples[r.key]) continue;
       examples[r.key].textContent = `${t('Example')}: ${EXAMPLE_KWH} kWh = ${money(EXAMPLE_KWH * effective(r.key))}${num(d[r.key]) == null ? ` · ${t('Empty uses the default price')}` : ''}`;
     }
+    if (examples.feedin) syncFeedin();
     document.querySelectorAll('.pr-sym').forEach((e) => { e.textContent = sym(); });
   };
   const priceRow = (r) => {
@@ -80,9 +87,32 @@ export default async function prices(root, ctx) {
   };
   els.currency = h('input', { type: 'text', maxlength: 4, autocomplete: 'off', value: d.currency, oninput: (e) => { d.currency = e.target.value; syncExamples(); syncBar(); } });
 
+  // ---- feed-in tariff (evcc module): read from evcc and read-only, unless the user overrides it on purpose
+  const evccFeedin = () => E?.status?.feedin_kwh ?? null;
+  const feedinCheck = h('input', { type: 'checkbox', onchange: (e) => {
+    d.feedinOn = e.target.checked;
+    if (!d.feedinOn) d.feedin = evccFeedin() ?? '';  // back to evcc's value
+    els.feedin.value = d.feedin; syncFeedin(); syncBar();
+  } });
+  const feedinWarn = h('div', { class: 'tiny pr-example', role: 'note' });
+  function syncFeedin() {
+    feedinCheck.checked = d.feedinOn;
+    els.feedin.readOnly = !d.feedinOn;
+    els.feedin.value = d.feedin;
+    const ev = evccFeedin();
+    examples.feedin.textContent = d.feedinOn
+      ? (num(d.feedin) != null ? t('Example: {kwh} kWh with 80 % solar = {amount}', { kwh: EXAMPLE_KWH, amount: money(EXAMPLE_KWH * (0.8 * num(d.feedin) + 0.2 * effective('home'))) }) : '')
+      : ev != null ? t('From evcc. Mate uses the prices evcc calculates with it.') : t('Without a feed-in tariff from evcc, Mate uses evcc’s own session prices.');
+    feedinWarn.textContent = d.feedinOn ? t('Better not: evcc already knows its feed-in tariff, and a second value here can drift apart from it. Override only if evcc cannot provide one.') : '';
+  }
+  const feedinRow = priceRow(FEEDIN);
+  els.feedin.placeholder = '–';
+  feedinRow.querySelector('.pr-text').append(
+    h('label', { class: 'b-check', style: { marginTop: '6px' } }, feedinCheck, h('span', { class: 'small' }, t('Override feed-in tariff'))), feedinWarn);
+  feedinRow.hidden = !evccOn(E);  // part of the evcc module: only while evcc is set up (Settings)
   const pricesCard = card(t('Prices per kWh'), h('div', { class: 'stack' },
     h('div', { class: 'pr-currency' }, field(t('Currency'), els.currency)),
-    h('div', { class: 'pr-rows' }, ...ROWS.map(priceRow))), { ic: 'coin' });
+    h('div', { class: 'pr-rows' }, priceRow(ROWS[0]), feedinRow, ...ROWS.slice(1).map(priceRow))), { ic: 'coin' });
 
   // A car that burns fuel needs one price per litre/kilogram, not a wallbox tariff. A PHEV needs both cards.
   const fuelRow = hasFuel ? (() => {
@@ -134,10 +164,15 @@ export default async function prices(root, ctx) {
   async function save() {
     if (!/^[A-Za-z]{1,4}$/.test(String(d.currency).trim())) fail(t('Currency must be a short code such as EUR.'));
     if (canCharge) for (const k of ['home', 'ac', 'dc']) if (d[k] !== '' && !(num(d[k]) >= 0 && num(d[k]) <= 1000)) fail(t('Prices must be between 0 and 1000 per kWh.'));
+    if (canCharge && evccOn(E) && d.feedinOn && !(d.feedin !== '' && num(d.feedin) >= 0 && num(d.feedin) <= 1000)) fail(t('Enter a feed-in tariff between 0 and 1000 per kWh, or untick the override.'));
     // No home keys: the home place belongs to the Places page, and a prices save must leave it untouched.
     const res = await ctx.api.put('/api/settings', { tariff: { currency: String(d.currency).trim().toUpperCase(), home_kwh: d.home, public_ac_kwh: d.ac, public_dc_kwh: d.dc } });
     if (hasFuel) await ctx.api.put(`/api/vehicles/${ctx.vid}`, { fuel_price: d.fuel });
-    saved = { ...fromTariff(res.tariff || {}), fuel: d.fuel }; Object.assign(d, saved);
+    // the feed-in tariff belongs to the evcc module: saved with evcc's settings, and only while evcc is set up
+    if (canCharge && evccOn(E) && (d.feedinOn !== saved.feedinOn || (d.feedinOn && String(d.feedin) !== String(saved.feedin)))) {
+      try { E = await ctx.api.put('/api/evcc', { feedin_kwh: d.feedinOn ? num(d.feedin) : '' }); } catch (e) { throw new Error(e.message); }
+    }
+    saved = { ...fromTariff(res.tariff || {}, E), fuel: d.fuel }; Object.assign(d, saved);
     for (const k of Object.keys(els)) if (els[k] && k in d) els[k].value = d[k];
     syncExamples(); syncBar();
     await ctx.refresh();

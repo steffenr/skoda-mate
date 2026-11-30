@@ -1,14 +1,14 @@
 """Prices. The official API reports no costs, so charge and trip costs are computed here from a tariff
-the user sets (Settings) and, for a charge, the rate of its place. Manual overrides always win, and every figure
-says it is an estimate."""
+the user sets (Settings) and, for a charge, the rate of its place, or taken from evcc for home charges (evcc.py).
+Manual overrides always win, and every figure says where it came from."""
 from __future__ import annotations
 
 import json
 import math
 from contextlib import suppress
 
-from . import messages
-from .store import get_setting
+from . import evcc, messages
+from .store import get_setting, set_setting
 
 DEFAULT_TARIFF = {"currency": "EUR", "home_kwh": 0.30, "public_ac_kwh": 0.55, "public_dc_kwh": 0.79,
                   "home_lat": None, "home_lon": None, "home_radius_m": 150}
@@ -21,10 +21,16 @@ INFERRED_SOURCES = ("inferred", "import-trip")
 
 
 def load_tariff(conn) -> dict:
-    t = dict(DEFAULT_TARIFF)
+    """The user's tariff, plus `evcc`: the evcc module's pricing while evcc is set up, else None (never stored)."""
+    t: dict = dict(DEFAULT_TARIFF)
     with suppress(ValueError, TypeError):
         t.update({k: v for k, v in json.loads(get_setting(conn, "tariff", "{}")).items() if k in DEFAULT_TARIFF})
+    t["evcc"] = evcc.pricing(conn)
     return t
+
+
+def save_tariff(conn, tariff: dict) -> None:
+    set_setting(conn, "tariff", json.dumps({k: v for k, v in tariff.items() if k in DEFAULT_TARIFF}))
 
 
 def clean_tariff(raw: dict) -> dict:
@@ -62,6 +68,8 @@ def place_kind(charge: dict, tariff: dict, place: dict | None = None) -> str:
     """'home' / 'public': a manual choice wins, then the linked place, else guessed: DC is public; AC next to home is home."""
     if charge.get("place_kind") in ("home", "public"):
         return charge["place_kind"]
+    if tariff.get("evcc") is not None and charge.get("evcc_sessions"):  # metered by the home wallbox (evcc module)
+        return "home"
     if place is not None:
         return "home" if place.get("kind") == "home" else "public"
     if charge.get("charge_type") == "DC":
@@ -89,10 +97,14 @@ def _place_amount(charge: dict, place: dict) -> float | None:
 
 
 def charge_cost(charge: dict, tariff: dict, place: dict | None = None) -> dict:
-    """-> {amount, kind, basis} where basis is manual | place | tariff | tariff-guess | none."""
+    """-> {amount, kind, basis} where basis is manual | evcc | place | tariff | tariff-guess | none.
+    evcc's metered price beats a place's flat rate: it is what the home charge really cost."""
     kind = place_kind(charge, tariff, place)
     if charge.get("cost_manual") is not None:
         return {"amount": charge["cost_manual"], "kind": kind, "basis": "manual"}
+    solar = evcc.charge_price(charge, tariff) if kind == "home" else None  # None unless evcc is set up
+    if solar is not None:
+        return {"amount": round(solar, 2), "kind": kind, "basis": "evcc"}
     if place is not None and _priced(place):
         return {"amount": _place_amount(charge, place), "kind": kind, "basis": "place"}
     return _tariff_cost(charge, tariff, kind)

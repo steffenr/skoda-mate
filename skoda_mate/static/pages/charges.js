@@ -91,7 +91,8 @@ export default async function charges(root, ctx) {
       h('div', { class: 'a-time' }, h('strong', null, f.dayLabel(c.started_at)), h('div', { class: 'tiny muted' }, f.time(c.started_at))),
       h('div', { class: 'a-route' }, h('strong', null, chargePlace(c).title), chargePlace(c).sub ? h('div', { class: 'tiny muted' }, chargePlace(c).sub) : null,
         h('div', { class: 'row tight a-chips' }, c.open ? h('span', { class: 'chip good' }, h('i', { class: 'dot good pulse' }), t('Charging now')) : null, typeChip(c), placeChip(c),
-          c.cost_basis === 'manual' ? h('span', { class: 'chip', title: t('Cost entered by you') }, icon('edit', { size: 12 }), t('manual')) : null)),
+          c.cost_basis === 'manual' ? h('span', { class: 'chip', title: t('Cost entered by you') }, icon('edit', { size: 12 }), t('manual')) : null,
+          c.evcc_solar_pct != null ? h('span', { class: 'chip good', title: t('Solar share measured by evcc') }, icon('sun', { size: 13 }), f.pct(c.evcc_solar_pct)) : null)),
       h('dl', { class: 'a-metrics' },
         metric(t('Energy'), f.kwh(c.energy_kwh)), metric(t('Battery'), f.socText(c)), metric(c.source === 'import-trip' ? t('Trip duration') : c.inferred ? t('Time window') : t('Duration'), c.open ? `${f.duration(c.duration_min)} …` : f.duration(c.duration_min)),
         // an inferred charge has no known power: the window is the parked time, so say what a typical wallbox would have needed

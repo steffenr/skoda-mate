@@ -1,8 +1,8 @@
 """FastAPI app: configuration, lifespan, middleware and router wiring. Nothing else.
 
-The routes live in `routers/` (pages, auth, setup, mqtt, vehicles, trips, charges, reports, places, settings, webhooks), the
-state they share in `context.py`, the Škoda/MQTT connection in `cloud.py`, the row shaping in `presenters.py`.
-This module is the only place that knows about all of them.
+The routes live in `routers/` (pages, auth, setup, mqtt, evcc, vehicles, trips, charges, reports, places, settings,
+webhooks), the state they share in `context.py`, the Škoda/MQTT connection in `cloud.py`, the evcc sync in `evcc.py`,
+the row shaping in `presenters.py`. This module is the only place that knows about all of them.
 """
 from __future__ import annotations
 
@@ -19,10 +19,11 @@ from .client import SkodaApi
 from .cloud import Cloud
 from .config import Config
 from .context import AppContext
+from .evcc import EvccSync, clear_when_off
 from .middleware import BodyLimit, SecurityHeaders
 from .poller import Poller
 from .routers import auth as auth_routes
-from .routers import charges, mqtt, pages, quality, reports, settings, setup, trips, vehicles
+from .routers import charges, evcc, mqtt, pages, quality, reports, settings, setup, trips, vehicles
 from .routers import places as places_routes
 from .routers import webhooks as webhook_routes
 from .secrets_store import SecretBox
@@ -43,9 +44,11 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
     for v in conn.execute("SELECT id FROM vehicles").fetchall():  # backfill charges that can be read off existing trips/readings
         recorder.infer_charges(conn, v["id"])
     places.assign_all(conn)  # once per start: link rows stored before places existed (or before a place was moved)
+    clear_when_off(conn)  # the evcc module's data exists only while evcc is set up
 
     ctx = AppContext(
         conn=conn, cfg=cfg, auth=login, box=box, cloud=Cloud(conn, box, cfg, poller), api_factory=api_factory,
+        evcc=EvccSync(conn),
         setup_file=None if cfg.db_path == ":memory:" else Path(cfg.db_path).with_name("setup-code.txt"),
     )
     ctx.init_setup_code()
@@ -56,7 +59,10 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
             _start_demo(ctx)
         await ctx.cloud.start_saved(api_factory)
         ours = ctx.cloud.webhooks.start()  # also resumes what was still waiting at the last stop
+        if not cfg.demo:  # demo mode makes no network requests
+            ctx.evcc.start()
         yield
+        await ctx.evcc.stop()
         await ctx.cloud.stop()
         if ours:
             await ctx.cloud.webhooks.stop()
@@ -72,8 +78,8 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
     if static_dir.exists():
         app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
-    for module in (pages, auth_routes, setup, mqtt, vehicles, trips, charges, reports, quality, places_routes, settings,
-                   webhook_routes):
+    for module in (pages, auth_routes, setup, mqtt, evcc, vehicles, trips, charges, reports, quality, places_routes,
+                   settings, webhook_routes):
         app.include_router(module.router)
     return app
 

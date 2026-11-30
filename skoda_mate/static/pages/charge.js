@@ -43,6 +43,11 @@ export default async function charge(root, ctx) {
     const kind = c.place_kind_resolved;
     let explain;
     if (basis === 'manual') explain = banner('info', t('Cost entered by you. It replaces the calculation.'));
+    else if (basis === 'evcc') {
+      const perKwh = c.evcc_kwh ? c.cost / c.evcc_kwh : null;
+      explain = banner('info', t('Real price from evcc: {energy} metered at your wallbox, {solar} of it solar (priced at the feed-in tariff you give up), {price} per kWh.', {
+        energy: f.kwh(c.evcc_kwh), solar: c.evcc_solar_pct != null ? f.pct(c.evcc_solar_pct) : '–', price: perKwh != null ? f.money(perKwh, ctx.currency, 3) : '–' }));
+    }
     else if (basis === 'tariff-guess') explain = banner('warn', t('Cost is a guess: the place is unknown, so the home price was used. Choose Home or Public, or tell Mate where home is.'));
     else if (basis === 'place') explain = banner('info', t('Cost uses the price of this place.'));
     else if (basis === 'tariff') {

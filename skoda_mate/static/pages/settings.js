@@ -7,6 +7,7 @@ import { mapView } from '../lib/mapview.js';
 import { automationCard } from '../lib/automation.js';
 import * as f from '../lib/format.js';
 import { t, tx, tn, N_ } from '../i18n.js';
+import { evccSettingsCard } from '../lib/evcc.js';
 
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const fail = (msg) => { throw new Error(msg); };
@@ -376,10 +377,12 @@ export default async function settings(root, ctx) {
     return;
   }
   const boxes = [wrap(displayCard), wrap(tariffCard), wrap(capacityCard), wrap(pollingCard), wrap(keyCard), wrap(dataCard), wrap(mqttCard), wrap(() => automationCard(ctx)), wrap(fuelCard)];  // redraws[0..8]
-  // Two columns on wide screens (one on phones and narrow windows): display, prices, battery, polling and data on the left, the Škoda and Home Assistant connections on the right
+  const evccBox = h('div');  // the evcc connection (optional module), its own load and save
+  evccSettingsCard(ctx).then((el) => mount(evccBox, el));
+  // Two columns on wide screens (one on phones and narrow windows): display, prices, battery, polling and data on the left, the Škoda, Home Assistant and evcc connections and automation on the right
   mount(root, h('div', { class: 'set-cols' },
     h('div', { class: 'set-col' }, boxes[0], boxes[1], boxes[2], boxes[3], boxes[5]),
-    h('div', { class: 'set-col' }, boxes[4], boxes[6], boxes[7], boxes[8])));
+    h('div', { class: 'set-col' }, boxes[4], boxes[6], evccBox, boxes[7], boxes[8])));
   loadMqtt().then(() => redraws[6]());
   root.classList.add('b-settings');
   // The data card shows the login e-mail from the status, so it follows the key card's redraws
