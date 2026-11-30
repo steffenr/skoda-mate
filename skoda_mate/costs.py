@@ -68,10 +68,10 @@ def place_kind(charge: dict, tariff: dict, place: dict | None = None) -> str:
     """'home' / 'public': a manual choice wins, then the linked place, else guessed: DC is public; AC next to home is home."""
     if charge.get("place_kind") in ("home", "public"):
         return charge["place_kind"]
+    if place is not None:  # a linked place wins over evcc: a session matched there cannot make it home
+        return "home" if place.get("kind") == "home" else "public"
     if tariff.get("evcc") is not None and charge.get("evcc_sessions"):  # metered by the home wallbox (evcc module)
         return "home"
-    if place is not None:
-        return "home" if place.get("kind") == "home" else "public"
     if charge.get("charge_type") == "DC":
         return "public"
     if None not in (tariff.get("home_lat"), tariff.get("home_lon"), charge.get("lat"), charge.get("lon")):

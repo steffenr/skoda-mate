@@ -72,13 +72,15 @@ class ModeBody(BaseModel):
 @router.get("/api/evcc/loadpoint")
 async def get_loadpoint(ctx: ContextDep, vehicle_id: int | None = Query(None)):
     """evcc's charge mode (Off / Smart / Fast) at the loadpoint this car is at, for Overview and Control.
-    {available: false} without evcc, or for a car not linked to an evcc vehicle while others are."""
+    {available: false} without evcc, for a car not linked to an evcc vehicle while others are, or with no car linked
+    and several wallboxes in evcc."""
     return await evcc.loadpoint(ctx.conn, vehicle_id, ctx.evcc.transport)
 
 
 @router.post("/api/evcc/loadpoint/mode")
 async def post_mode(body: ModeBody, ctx: ContextDep):
-    return await _send(ctx, body.vehicle_id, f"evcc_mode_{body.mode}",
+    name = f"evcc_mode_{body.mode}" if body.mode in evcc.MODES else "evcc_mode"  # the log only ever holds a known mode
+    return await _send(ctx, body.vehicle_id, name,
                        evcc.set_mode(ctx.conn, body.mode, body.vehicle_id, ctx.evcc.transport))
 
 

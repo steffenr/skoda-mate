@@ -110,6 +110,7 @@ export async function evccModeControl(ctx, { soc = false } = {}) {
   // Target SoC / Min SoC: no "set" button. Dragging, the keyboard or +/- move the value; it goes to evcc once it has
   // settled for a moment, so a few quick clicks on + send one request.
   const timers = {};
+  let dragging = false;  // a slider held: a tick must not redraw it under the user's finger
   const socSlider = (kind) => {
     const [lo, hi] = SOC_RANGE[kind];
     const label = kind === 'limit' ? t('Target SoC') : t('Min SoC');
@@ -117,6 +118,7 @@ export async function evccModeControl(ctx, { soc = false } = {}) {
     let val = lp[`${kind}_soc`] ?? (kind === 'limit' ? 100 : 0);
     const out = h('output', { class: 'b-big' }, `${val} %`);
     const send = async () => {
+      timers[kind] = null;
       try {
         lp = await ctx.api.post('/api/evcc/loadpoint/soc', { kind, soc: val, vehicle_id: ctx.vid });
         toast(kind === 'limit' ? t('Target SoC set in evcc: {value} %', { value: val }) : t('Min SoC set in evcc: {value} %', { value: val }), 'good');
@@ -130,7 +132,8 @@ export async function evccModeControl(ctx, { soc = false } = {}) {
       timers[kind] = setTimeout(send, 700);
     };
     const slider = h('input', { type: 'range', min: lo, max: hi, step: 5, value: val, disabled: noCar, 'aria-label': label,
-      oninput: (e) => { val = +e.target.value; out.textContent = `${val} %`; }, onchange: (e) => set(+e.target.value) });
+      oninput: (e) => { dragging = true; val = +e.target.value; out.textContent = `${val} %`; },
+      onchange: (e) => { dragging = false; set(+e.target.value); } });
     return h('div', { class: 'stack tight' },
       h('div', { class: 'row between' }, h('span', { class: 'a-label' }, label),
         h('span', { class: 'tiny muted' }, kind === 'limit' ? t('Charges up to this level.') : t('Up to this level evcc charges at full power, solar or not.'))),
@@ -141,6 +144,18 @@ export async function evccModeControl(ctx, { soc = false } = {}) {
   };
   draw();
   box.loadpoint = () => lp;  // the page reads it for the pause label and note below
+  /** Read evcc again and redraw in place (the page's tick), unless a slider is held or about to be sent. -> false once
+   * evcc control is no longer available here (the page then drops the box); a failed read keeps what is shown. */
+  box.refresh = async () => {
+    if (dragging || Object.values(timers).some(Boolean)) return true;
+    let next;
+    try { next = await ctx.api.get(`/api/evcc/loadpoint?vehicle_id=${ctx.vid}`); } catch { return true; }
+    if (!next?.available) return false;
+    if (dragging || Object.values(timers).some(Boolean)) return true;  // the user started while evcc answered
+    lp = next;
+    draw();
+    return true;
+  };
   return box;
 }
 

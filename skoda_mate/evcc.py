@@ -104,20 +104,25 @@ def pricing(conn) -> dict | None:
     """What `costs` needs to price a home charge from evcc, or None while evcc is not set up. This is the one switch:
     without it no charge is priced, placed or shown with evcc data."""
     conf = load_config(conn)
-    return {"feedin_kwh": conf["feedin_kwh"]} if is_active(conf) else None
+    if not is_active(conf):
+        return None
+    # evcc's own feed-in tariff (from the last sync): what evcc priced the solar share at, so an override can swap it
+    return {"feedin_kwh": conf["feedin_kwh"], "evcc_feedin_kwh": load_status(conn).get("feedin_kwh")}
 
 
 def charge_price(charge: dict, tariff: dict) -> float | None:
-    """The price of a home charge metered by evcc, or None (evcc off, or no session for this charge). With a feed-in
-    tariff set: the solar share at that tariff and the rest at the home price; otherwise evcc's own price."""
+    """The price of a home charge metered by evcc, or None (evcc off, or no session for this charge). evcc's own price,
+    which already holds the real grid price (dynamic tariffs included) and the solar share at evcc's feed-in tariff.
+    With a feed-in tariff set in Mate, only the solar share is repriced: evcc's feed-in value out, Mate's in. evcc
+    reports its feed-in tariff only as it is now, so that is the one taken out (none: evcc priced solar at 0)."""
     p = tariff.get("evcc")
     if p is None or charge.get("evcc_cost") is None:
         return None
     kwh, solar = charge.get("evcc_kwh"), charge.get("evcc_solar_pct")
     if p["feedin_kwh"] is None or not kwh or solar is None:
         return charge["evcc_cost"]
-    share = min(max(solar, 0), 100) / 100
-    return kwh * (share * p["feedin_kwh"] + (1 - share) * tariff["home_kwh"])
+    solar_kwh = kwh * min(max(solar, 0), 100) / 100
+    return charge["evcc_cost"] + solar_kwh * (p["feedin_kwh"] - (p.get("evcc_feedin_kwh") or 0))
 
 
 def clear(conn) -> None:
@@ -195,8 +200,8 @@ async def fetch_sessions(url: str, transport: httpx.AsyncBaseTransport | None = 
         return r.json()
 
 
-async def fetch_state(url: str, transport: httpx.AsyncBaseTransport | None = None) -> dict:
-    async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=transport, follow_redirects=False) as client:
+async def fetch_state(url: str, transport: httpx.AsyncBaseTransport | None = None, timeout: float = TIMEOUT_S) -> dict:
+    async with httpx.AsyncClient(timeout=timeout, transport=transport, follow_redirects=False) as client:
         r = await client.get(f"{url}/api/state")
         r.raise_for_status()
         state = r.json()
@@ -234,17 +239,18 @@ def vehicles_of(state: dict) -> list[str]:
 
 # ------------------------------------------------------------------ charge mode (evcc's own three modes, nothing more)
 MODES = ("off", "smart", "now")  # evcc 0.3xx: Off / Smart / Fast
+LIVE_TIMEOUT_S = 3  # the dashboard asks on every tick: an evcc that is offline must not hold the page up
 
 
 def pick_loadpoint(state, vehicle: str | None = None, single_car: bool = False) -> dict | None:
-    """The loadpoint of an evcc vehicle (by title, exactly), or the first loadpoint when no vehicle is given. A single
-    linked car with a single loadpoint gets that one even when evcc has not recognised the car there yet.
-    -> {id (evcc's 1-based number), title, mode, connected, charging} or None."""
+    """The loadpoint of an evcc vehicle (by title, exactly). Without a vehicle only evcc's single loadpoint: with several,
+    which one the car is at would be a guess. A single linked car with a single loadpoint gets that one even when evcc
+    has not recognised the car there yet. -> {id (evcc's 1-based number), title, mode, connected, charging} or None."""
     lps = [lp if isinstance(lp, dict) else {} for lp in (state.get("loadpoints") or [])] if isinstance(state, dict) else []
     if not lps:
         return None
     if vehicle is None:
-        idx: int | None = 0
+        idx: int | None = 0 if len(lps) == 1 else None
     else:
         idx = next((i for i, lp in enumerate(lps) if _key(lp.get("vehicleTitle")) == _key(vehicle)), None)
         if idx is None and single_car and len(lps) == 1:
@@ -274,7 +280,8 @@ def _soc(*values, zero: bool = False) -> int | None:
 
 async def loadpoint(conn, vehicle_id: int | None = None, transport: httpx.AsyncBaseTransport | None = None) -> dict:
     """The charge mode of the loadpoint a car is at, as the dashboard shows it. {available: False} while evcc is not
-    set up, or for a car that is not linked while others are (it then has no evcc control at all)."""
+    set up, for a car that is not linked while others are, and while no car is linked but evcc has several wallboxes
+    (which one is this car's would be a guess): no evcc control at all then."""
     conf = load_config(conn)
     if not is_active(conf):
         return {"available": False}
@@ -284,9 +291,12 @@ async def loadpoint(conn, vehicle_id: int | None = None, transport: httpx.AsyncB
         return {"available": False}
     base = {"available": True, "error": None, "error_i18n": None, "modes": list(MODES), "vehicle": title}
     try:
-        lp = pick_loadpoint(await fetch_state(conf["url"], transport), title, single_car=len(vmap) == 1)
+        state = await fetch_state(conf["url"], transport, LIVE_TIMEOUT_S)
     except (httpx.HTTPError, ValueError) as e:
         return {**base, **_error(e)}
+    if title is None and isinstance(state.get("loadpoints"), list) and len(state["loadpoints"]) > 1:
+        return {"available": False}
+    lp = pick_loadpoint(state, title, single_car=len(vmap) == 1)
     if lp is None:  # a linked car at none of evcc's wallboxes, or an evcc without any
         return {**base, "at_wallbox": False} if title else {**base, **_error(ValueError(messages.EVCC_NO_LOADPOINT))}
     return {**base, "at_wallbox": True, **lp}
@@ -301,7 +311,7 @@ def _error(e: Exception) -> dict:
 
 async def set_mode(conn, mode: str, vehicle_id: int | None = None, transport: httpx.AsyncBaseTransport | None = None) -> dict:
     """Switch evcc's charge mode at the car's loadpoint (POST /api/loadpoints/{id}/mode/{mode}) and return it as evcc
-    reports it now. Never touches a loadpoint another car is at."""
+    reports it now. Only the loadpoint `loadpoint` finds for the car, never a guess between several wallboxes."""
     if mode not in MODES:
         raise ValueError(messages.EVCC_MODE)
     return await _post(conn, vehicle_id, transport, lambda lp: f"/api/loadpoints/{lp['id']}/mode/{mode}")
@@ -335,8 +345,8 @@ async def set_soc(conn, kind: str, soc, vehicle_id: int | None = None,
 
 
 async def _post(conn, vehicle_id: int | None, transport: httpx.AsyncBaseTransport | None, path) -> dict:
-    """POST one evcc setting for the loadpoint the car is at (`path(loadpoint)`), then read it back. Never touches a
-    loadpoint another car is at."""
+    """POST one evcc setting for the loadpoint the car is at (`path(loadpoint)`), then read it back. Only the
+    loadpoint `loadpoint` finds for the car: the linked car's, or evcc's only one; never a guess between several."""
     lp = await loadpoint(conn, vehicle_id, transport)
     if not lp["available"]:
         raise ValueError(messages.EVCC_NOT_ENABLED)
@@ -360,30 +370,51 @@ def _overlap(a0: datetime, a1: datetime, b0: datetime, b1: datetime) -> float:
     return max(0.0, (min(a1, b1) - max(a0, b0)).total_seconds())
 
 
+def _maybe_home(c, tariff: dict) -> bool:
+    """Whether a charge can have been at the home wallbox: marked Home, at the home place, or with no place to tell (no
+    linked place and no position, or no home set). A charge at another place, or away from home, never gets an evcc
+    session: a guest's session at home must not price your car's charge at work at the same time."""
+    from .costs import distance_m  # costs imports this module
+    if c["place_kind"] in ("home", "public"):
+        return c["place_kind"] == "home"
+    if c["place"] is not None:
+        return c["place"] == "home"
+    if None in (c["lat"], c["lon"], tariff.get("home_lat"), tariff.get("home_lon")):
+        return True
+    return distance_m(tariff["home_lat"], tariff["home_lon"], c["lat"], c["lon"]) <= (tariff.get("home_radius_m") or 150)
+
+
 def assign(conn, sessions: list[dict], now: datetime | None = None) -> int:
     """Give each evcc session to the charge it overlaps most (of its Mate car when `vid` is set, see for_vehicles; DC
-    and charges marked Public never get one), then write the totals onto the charges. Charges that no longer match are
-    cleared. Returns how many charges got a price."""
+    charges and charges that cannot be at home never get one), then write the totals onto the charges. Only the time
+    span the sessions cover is rewritten: a charge there that no longer matches is cleared, older charges keep their
+    figures, so an evcc that answers with few or no sessions (reset, new database) wipes nothing. -> charges priced."""
+    from .costs import load_tariff  # costs imports this module
     now = now or datetime.now(UTC)
+    tariff = load_tariff(conn)
     per_charge: dict[int, list[dict]] = {}
     for s in sessions:
         s_end = s["end"] or now
-        car = "AND vehicle_id=? " if s.get("vid") is not None else ""
+        car = "AND c.vehicle_id=? " if s.get("vid") is not None else ""
         cands = conn.execute(
-            "SELECT id, started_at, ended_at FROM charges WHERE started_at <= ? AND (ended_at IS NULL OR ended_at >= ?) "
-            f"{car}AND COALESCE(charge_type,'') != 'DC' AND COALESCE(place_kind,'') != 'public'",
+            "SELECT c.id, c.started_at, c.ended_at, c.lat, c.lon, c.place_kind, g.kind AS place FROM charges c "
+            "LEFT JOIN geofences g ON g.id = c.geofence_id WHERE c.started_at <= ? AND (c.ended_at IS NULL OR c.ended_at >= ?) "
+            f"{car}AND COALESCE(c.charge_type,'') != 'DC'",
             (_iso(s_end + SLACK), _iso(s["start"] - SLACK), *([s["vid"]] if car else []))).fetchall()
         best, best_overlap = None, 0.0
         for c in cands:
             c0, c1 = _ts(c["started_at"]), _ts(c["ended_at"]) or now
-            if c0 is None:
+            if c0 is None or not _maybe_home(c, tariff):
                 continue
             ov = _overlap(c0 - SLACK, c1 + SLACK, s["start"], s_end)
             if ov > best_overlap:
                 best, best_overlap = c["id"], ov
         if best is not None:
             per_charge.setdefault(best, []).append(s)
-    conn.execute("UPDATE charges SET evcc_kwh=NULL, evcc_cost=NULL, evcc_solar_pct=NULL, evcc_sessions=NULL")
+    if sessions:  # rewrite only the span evcc reported on
+        since = min(s["start"] for s in sessions) - SLACK
+        conn.execute("UPDATE charges SET evcc_kwh=NULL, evcc_cost=NULL, evcc_solar_pct=NULL, evcc_sessions=NULL "
+                     "WHERE started_at >= ? AND evcc_sessions IS NOT NULL", (_iso(since),))
     for cid, ss in per_charge.items():
         kwh = sum(s["kwh"] for s in ss)
         priced = [s for s in ss if s["price"] is not None]

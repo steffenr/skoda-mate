@@ -19,13 +19,19 @@ function distanceM(lat1, lon1, lat2, lon2) {
   return 2 * 6371000 * Math.asin(Math.sqrt(a));
 }
 
-/** evcc sees no car at the wallbox while the car, parked at home (the tariff's home place), still reports a plugged-in
- * state: the cable was pulled and the car has not reported it yet. Away from home evcc says nothing about the plug. */
+/** Whether the car's last position is at home (the tariff's home place). Unknown position or no home: false. evcc
+ * only knows the home wallbox, so whatever it says applies to the car only there. */
+export function atHome(s, tariff) {
+  if (s?.lat == null || s?.lon == null || tariff?.home_lat == null || tariff?.home_lon == null) return false;
+  return distanceM(s.lat, s.lon, tariff.home_lat, tariff.home_lon) <= (tariff.home_radius_m || 150);
+}
+
+/** evcc sees no car at the wallbox while the car, parked at home, still reports a plugged-in state: the cable was
+ * pulled and the car has not reported it yet. Away from home evcc says nothing about the plug. */
 export function unpluggedPerEvcc(s, lp, tariff) {
   if (!lp?.at_wallbox || lp.error || lp.connected !== false) return false;
   if (!s?.charge_state || s.charge_state === 'CONNECT_CABLE' || s.charging) return false;
-  if (s.lat == null || s.lon == null || tariff?.home_lat == null || tariff?.home_lon == null) return false;
-  return distanceM(s.lat, s.lon, tariff.home_lat, tariff.home_lon) <= (tariff.home_radius_m || 150);
+  return atHome(s, tariff);
 }
 
 /** What to show, pure for the unit checks. show: 'unplugged' (evcc: the cable is out, the car has not said so yet),
@@ -35,7 +41,7 @@ export function unpluggedPerEvcc(s, lp, tariff) {
 export function chargeStateView(s, lp, ems, tariff) {
   if (unpluggedPerEvcc(s, lp, tariff)) return { show: 'unplugged', evccMin: null, hint: false };
   const pauseLike = s?.charge_state === 'CHARGING_ERROR' && PAUSE_REASONS.includes(s.charge_error_reason);
-  const evccMin = evccPausedAt(lp, s);
+  const evccMin = atHome(s, tariff) ? evccPausedAt(lp, s) : null;  // a pause at the home wallbox says nothing elsewhere
   if (pauseLike && evccMin != null) return { show: 'evcc', evccMin, hint: false };
   if (pauseLike && ems) return { show: 'ems', evccMin: null, hint: false };
   return { show: 'car', evccMin, hint: pauseLike && !lp };  // with evcc set up for this car, evcc would have known

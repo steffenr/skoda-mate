@@ -40,7 +40,15 @@ export default async function overview(root, ctx) {
   // evcc's charge mode (optional module): one element, kept across redraws and refreshed with them
   const evccBox = h('div');
   let evccOn = false, evccEl = null;
-  const loadEvcc = async () => { const el = await evccModeControl(ctx); evccOn = !!el; evccEl = el; if (el) mount(evccBox, el); };
+  // -> true when the box appeared or went, so the page has to redraw; otherwise it was refreshed in place (sliders kept)
+  const loadEvcc = async () => {
+    if (evccEl && await evccEl.refresh()) return false;
+    const was = evccOn;
+    const el = await evccModeControl(ctx);
+    evccOn = !!el; evccEl = el;
+    if (el) mount(evccBox, el);
+    return evccOn !== was;
+  };
 
   const state = (o) => {
     const s = o.snapshot || {};
@@ -209,10 +217,13 @@ export default async function overview(root, ctx) {
   // The car reports about every 20 minutes, so most ticks bring nothing new. Then the history and the parked-loss answer
   // are not asked again; the page only redraws now and then (every 4th tick, every tick while charging) because ages
   // ("reported 5 min ago") and the live charge estimate move with the clock.
-  let quiet = 0;
+  let quiet = 0, left = false;
   ctx.onTick(async (changed) => {
-    await loadEvcc();  // evcc is local and cheap: its charge mode stays current on every tick
+    // evcc's charge mode stays current on every tick, but is not waited for: an evcc that is offline must not hold the
+    // redraw up (its box refreshes itself; the page redraws only when the box appears or goes)
+    loadEvcc().then((shown) => { if (shown && !left) render(); }).catch(() => {});
     if (changed) { quiet = 0; await draw(); return; }
     if (++quiet >= 4 || ctx.overview?.snapshot?.charging) { quiet = 0; render(); }
   });
+  return () => { left = true; };  // a late evcc answer must not draw over the next page
 }

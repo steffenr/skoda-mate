@@ -53,18 +53,27 @@ evcc's remote access (via evcc.cloud) is not needed: Mate talks to evcc on the l
   address is an error, and no sessions are read from it.
 - Mate then reads evcc's sessions and gives each one to the Mate charge it overlaps most in time. These
   requests stay on your network and do not count against Škoda's request budget.
+- Only a charge that can have been at the home wallbox gets a session: one marked Home, one at the home place, or one
+  without a place to tell (no linked place and no position, or no home place set). DC charges, charges marked Public,
+  charges at another place and charges away from home never do, so a guest's session at home cannot price your car's
+  charge at work at the same time. A linked place that is not home also wins over evcc when Mate decides home or public.
+- Each sync rewrites only the time span evcc's sessions cover: older charges keep their evcc figures, so an evcc that
+  answers with few or no sessions (after a reset or with a new database) wipes nothing.
 - A home charge with an evcc session then costs what it really cost: the price evcc calculated for the session, with
-  the solar share at evcc's feed-in tariff. With the feed-in tariff overridden in Mate, the solar share costs that
-  value and the rest the home price.
-- DC charges and charges marked Public never get an evcc price. A cost entered by hand always wins; evcc's metered
-  price comes before a flat rate set on the home place (Places).
+  the grid share at evcc's real grid price (dynamic tariffs included) and the solar share at evcc's feed-in tariff.
+  With the feed-in tariff overridden in Mate, only the solar share is repriced: evcc's feed-in value out, Mate's in.
+  evcc reports its feed-in tariff only as it is now, so that is the value taken out (none: evcc priced solar at 0).
+- A cost entered by hand always wins; evcc's metered price comes before a flat rate set on the home place (Places).
 - The charge-mode buttons on Overview and Control act on the wallbox your car is at, as evcc sees it. If it is at none
-  of evcc's wallboxes, there are no buttons.
+  of evcc's wallboxes, there are no buttons. With no car linked to an evcc vehicle Mate only controls evcc's single
+  wallbox; with several there is no evcc control at all, as which one the car is at would be a guess.
+- Overview and Control ask evcc on every refresh (30 s) but never wait for it: an evcc that is offline holds nothing
+  up, and a slider being moved is not reset by a refresh.
 - Target SoC and Min SoC (Control only) are sliders in 5 % steps with − and + buttons. There is no "Set" button: the
   value goes to evcc once it has settled for a moment. Min SoC needs the vehicle evcc recognises at the wallbox.
 - In Smart mode evcc charges at full power up to the Min SoC and above it only with solar surplus. While it waits (Smart,
-  car connected, not charging, level from the Min SoC up to the target), Overview and Control show a "Paused by evcc"
-  label with that explanation. Since Škoda API 1.2.0 the car reports such a long pause as a charging error with the
+  car connected, not charging, level from the Min SoC up to the target, the car at the home place), Overview and
+  Control show a "Paused by evcc" label with that explanation. Since Škoda API 1.2.0 the car reports such a long pause as a charging error with the
   reason `ERROR_CHARGING_SYSTEM`; during evcc's pause Mate shows only the label and the note, not the error. Fast or
   Off, a level below the Min SoC, an unreadable evcc or any other error reason (a plug lock error, no grid voltage)
   keep the red error: then it is worth a look.

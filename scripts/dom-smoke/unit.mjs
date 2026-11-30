@@ -339,23 +339,27 @@ assert.equal(evccPausedAt({ ...lp, error: 'unreachable' }, chargeError), null, '
 // The charge state the pages show: evcc's pause or an energy manager's pause instead of the car's charging error.
 {
   const { chargeStateView } = await import('../../skoda_mate/static/lib/chargestate.js');
-  const err = { charge_state: 'CHARGING_ERROR', charge_error_reason: 'ERROR_CHARGING_SYSTEM', soc: 62 };
-  const show = (s, l, ems, tariff) => chargeStateView(s, l, ems, tariff).show;
+  // the car parked at home: evcc only knows the home wallbox
+  const home = { home_lat: 52.7867, home_lon: 9.2408, home_radius_m: 150 };
+  const err = { charge_state: 'CHARGING_ERROR', charge_error_reason: 'ERROR_CHARGING_SYSTEM', soc: 62, lat: 52.7868, lon: 9.2409 };
+  const view = (s, l, ems, tariff = home) => chargeStateView(s, l, ems, tariff);
+  const show = (s, l, ems, tariff = home) => view(s, l, ems, tariff).show;
   assert.equal(show(err, lp, false), 'evcc', 'evcc pausing in Smart: only its pause label, no red error');
-  assert.equal(chargeStateView(err, lp, false).evccMin, 50, 'the note names the Min SoC');
+  assert.equal(view(err, lp, false).evccMin, 50, 'the note names the Min SoC');
+  assert.equal(show({ ...err, lat: 52.5, lon: 13.4 }, lp, false), 'car', 'away from home a pause at the home wallbox hides no error (review #70)');
+  assert.equal(show(err, lp, false, {}), 'car', 'no home place: no guess');
   assert.equal(show({ ...err, charge_error_reason: 'ERROR_LOCK' }, lp, true), 'car', 'a plug lock error is a fault, also with evcc or the EMS switch');
   assert.equal(show({ ...err, soc: 40 }, lp, false), 'car', 'below the Min SoC evcc should charge: the error stays');
   assert.equal(show(err, { ...lp, mode: 'now' }, false), 'car', 'Fast mode: the error stays');
   assert.equal(show(err, null, true), 'ems', 'no evcc, EMS switch on: shown as an interruption');
   assert.equal(show(err, { ...lp, mode: 'now' }, true), 'ems', 'the EMS switch also covers evcc outside its Smart pause');
-  assert.equal(chargeStateView(err, null, false).hint, true, 'no evcc, switch off: red, with the question about an EMS');
-  assert.equal(chargeStateView(err, { ...lp, mode: 'now' }, false).hint, false, 'with evcc set up for the car there is no EMS question');
-  assert.equal(chargeStateView({ ...err, charge_error_reason: 'NO_GRID_VOLTAGE' }, null, false).hint, false, 'no question for other errors');
-  assert.deepEqual(chargeStateView({ charge_state: 'CHARGING_INTERRUPTED', soc: 62 }, lp, false), { show: 'car', evccMin: 50, hint: false },
+  assert.equal(view(err, null, false).hint, true, 'no evcc, switch off: red, with the question about an EMS');
+  assert.equal(view(err, { ...lp, mode: 'now' }, false).hint, false, 'with evcc set up for the car there is no EMS question');
+  assert.equal(view({ ...err, charge_error_reason: 'NO_GRID_VOLTAGE' }, null, false).hint, false, 'no question for other errors');
+  assert.deepEqual(view({ charge_state: 'CHARGING_INTERRUPTED', soc: 62, lat: err.lat, lon: err.lon }, lp, false), { show: 'car', evccMin: 50, hint: false },
     'an interruption keeps the car state, with the evcc label next to it');
-  assert.deepEqual(chargeStateView({ charge_state: 'CHARGING', soc: 62 }, null, true), { show: 'car', evccMin: null, hint: false }, 'charging: nothing changes');
+  assert.deepEqual(view({ charge_state: 'CHARGING', soc: 62 }, null, true), { show: 'car', evccMin: null, hint: false }, 'charging: nothing changes');
   // The cable pulled at home: evcc sees it live, the car only reports it when it wakes up.
-  const home = { home_lat: 52.7867, home_lon: 9.2408, home_radius_m: 150 };
   const atHome = { ...err, lat: 52.7868, lon: 9.2409 };
   const gone = { ...lp, connected: false };
   assert.equal(show(atHome, gone, false, home), 'unplugged', 'at home, evcc sees no car: the stale error goes');

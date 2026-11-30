@@ -40,11 +40,16 @@ export default async function control(root, ctx) {
   // evcc's charge mode (optional module): its own card, kept across redraws, only while evcc is set up
   const evccBox = h('div');
   let evccCard = null, evccEl = null;
+  // -> true when the card appeared or went, so the page has to redraw; otherwise it was refreshed in place, which keeps
+  // a slider the user is moving
   const loadEvcc = async () => {
+    if (evccEl && await evccEl.refresh()) return false;
+    const was = !!evccCard;
     const el = await evccModeControl(ctx, { soc: true });
     evccEl = el;
     evccCard = el ? card(t('Wallbox (evcc)'), el, { ic: 'sun' }) : null;
     if (evccCard) mount(evccBox, evccCard);
+    return !!evccCard !== was;
   };
 
   async function loadInfo() {
@@ -408,6 +413,10 @@ export default async function control(root, ctx) {
 
   await Promise.all([loadInfo(), loadEvcc()]);
   render(true);
-  ctx.onTick(async () => { await Promise.all([loadInfo(), loadEvcc()]); render(); });
+  ctx.onTick(async () => {
+    loadEvcc().then((shown) => { if (shown) render(); }).catch(() => {});  // not waited for: an offline evcc holds nothing up
+    await loadInfo();
+    render();
+  });
   return () => { dead = true; clearTimeout(pendingTimer); };
 }

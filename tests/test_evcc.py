@@ -95,7 +95,13 @@ def test_assign_sums_several_sessions_and_clears_stale_matches():
     assert wide["evcc_sessions"] == 2 and wide["evcc_cost"] == pytest.approx(2.857)
     assert wide["evcc_solar_pct"] == pytest.approx(94.44 * 22.858 / (22.858 + 3.04), abs=0.1)  # energy-weighted
     evcc.assign(conn, [], now=NOW)
-    assert charges(conn)[0]["evcc_sessions"] is None
+    assert charges(conn)[0]["evcc_sessions"] == 2  # an empty answer (evcc reset, new database) wipes nothing
+    later = [{**enyaq(conn)[0], "start": datetime(2026, 11, 26, 12, 40, tzinfo=UTC), "end": datetime(2026, 11, 26, 12, 50, tzinfo=UTC)}]
+    evcc.assign(conn, later, now=NOW)
+    assert charges(conn)[0]["evcc_sessions"] == 2  # older than anything evcc still reports: kept
+    earlier = [{**enyaq(conn)[0], "start": datetime(2026, 11, 25, 10, 0, tzinfo=UTC), "end": datetime(2026, 11, 25, 10, 20, tzinfo=UTC)}]
+    evcc.assign(conn, earlier, now=NOW)
+    assert charges(conn)[0]["evcc_sessions"] is None  # inside the reported span and no longer matched: cleared
 
 
 def test_a_feed_in_tariff_set_in_mate_reprices_the_solar_share():
@@ -103,9 +109,11 @@ def test_a_feed_in_tariff_set_in_mate_reprices_the_solar_share():
     evcc.assign(conn, enyaq(conn), now=NOW)
     night = charges(conn)[0]  # 22.858 kWh, 94.4 % solar, evcc says 2.06
     assert costs.charge_cost(night, TARIFF)["amount"] == 2.06  # no feed-in set: evcc's own price
-    t = {**TARIFF, "evcc": {"feedin_kwh": 0.0794}}
-    expected = round(22.858 * (0.944 * 0.0794 + 0.056 * 0.26), 2)
-    assert costs.charge_cost(night, t) == {"amount": expected, "kind": "home", "basis": "evcc"}
+    # Only the solar share is repriced: evcc's grid price (dynamic tariffs included) stays as evcc metered it.
+    t = {**TARIFF, "evcc": {"feedin_kwh": 0.0794, "evcc_feedin_kwh": None}}  # evcc without a feed-in tariff: solar at 0
+    assert costs.charge_cost(night, t) == {"amount": round(2.06 + 22.858 * 0.944 * 0.0794, 2), "kind": "home", "basis": "evcc"}
+    t = {**TARIFF, "evcc": {"feedin_kwh": 0.0794, "evcc_feedin_kwh": 0.08}}  # evcc's 0.08 out, Mate's 0.0794 in
+    assert costs.charge_cost(night, t)["amount"] == round(2.06 + 22.858 * 0.944 * (0.0794 - 0.08), 2)
     assert costs.charge_cost({**night, "cost_manual": 4.0}, t)["amount"] == 4.0  # manual still wins
 
 
@@ -139,7 +147,7 @@ def test_feed_in_tariff_lives_in_the_evcc_settings():
         assert c.get("/api/settings").json()["tariff"]["evcc"] is None  # off: Mate prices nothing from solar
         assert c.put("/api/settings", json={"tariff": {"feedin_kwh": 0.08}}).json()["tariff"]["evcc"] is None  # not a tariff field
         r = c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070", "feedin_kwh": 0.08}).json()
-        assert r["config"]["feedin_kwh"] == 0.08 and c.get("/api/settings").json()["tariff"]["evcc"] == {"feedin_kwh": 0.08}
+        assert r["config"]["feedin_kwh"] == 0.08 and c.get("/api/settings").json()["tariff"]["evcc"]["feedin_kwh"] == 0.08
         assert c.put("/api/evcc", json={"feedin_kwh": ""}).json()["config"] == {"enabled": True, "url": "http://evcc.local:7070", "vehicles": {}, "vehicle": "", "feedin_kwh": None}
         assert "evcc" not in json.loads(conn.execute("SELECT value FROM settings WHERE key='tariff'").fetchone()[0])
 
@@ -278,7 +286,7 @@ def test_the_sync_reads_evccs_feed_in_tariff_for_the_prices_page():
         sign_up(c)
         r = c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070"}).json()
         assert r["status"]["feedin_kwh"] == 0.08 and r["config"]["feedin_kwh"] is None  # read, not an override
-        assert c.get("/api/settings").json()["tariff"]["evcc"] == {"feedin_kwh": None}  # so evcc's own prices count
+        assert c.get("/api/settings").json()["tariff"]["evcc"] == {"feedin_kwh": None, "evcc_feedin_kwh": 0.08}  # evcc's own prices count
 
 
 def test_the_sync_lists_evccs_vehicles_for_the_settings_dropdown():
@@ -407,3 +415,45 @@ def test_an_older_single_vehicle_filter_still_links_the_first_car():
         assert c.get("/api/evcc").json()["map"] == {str(vid): "Skoda Enyaq 60"}
         r = c.put("/api/evcc", json={"vehicles": {str(vid): "Skoda Enyaq 60"}}).json()  # saving makes it a real link
         assert r["config"]["vehicle"] == "" and r["config"]["vehicles"] == {str(vid): "Skoda Enyaq 60"}
+
+
+def test_an_evcc_session_never_moves_a_charge_away_from_home_to_home():
+    """Review #70: nothing linked, a guest's session at home must not price your car's charge at work at the same time."""
+    conn, vid = db_with_charges()
+    conn.execute("INSERT INTO geofences (kind, name, lat, lon, radius_m) VALUES ('place', 'Work', 52.5, 13.4, 150)")
+    work = conn.execute("SELECT id FROM geofences WHERE name='Work'").fetchone()[0]
+    night, short, _ = charges(conn)
+    conn.execute("UPDATE charges SET geofence_id=? WHERE id=?", (work, night["id"]))  # linked to a place that is not home
+    set_setting(conn, "tariff", json.dumps({"home_lat": 52.78, "home_lon": 9.24}))
+    conn.execute("UPDATE charges SET lat=52.5, lon=13.4 WHERE id=?", (short["id"],))  # away from home, no place linked
+    conn.commit()
+    guest = evcc.for_vehicles(evcc.parse_sessions(SESSIONS), {})  # nothing linked: every session counts
+    assert evcc.assign(conn, guest, now=NOW) == 0
+    assert [c["evcc_sessions"] for c in charges(conn)] == [None, None, None]
+    # and a linked place that is not home beats evcc when Mate decides home or public
+    assert costs.place_kind({"evcc_sessions": 1}, TARIFF, {"kind": "place"}) == "public"
+    assert costs.place_kind({"evcc_sessions": 1}, TARIFF) == "home"
+
+
+def test_without_a_linked_car_mate_never_guesses_between_several_wallboxes():
+    """Review #70: two wallboxes and no car linked: no controls at all, so the other wallbox is never switched."""
+    app, conn, _ = evcc_app()
+    with client_for(app) as c:
+        sign_up(c)
+        vid = recorder.upsert_vehicle(conn, VIN)
+        c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070"})
+        assert c.get(f"/api/evcc/loadpoint?vehicle_id={vid}").json() == {"available": False}
+        assert c.post("/api/evcc/loadpoint/mode", json={"mode": "now", "vehicle_id": vid}).status_code == 400
+    one = {**STATE, "loadpoints": STATE["loadpoints"][1:]}  # evcc's only wallbox: that one is the car's
+    assert evcc.pick_loadpoint(one)["title"] == "Garage" and evcc.pick_loadpoint(STATE) is None
+
+
+def test_an_unknown_charge_mode_never_reaches_the_event_log():
+    app, conn, _ = evcc_app()
+    with client_for(app) as c:
+        sign_up(c)
+        vid = recorder.upsert_vehicle(conn, VIN)
+        c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070", "vehicles": {str(vid): "Skoda Enyaq 60"}})
+        assert c.post("/api/evcc/loadpoint/mode", json={"mode": "<b>x</b>", "vehicle_id": vid}).status_code == 400
+        ev = [e[0] for e in conn.execute("SELECT detail FROM events WHERE vehicle_id=? AND kind='command'", (vid,))]
+        assert len(ev) == 1 and ev[0].startswith("evcc_mode failed") and "<b>" not in ev[0]
