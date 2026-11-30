@@ -55,6 +55,30 @@ def test_parked_readings_reveal_a_charge_nobody_watched_but_a_drive_in_between_d
     assert charges(conn2) == []  # 80 -> 50 is a drive, not a charge
 
 
+def test_saving_the_capacity_gives_old_read_off_charges_their_kwh():
+    """Charges inferred before a capacity was set have no energy, and the regular inference only revisits 45 days.
+    Saving the capacity (Settings, PUT /api/vehicles/{id}) recomputes the whole history; measured charges stay."""
+    from .helpers import client_for, make_app, sign_up
+    app, conn = make_app()
+    vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999")
+    trip(conn, vid, "2026-01-10T07:00:00+00:00", "2026-01-10T07:30:00+00:00", 70, 36)
+    trip(conn, vid, "2026-01-11T08:00:00+00:00", "2026-01-11T08:30:00+00:00", 63, 52)  # +27 points, long ago
+    recorder.infer_charges(conn, vid, days=3650)
+    conn.execute("UPDATE trips SET public_stops=1, public_soc_gained=20 WHERE started_at='2026-01-11T08:00:00+00:00'")
+    conn.execute("INSERT INTO charges(vehicle_id,started_at,source,place_kind) VALUES(?,?,'import-trip','public')",
+                 (vid, "2026-01-11T08:00:00+00:00"))
+    conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,energy_kwh,source) VALUES(?,?,?,?,'detected')",
+                 (vid, "2026-02-01T10:00:00+00:00", "2026-02-01T11:00:00+00:00", 11.0))
+    conn.commit()
+    assert [c["energy_kwh"] or None for c in charges(conn)] == [None, None, 11.0]  # no capacity when they were read off
+    with client_for(app) as c:
+        sign_up(c)
+        assert c.put(f"/api/vehicles/{vid}", json={"battery_kwh": 58}).json() == {"ok": True, "recalculated": 2}
+    inferred, public, measured = charges(conn)
+    assert inferred["energy_battery_kwh"] == round(27 * 58 / 100, 2) and inferred["energy_kwh"] == round(27 * 58 / 100 / 0.9, 2)
+    assert public["energy_battery_kwh"] == round(20 * 58 / 100, 2) and measured["energy_kwh"] == 11.0
+
+
 def test_a_measured_charge_wins_and_replaces_an_inferred_one():
     conn, vid = make()
     trip(conn, vid, "2026-11-20T07:00:00+00:00", "2026-11-20T07:30:00+00:00", 70, 36)

@@ -943,6 +943,8 @@
  "Saved profiles": "Kayıtlı profiller",
  "Saved.": "Kaydedildi.",
  "Saved. Mate is connecting to Home Assistant.": "Kaydedildi. Mate Home Assistant'a bağlanıyor.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Kaydedildi. {n} şarj bu kapasiteyle yeniden hesaplandı.","other":"Kaydedildi. {n} şarj bu kapasiteyle yeniden hesaplandı."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Kaydedince Mate, batarya seviyesinden okuduğu her şarjın kWh değerini de en baştan yeniden hesaplar.",
  "Search": "Ara",
  "Search places and notes": "Konumlarda ve notlarda ara",
  "Seat and steering-wheel heating, climate timers": "Koltuk ve direksiyon ısıtma, iklimlendirme zamanlayıcıları",

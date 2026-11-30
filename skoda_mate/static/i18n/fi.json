@@ -943,6 +943,8 @@
  "Saved profiles": "Tallennetut profiilit",
  "Saved.": "Tallennettu.",
  "Saved. Mate is connecting to Home Assistant.": "Tallennettu. Mate muodostaa yhteyttä Home Assistantiin.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Tallennettu. {n} lataus laskettiin uudelleen tällä kapasiteetilla.","other":"Tallennettu. {n} latausta laskettiin uudelleen tällä kapasiteetilla."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Tallennettaessa Mate laskee uudelleen myös niiden latausten kWh:t, jotka se on päätellyt akun varaustasosta, aina alkuun asti.",
  "Search": "Haku",
  "Search places and notes": "Hae paikoista ja muistiinpanoista",
  "Seat and steering-wheel heating, climate timers": "Istuinten ja ohjauspyörän lämmitys, ilmastoinnin ajastimet",

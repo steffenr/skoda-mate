@@ -943,6 +943,8 @@
  "Saved profiles": "Profils enregistrés",
  "Saved.": "Enregistré.",
  "Saved. Mate is connecting to Home Assistant.": "Enregistré. Mate se connecte à Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Enregistré. {n} recharge recalculée avec cette capacité.","many":"Enregistré. {n} recharges recalculées avec cette capacité.","other":"Enregistré. {n} recharges recalculées avec cette capacité."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "L’enregistrement recalcule aussi les kWh de toutes les recharges que Mate a déduites du niveau de batterie, depuis le début.",
  "Search": "Rechercher",
  "Search places and notes": "Rechercher des lieux et des notes",
  "Seat and steering-wheel heating, climate timers": "Chauffage des sièges et du volant, minuteries de climat",

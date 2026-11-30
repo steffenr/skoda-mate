@@ -400,6 +400,30 @@ def infer_charges(conn, vid: int, days: int = INFER_WINDOW_DAYS) -> int:
     return n
 
 
+def rerate_energy(conn, vid: int) -> int:
+    """Energy of the charges read off the battery level, worked out again with the capacity as it is set now: inferred
+    charges (level rise) and public charges from a trip export (level gained on the way). Charges inferred while no
+    capacity was set have no energy at all until then, and infer_charges only revisits its recent window, so saving the
+    capacity is what fixes the whole history. Measured charges and manual costs are left alone. -> rows changed."""
+    kwh = battery_kwh(conn, vid)
+    if not kwh:
+        return 0
+    eff = _measured_efficiency(conn, vid) or DEFAULT_EFFICIENCY
+    n = 0
+    for r in conn.execute("SELECT id, start_soc, end_soc FROM charges WHERE vehicle_id=? AND source='inferred' "
+                          "AND start_soc IS NOT NULL AND end_soc IS NOT NULL AND end_soc > start_soc", (vid,)).fetchall():
+        batt = round((r["end_soc"] - r["start_soc"]) * kwh / 100, 2)
+        n += conn.execute("UPDATE charges SET energy_kwh=?, energy_battery_kwh=? WHERE id=?", (round(batt / eff, 2), batt, r["id"])).rowcount
+    for r in conn.execute("SELECT c.id, t.public_soc_gained AS gained FROM charges c JOIN trips t ON t.vehicle_id=c.vehicle_id "
+                          "AND t.started_at=c.started_at WHERE c.vehicle_id=? AND c.source='import-trip' AND t.public_soc_gained > 0",
+                          (vid,)).fetchall():
+        batt = round(r["gained"] * kwh / 100, 2)  # as the importer does it (importer._public_charge)
+        n += conn.execute("UPDATE charges SET energy_kwh=?, energy_battery_kwh=? WHERE id=?",
+                          (round(batt / DEFAULT_EFFICIENCY, 2), batt, r["id"])).rowcount
+    conn.commit()
+    return n
+
+
 def _measured_efficiency(conn, vid) -> float | None:
     r = conn.execute("SELECT SUM(energy_battery_kwh) b, SUM(energy_kwh) w FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL "
                      "AND COALESCE(source,'detected')!='inferred' AND energy_battery_kwh>0 AND energy_kwh>0 AND end_soc-start_soc>=20", (vid,)).fetchone()

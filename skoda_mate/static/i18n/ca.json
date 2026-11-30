@@ -943,6 +943,8 @@
  "Saved profiles": "Perfils desats",
  "Saved.": "Desat.",
  "Saved. Mate is connecting to Home Assistant.": "Desat. Mate s’està connectant a Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Desat. {n} càrrega recalculada amb aquesta capacitat.","many":"Desat. {n} de càrregues recalculades amb aquesta capacitat.","other":"Desat. {n} càrregues recalculades amb aquesta capacitat."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "En desar, també es recalculen els kWh de cada càrrega que Mate ha deduït del nivell de bateria, des de l’inici.",
  "Search": "Cercar",
  "Search places and notes": "Cercar llocs i notes",
  "Seat and steering-wheel heating, climate timers": "Escalfament dels seients i del volant, temporitzadors de climatització",

@@ -943,6 +943,8 @@
  "Saved profiles": "Uložené profily",
  "Saved.": "Uloženo.",
  "Saved. Mate is connecting to Home Assistant.": "Uloženo. Mate se připojuje k Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Uloženo. S touto kapacitou přepočítáno nabíjení: {n}.","few":"Uloženo. S touto kapacitou přepočítáno nabíjení: {n}.","many":"Uloženo. S touto kapacitou přepočítáno nabíjení: {n}.","other":"Uloženo. S touto kapacitou přepočítáno nabíjení: {n}."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Uložením se také přepočítají kWh všech nabíjení, která Mate odvodil z úrovně nabití baterie, od úplného začátku.",
  "Search": "Hledat",
  "Search places and notes": "Hledat místa a poznámky",
  "Seat and steering-wheel heating, climate timers": "Topení sedadel a volantu, časovače klimatu",

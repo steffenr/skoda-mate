@@ -8,7 +8,7 @@ from dataclasses import asdict
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from .. import costs, languages, messages, places, store
+from .. import costs, languages, messages, places, recorder, store
 from ..deps import ContextDep
 from ..presenters import rows
 from ..store import get_setting, set_setting
@@ -77,6 +77,9 @@ def put_settings(body: SettingsBody, ctx: ContextDep):
             raise messages.UserError(400, messages.BATTERY_RANGE)
         set_setting(conn, "battery_kwh", str(body.battery_kwh_default))
     conn.commit()
+    if body.battery_kwh_default is not None:  # cars without their own capacity use the default: recompute their kWh
+        for (vid,) in conn.execute("SELECT id FROM vehicles WHERE battery_kwh IS NULL OR battery_kwh=0").fetchall():
+            recorder.rerate_energy(conn, vid)
     p = ctx.poller
     if p:
         for rt in p.rt.values():

@@ -943,6 +943,8 @@
  "Saved profiles": "Збережені профілі",
  "Saved.": "Збережено.",
  "Saved. Mate is connecting to Home Assistant.": "Збережено. Mate підключається до Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Збережено. {n} заряджання перераховано з цією ємністю.","few":"Збережено. {n} заряджання перераховано з цією ємністю.","many":"Збережено. {n} заряджань перераховано з цією ємністю.","other":"Збережено. {n} заряджання перераховано з цією ємністю."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Під час збереження Mate також перераховує kWh кожного заряджання, визначеного за рівнем заряду батареї, від самого початку.",
  "Search": "Пошук",
  "Search places and notes": "Пошук місць і нотаток",
  "Seat and steering-wheel heating, climate timers": "Обігрів сидінь і керма, таймери клімату",

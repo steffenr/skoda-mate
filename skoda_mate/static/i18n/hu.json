@@ -943,6 +943,8 @@
  "Saved profiles": "Mentett profilok",
  "Saved.": "Mentve.",
  "Saved. Mate is connecting to Home Assistant.": "Mentve. A Mate csatlakozik a Home Assistanthez.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Elmentve. {n} töltés újraszámolva ezzel a kapacitással.","other":"Elmentve. {n} töltés újraszámolva ezzel a kapacitással."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Mentéskor a Mate újraszámolja minden olyan töltés kWh-ját is, amelyet az akkumulátor töltöttségéből olvasott ki, egészen az elejéig visszamenőleg.",
  "Search": "Keresés",
  "Search places and notes": "Keresés helyekben és megjegyzésekben",
  "Seat and steering-wheel heating, climate timers": "Ülés- és kormányfűtés, klímaidőzítők",

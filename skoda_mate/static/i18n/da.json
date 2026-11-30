@@ -943,6 +943,8 @@
  "Saved profiles": "Gemte profiler",
  "Saved.": "Gemt.",
  "Saved. Mate is connecting to Home Assistant.": "Gemt. Mate opretter forbindelse til Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Gemt. {n} opladning genberegnet med denne kapacitet.","other":"Gemt. {n} opladninger genberegnet med denne kapacitet."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Ved gemning genberegnes også kWh for hver opladning, som Mate har aflæst ud fra batteriniveauet, helt tilbage fra start.",
  "Search": "Søg",
  "Search places and notes": "Søg i steder og noter",
  "Seat and steering-wheel heating, climate timers": "Sæde- og ratvarme, klimatimere",

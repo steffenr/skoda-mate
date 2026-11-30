@@ -943,6 +943,8 @@
  "Saved profiles": "Sparade profiler",
  "Saved.": "Sparat.",
  "Saved. Mate is connecting to Home Assistant.": "Sparat. Mate ansluter till Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Sparat. {n} laddning omräknad med den här kapaciteten.","other":"Sparat. {n} laddningar omräknade med den här kapaciteten."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Vid sparande räknar Mate också om kWh för varje laddning som lästs av från batterinivån, hela vägen från början.",
  "Search": "Sök",
  "Search places and notes": "Sök platser och anteckningar",
  "Seat and steering-wheel heating, climate timers": "Stols- och rattvärme, klimattimers",

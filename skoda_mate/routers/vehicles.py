@@ -60,6 +60,9 @@ def update_vehicle(vid: int, body: dict, ctx: ContextDep):
             raise messages.UserError(400, messages.SETTING_CHOICE(key="fuel_unit", choices="l, kg, m3"))
         ctx.conn.execute("UPDATE vehicles SET fuel_unit=? WHERE id=?", (unit, vid))
     ctx.conn.commit()
+    if kwh is not None or "battery_kwh" in body:
+        # every save, even of the same value: charges read off the battery level get their kWh from it (whole history)
+        return {"ok": True, "recalculated": recorder.rerate_energy(ctx.conn, vid)}
     return {"ok": True}
 
 

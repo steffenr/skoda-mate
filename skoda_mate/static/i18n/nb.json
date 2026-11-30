@@ -943,6 +943,8 @@
  "Saved profiles": "Lagrede profiler",
  "Saved.": "Lagret.",
  "Saved. Mate is connecting to Home Assistant.": "Lagret. Mate kobler til Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Lagret. {n} ladeøkt regnet om med denne kapasiteten.","other":"Lagret. {n} ladeøkter regnet om med denne kapasiteten."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Ved lagring regner Mate også om kWh for hver ladeøkt som er avlest fra batterinivået, helt tilbake til start.",
  "Search": "Søk",
  "Search places and notes": "Søk i steder og notater",
  "Seat and steering-wheel heating, climate timers": "Sete- og rattvarme, tidsur for klima",

@@ -67,12 +67,15 @@ export default async function settings(root, ctx) {
       field(`${t('Usable capacity in kWh')} · ${v.name || v.vin}`, h('input', { type: 'number', min: 10, max: 200, step: 0.1, inputmode: 'decimal', value: d.veh[v.id], oninput: (e) => { d.veh[v.id] = e.target.value; } })),
       asyncButton(t('Save'), async () => {
         if (d.veh[v.id] !== '') check(d.veh[v.id]);
-        await ctx.api.put(`/api/vehicles/${v.id}`, { battery_kwh: d.veh[v.id] === '' ? '' : num(d.veh[v.id]) });
+        const res = await ctx.api.put(`/api/vehicles/${v.id}`, { battery_kwh: d.veh[v.id] === '' ? '' : num(d.veh[v.id]) });
         await refreshLocal(); await ctx.refresh(); redraws[2]();
-        toast(t('Saved'), 'good');
+        toast(res?.recalculated
+          ? tn('Saved. {n} charge recalculated with this capacity.', 'Saved. {n} charges recalculated with this capacity.', res.recalculated, { n: f.num(res.recalculated) })
+          : t('Saved'), 'good');
       }, { ic: 'check', kind: 'primary' })));
     return card(t('Battery capacity'), h('div', { class: 'stack' },
       h('div', { class: 'small muted' }, t('Škoda does not report the battery size. Mate needs it to turn the change in charge level into kWh, consumption and cost.')),
+      h('div', { class: 'tiny muted' }, t('Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.')),
       ...rows,
       h('div', { class: 'form-row' },
         field(t('Default for new vehicles (kWh)'), h('input', { type: 'number', min: 10, max: 200, step: 0.1, inputmode: 'decimal', value: d.def, oninput: (e) => { d.def = e.target.value; } })),

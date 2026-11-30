@@ -943,6 +943,8 @@
  "Saved profiles": "Opgeslagen profielen",
  "Saved.": "Opgeslagen.",
  "Saved. Mate is connecting to Home Assistant.": "Opgeslagen. Mate maakt verbinding met Home Assistant.",
+ "Saved. {n} charges recalculated with this capacity.": {"one":"Opgeslagen. {n} laadsessie opnieuw berekend met deze capaciteit.","other":"Opgeslagen. {n} laadsessies opnieuw berekend met deze capaciteit."},
+ "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Bij opslaan berekent Mate ook de kWh opnieuw van elke laadsessie die het uit het batterijniveau heeft afgeleid, helemaal vanaf het begin.",
  "Search": "Zoeken",
  "Search places and notes": "Zoek in locaties en notities",
  "Seat and steering-wheel heating, climate timers": "Stoel- en stuurverwarming, klimaattimers",
