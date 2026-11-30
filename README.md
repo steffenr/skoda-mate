@@ -276,7 +276,7 @@ small convenience it also offers evcc's three basic charge modes (Off / Smart / 
 Target SoC and Min SoC on Control, so a switch to fast charging does not mean changing apps while Mate is open. All of
 it uses local API requests that evcc answers without a login; Mate never calls anything that needs evcc's admin
 password. Set it up under
-**Settings → Solar charging (evcc)**; without it, none of this is visible and every charge is priced from your tariff.
+**Settings → Energy manager (EMS)**; without it, none of this is visible and every charge is priced from your tariff.
 
 Details, the exact endpoints and how sessions are matched: [docs/EVCC.md](docs/EVCC.md).
 

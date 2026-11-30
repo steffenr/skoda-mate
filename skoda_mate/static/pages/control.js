@@ -4,9 +4,10 @@ import { h, mount } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { asyncButton, banner, button, card, chip, empty, field, loading, table, toast } from '../lib/ui.js';
 import * as f from '../lib/format.js';
-import { t, tx, tEnum, N_ } from '../i18n.js';
+import { t, tx, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { evccModeControl } from '../lib/evcc.js';
+import { chargeStateChips, chargeStateNote } from '../lib/chargestate.js';
 
 const CHARGE_STATE = {
   CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],
@@ -38,9 +39,10 @@ export default async function control(root, ctx) {
   const openProfiles = new Set();
   // evcc's charge mode (optional module): its own card, kept across redraws, only while evcc is set up
   const evccBox = h('div');
-  let evccCard = null;
+  let evccCard = null, evccEl = null;
   const loadEvcc = async () => {
     const el = await evccModeControl(ctx, { soc: true });
+    evccEl = el;
     evccCard = el ? card(t('Wallbox (evcc)'), el, { ic: 'sun' }) : null;
     if (evccCard) mount(evccBox, evccCard);
   };
@@ -124,7 +126,7 @@ export default async function control(root, ctx) {
 
   // ---- sections
   function chargingCard(o, s) {
-    const ch = o.sections.charging, cs = CHARGE_STATE[s.charge_state];
+    const ch = o.sections.charging;
     const limitNow = s.target_soc != null ? Math.round(s.target_soc) : null;
     if (st.limit == null) st.limit = limitNow ?? 80;
     const modes = ch?.settings?.available_modes || [];
@@ -154,13 +156,13 @@ export default async function control(root, ctx) {
 
     const live = liveSoc(s, o.vehicle?.capacity_kwh);
     const status = h('div', { class: 'stack' }, h('div', { class: 'row' },
-      cs ? chip(t(cs[0]), cs[1], s.charging ? 'bolt' : 'plug') : chip(t('Unknown'), '', 'plug'),
-      s.charge_state === 'CHARGING_ERROR' && s.charge_error_reason ? chip(tEnum(s.charge_error_reason), 'bad') : null,
+      ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE),
       s.charging && s.charge_power_kw != null ? chip(f.kw(s.charge_power_kw), 'good') : null,
       s.charging && s.remaining_min != null ? chip(t('{duration} remaining', { duration: f.duration(s.remaining_min) }), '') : null,
       s.soc != null ? chip(`${live ? '≈ ' : ''}${Math.round(live ? live.soc : s.soc)} %`, '', 'battery') : null,
       // with a single mode there is nothing to choose: just state it
       modes.length <= 1 && ch?.settings?.preferred_mode ? chip(`${t('Charge mode')}: ${t(MODE_LABEL[ch.settings.preferred_mode] || ch.settings.preferred_mode)}`, '', 'sliders') : null),
+      chargeStateNote(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses),
       estimateNote(live, s));
     const startStop = toggle({ key: 'charging', on: s.charging, start: 'start_charging', stop: 'stop_charging', ic: ['play', 'stop'],
       blocked: s.plug_connected === false ? t('Plug in the car to start charging.') : null });

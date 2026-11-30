@@ -1,9 +1,9 @@
-// evcc (optional module): the connection card for Settings and the charge-mode switch for Overview and Control.
+// evcc (optional module): the connection section for Settings and the charge-mode switch for Overview and Control.
 // Everything here appears only while evcc is set up. Data: GET/PUT /api/evcc, POST /api/evcc/sync,
 // GET /api/evcc/loadpoint, POST /api/evcc/loadpoint/mode { mode: off | smart | now },
 // POST /api/evcc/loadpoint/soc { kind: limit | min, soc }.
 import { h, mount } from './dom.js';
-import { asyncButton, banner, button, card, chip, field, toast } from './ui.js';
+import { asyncButton, banner, button, chip, field, toast } from './ui.js';
 import * as f from './format.js';
 import { t, tn, tx, N_ } from '../i18n.js';
 
@@ -11,11 +11,11 @@ const MODE_LABELS = { off: N_('Off'), smart: N_('Smart'), now: N_('Fast') };
 const MODE_ICONS = { off: 'stop', smart: 'sun', now: 'bolt' };
 const SOC_RANGE = { limit: [20, 100], min: [0, 100] };  // as evcc.SOC_RANGE
 
-/** Settings card: address, on/off, vehicle filter, sync status. */
-export async function evccSettingsCard(ctx) {
-  const title = t('Solar charging (evcc)');
+/** Settings section inside the Energy manager (EMS) card: address, on/off, vehicle filter, sync status. */
+export async function evccSettingsSection(ctx) {
+  const title = h('strong', null, t('Solar charging (evcc)'));
   let E;
-  try { E = await ctx.api.get('/api/evcc'); } catch (e) { return card(title, banner('bad', `${t('Could not load the evcc settings')}: ${e.message}`), { ic: 'sun' }); }
+  try { E = await ctx.api.get('/api/evcc'); } catch (e) { return h('div', { class: 'stack' }, title, banner('bad', `${t('Could not load the evcc settings')}: ${e.message}`)); }
   const box = h('div');
   const draw = () => {
     const c = E.config, st = E.status, cars = E.cars || [];
@@ -70,7 +70,7 @@ export async function evccSettingsCard(ctx) {
       h('div', { class: 'row' }, saveBtn, syncBtn)));
   };
   draw();
-  return card(title, box, { ic: 'sun' });
+  return h('div', { class: 'stack' }, title, box);
 }
 
 /** evcc's three charge modes (Off / Smart / Fast) at the wallbox this car is at, the active one marked. With `soc` (the
@@ -140,5 +140,21 @@ export async function evccModeControl(ctx, { soc = false } = {}) {
       noCar ? h('div', { class: 'tiny muted' }, t('No vehicle recognised by evcc at this wallbox.')) : null);
   };
   draw();
+  box.loadpoint = () => lp;  // the page reads it for the pause label and note below
   return box;
+}
+
+// ------------------------------------------------------------------ evcc's Smart pause, as the car pages show it
+// In Smart mode evcc charges at full power up to the Min SoC and above it only with solar surplus; without surplus the
+// car stands plugged in and not charging. Since Škoda API 1.2.0 the car reports such a long pause as CHARGING_ERROR
+// ("error in the charging system"). lib/chargestate.js shows the pause instead of that error.
+
+/** The Min SoC evcc is pausing at: Smart, car connected but not charging, level from the Min SoC up to (not including)
+ * the target. Else null: without evcc, in Fast or Off, below the Min SoC, at the target, or with evcc unreadable.
+ * Pure, for the unit checks. */
+export function evccPausedAt(lp, s) {
+  if (!lp?.at_wallbox || lp.error || !lp.connected || lp.charging || lp.mode !== 'smart') return null;
+  if (s?.soc == null || lp.min_soc == null || s.soc < lp.min_soc) return null;  // below the minimum evcc charges at full power
+  if (lp.limit_soc != null && s.soc >= lp.limit_soc) return null;  // at the target it is done, not paused
+  return lp.min_soc;
 }

@@ -6,10 +6,11 @@ import { carView } from '../lib/car.js';
 import { lineChart } from '../lib/charts.js';
 import { mapView } from '../lib/mapview.js';
 import * as f from '../lib/format.js';
-import { t, tx, tn, tEnum, N_ } from '../i18n.js';
+import { t, tx, tn, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { kwhOrFloor, medianLossStat } from '../lib/floor.js';
 import { evccModeControl } from '../lib/evcc.js';
+import { chargeStateChips, chargeStateNote } from '../lib/chargestate.js';
 
 // The cached profile decides, so a PHEV whose charging part is briefly disabled keeps its battery and plug cards.
 // Without a known profile the reported charging part decides, as before.
@@ -38,8 +39,8 @@ export default async function overview(root, ctx) {
   let parkedKey = '';
   // evcc's charge mode (optional module): one element, kept across redraws and refreshed with them
   const evccBox = h('div');
-  let evccOn = false;
-  const loadEvcc = async () => { const el = await evccModeControl(ctx); evccOn = !!el; if (el) mount(evccBox, el); };
+  let evccOn = false, evccEl = null;
+  const loadEvcc = async () => { const el = await evccModeControl(ctx); evccOn = !!el; evccEl = el; if (el) mount(evccBox, el); };
 
   const state = (o) => {
     const s = o.snapshot || {};
@@ -105,8 +106,8 @@ export default async function overview(root, ctx) {
         s.total_range_km != null && hasBattery ? h('div', { class: 'small' }, `${t('Total range')}: ${f.km(s.total_range_km)}`) : null,
         fuelNeeds(o)) : null,
       canCharge && cs && s.charging ? h('div', { class: 'status-line' }, icon('bolt', { size: 16 }), t(cs[0]), typeLabel ? [h('span', { class: 'sep' }, '·'), h('span', { class: 'meta' }, typeLabel)] : null)
-        : canCharge && cs ? h('div', { class: 'row' }, chip(t(cs[0]), cs[1], 'plug'), typeLabel ? chip(typeLabel, '') : null,
-          s.charge_state === 'CHARGING_ERROR' && s.charge_error_reason ? chip(tEnum(s.charge_error_reason), 'bad') : null) : null,
+        : canCharge && cs ? h('div', { class: 'row' }, ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE), typeLabel ? chip(typeLabel, '') : null) : null,
+      canCharge ? chargeStateNote(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses) : null,
       figs.length ? h('div', { class: 'figs', style: { gridTemplateColumns: `repeat(${figs.length}, minmax(0, 1fr))` } },
         ...figs.map(([n, l, lead]) => h('div', { class: ['fig', lead ? 'lead' : ''] }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l)))) : null,
       !hasBattery && !fuel ? h('div', { class: 'muted' }, t('No battery or fuel data reported by this car.')) : null);

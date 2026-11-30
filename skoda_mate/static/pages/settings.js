@@ -6,8 +6,8 @@ import { asyncButton, banner, button, card, chip, confirmDialog, empty, field, k
 import { mapView } from '../lib/mapview.js';
 import { automationCard } from '../lib/automation.js';
 import * as f from '../lib/format.js';
-import { t, tx, tn, N_ } from '../i18n.js';
-import { evccSettingsCard } from '../lib/evcc.js';
+import { t, tx, tn, tEnum, N_ } from '../i18n.js';
+import { evccSettingsSection } from '../lib/evcc.js';
 
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const fail = (msg) => { throw new Error(msg); };
@@ -107,6 +107,28 @@ export default async function settings(root, ctx) {
     return card(t('Fuel'), h('div', { class: 'stack' },
       h('div', { class: 'small muted' }, t('Škoda does not report the tank size or the fuel price. Mate needs both to turn the fuel level into consumption and cost.')),
       ...rows), { ic: 'fuel' });
+  }
+
+  // ------------------------------------------------------------ energy manager (EMS)
+  // Both ways to charge with solar surplus in one card: evcc (optional module, its own load and save) and, for any other
+  // energy manager, a switch. Since Škoda API 1.2.0 the car reports a long pause of the wallbox as "charging system
+  // error"; evcc's pauses Mate recognises itself, the switch shows that error as an interruption instead.
+  const evccBox = h('div');
+  evccSettingsSection(ctx).then((el) => mount(evccBox, el));
+  function emsCard() {
+    const charges = (S.vehicles || []).some((v) => ['bev', 'phev', 'unknown', null].includes(v.drivetrain));
+    const box = h('input', { type: 'checkbox', checked: !!S.ems_pauses, onchange: async (e) => {
+      try {
+        await put({ ems_pauses: e.target.checked });
+        await ctx.reloadSettings();
+        toast(t('Saved'), 'good');
+      } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'bad'); }
+    } });
+    const other = h('div', { class: 'stack' }, h('strong', null, t('Other energy manager')),
+      h('div', { class: 'small muted' }, t('An energy manager (EMS) that charges with solar surplus pauses charging while there is too little sun. The car reports such a pause as “{error}”.', { error: tEnum('ERROR_CHARGING_SYSTEM') })),
+      h('label', { class: 'b-check' }, box, h('span', null, t('I charge with an energy manager: show its pauses as “{state}”', { state: t('Charging interrupted') }))),
+      h('div', { class: 'tiny muted' }, t('Other charging errors still show. With evcc connected, Mate tells evcc’s pauses from real errors by itself.')));
+    return card(t('Energy manager (EMS)'), h('div', { class: 'stack' }, evccBox, charges ? [h('hr', { class: 'b-sep' }), other] : null), { ic: 'sun' });
   }
   // ------------------------------------------------------------ polling
   function pollingCard() {
@@ -376,13 +398,11 @@ export default async function settings(root, ctx) {
       h('div', { style: { marginTop: '12px' } }, button(t('Try again'), { ic: 'refresh', onClick: () => settings(root, ctx) }))));
     return;
   }
-  const boxes = [wrap(displayCard), wrap(tariffCard), wrap(capacityCard), wrap(pollingCard), wrap(keyCard), wrap(dataCard), wrap(mqttCard), wrap(() => automationCard(ctx)), wrap(fuelCard)];  // redraws[0..8]
-  const evccBox = h('div');  // the evcc connection (optional module), its own load and save
-  evccSettingsCard(ctx).then((el) => mount(evccBox, el));
+  const boxes = [wrap(displayCard), wrap(tariffCard), wrap(capacityCard), wrap(pollingCard), wrap(keyCard), wrap(dataCard), wrap(mqttCard), wrap(() => automationCard(ctx)), wrap(fuelCard), wrap(emsCard)];  // redraws[0..9]
   // Two columns on wide screens (one on phones and narrow windows): display, prices, battery, polling and data on the left, the Škoda, Home Assistant and evcc connections and automation on the right
   mount(root, h('div', { class: 'set-cols' },
     h('div', { class: 'set-col' }, boxes[0], boxes[1], boxes[2], boxes[3], boxes[5]),
-    h('div', { class: 'set-col' }, boxes[4], boxes[6], evccBox, boxes[7], boxes[8])));
+    h('div', { class: 'set-col' }, boxes[4], boxes[6], boxes[9], boxes[7], boxes[8])));
   loadMqtt().then(() => redraws[6]());
   root.classList.add('b-settings');
   // The data card shows the login e-mail from the status, so it follows the key card's redraws

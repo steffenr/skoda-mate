@@ -513,6 +513,9 @@ def test_settings_roundtrip_and_validation():
     s = r.json()
     assert s["tariff"]["home_kwh"] == 0.25 and s["tariff"]["currency"] == "CHF" and s["poll_idle_s"] == 900
     assert (s["units"], s["language"], s["theme"], s["command_reserve"]) == ("mi", "de", "dark", 6)
+    assert s["ems_pauses"] is False  # off until the user says an energy manager pauses charging
+    assert c.put("/api/settings", json={"ems_pauses": True}).json()["ems_pauses"] is True
+    assert c.put("/api/settings", json={"units": "km"}).json()["ems_pauses"] is True  # other saves leave it alone
     assert c.get(f"/api/vehicles/{vid}/overview").json()["vehicle"]["capacity_kwh"] == 77.0
     for bad in ({"poll_idle_s": 10}, {"poll_active_s": 99999}, {"units": "furlongs"}, {"tariff": {"home_kwh": -1}},
                 {"tariff": {"currency": ""} if False else {"home_radius_m": 1}}, {"battery_kwh_default": 5}, {"command_reserve": 99}):

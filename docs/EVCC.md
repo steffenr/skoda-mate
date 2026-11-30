@@ -37,7 +37,7 @@ that needs evcc's admin password: it cannot read or change evcc's configuration,
 
 ## Setting it up
 
-1. In Mate, open **Settings → Solar charging (evcc)**, next to Home Assistant.
+1. In Mate, open **Settings → Energy manager (EMS)**, next to Home Assistant; evcc is its first section.
 2. Enter evcc's address on your network, for example `http://192.168.1.10:7070`, and tick **Enabled**.
 3. Pick your car from the list of vehicles evcc knows; the list fills in once the address is saved.
 4. The **feed-in tariff** on the Charge prices page, under Home, comes from evcc and is read-only. Tick **Override
@@ -62,7 +62,23 @@ evcc's remote access (via evcc.cloud) is not needed: Mate talks to evcc on the l
   of evcc's wallboxes, there are no buttons.
 - Target SoC and Min SoC (Control only) are sliders in 5 % steps with − and + buttons. There is no "Set" button: the
   value goes to evcc once it has settled for a moment. Min SoC needs the vehicle evcc recognises at the wallbox.
+- In Smart mode evcc charges at full power up to the Min SoC and above it only with solar surplus. While it waits (Smart,
+  car connected, not charging, level from the Min SoC up to the target), Overview and Control show a "Paused by evcc"
+  label with that explanation. Since Škoda API 1.2.0 the car reports such a long pause as a charging error with the
+  reason `ERROR_CHARGING_SYSTEM`; during evcc's pause Mate shows only the label and the note, not the error. Fast or
+  Off, a level below the Min SoC, an unreadable evcc or any other error reason (a plug lock error, no grid voltage)
+  keep the red error: then it is worth a look.
 - If evcc cannot be reached, the prices from the last good sync stay and Settings shows the error.
+
+## Other energy managers
+
+Mate only knows evcc. For any other energy manager (EMS) that pauses charging while there is too little sun, the
+**Energy manager (EMS)** card in Settings has a second section, **Other energy manager**, with a switch: with it on,
+the car's `ERROR_CHARGING_SYSTEM` is shown as "Charging interrupted" instead of a red error; other error reasons still
+show. While it is off and no evcc is set up for the car, that error carries a short question about an energy manager
+with a link to Settings. The switch changes only what Overview and Control show: the event log, Home Assistant and
+webhooks still report the error as the car sends it. An energy manager Mate could ask, as it asks evcc, is welcome as
+an issue.
 
 ## Off means off
 

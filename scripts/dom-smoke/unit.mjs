@@ -317,4 +317,42 @@ await i18n.setLang('en');
   assert.equal(paths(unknown).length, pages.length, 'an unknown profile hides nothing');
   assert.equal(paths(null).length, pages.length, 'no profile yet hides nothing');
 }
+
+// ------------------------------------------------------------------ evcc: the Smart pause
+// In Smart mode evcc charges at full power up to the Min SoC, above it only with solar surplus. That pause gets the
+// "Paused by evcc" label whatever the car reports (since Škoda API 1.2.0 often a charging error). Fast mode, a level
+// below the Min SoC, the target reached or an unreadable evcc are no pause.
+const { evccPausedAt } = await import('../../skoda_mate/static/lib/evcc.js');
+const lp = { at_wallbox: true, error: null, connected: true, charging: false, mode: 'smart', min_soc: 50, limit_soc: 80 };
+const chargeError = { charge_state: 'CHARGING_ERROR', soc: 50 };
+assert.equal(evccPausedAt(lp, chargeError), 50, 'Smart, plugged in, not charging, at the Min SoC: paused by evcc');
+assert.equal(evccPausedAt(lp, { charge_state: 'CHARGING_INTERRUPTED', soc: 62 }), 50, 'also while the car only reports an interruption');
+assert.equal(evccPausedAt({ ...lp, mode: 'now' }, chargeError), null, 'in Fast mode evcc should be charging: no pause');
+assert.equal(evccPausedAt({ ...lp, mode: 'off' }, chargeError), null, 'Off is switched off, not a Smart pause');
+assert.equal(evccPausedAt({ ...lp, charging: true }, chargeError), null, 'evcc is charging');
+assert.equal(evccPausedAt({ ...lp, connected: false }, chargeError), null, 'no car at the wallbox');
+assert.equal(evccPausedAt(lp, { ...chargeError, soc: 40 }), null, 'below the Min SoC evcc charges at full power');
+assert.equal(evccPausedAt(lp, { ...chargeError, soc: 80 }), null, 'at the target evcc is done');
+assert.equal(evccPausedAt(null, chargeError), null, 'without evcc nothing changes');
+assert.equal(evccPausedAt({ ...lp, error: 'unreachable' }, chargeError), null, 'evcc unreadable: no guess');
+
+// The charge state the pages show: evcc's pause or an energy manager's pause instead of the car's charging error.
+{
+  const { chargeStateView } = await import('../../skoda_mate/static/lib/chargestate.js');
+  const err = { charge_state: 'CHARGING_ERROR', charge_error_reason: 'ERROR_CHARGING_SYSTEM', soc: 62 };
+  const show = (s, l, ems) => chargeStateView(s, l, ems).show;
+  assert.equal(show(err, lp, false), 'evcc', 'evcc pausing in Smart: only its pause label, no red error');
+  assert.equal(chargeStateView(err, lp, false).evccMin, 50, 'the note names the Min SoC');
+  assert.equal(show({ ...err, charge_error_reason: 'ERROR_LOCK' }, lp, true), 'car', 'a plug lock error is a fault, also with evcc or the EMS switch');
+  assert.equal(show({ ...err, soc: 40 }, lp, false), 'car', 'below the Min SoC evcc should charge: the error stays');
+  assert.equal(show(err, { ...lp, mode: 'now' }, false), 'car', 'Fast mode: the error stays');
+  assert.equal(show(err, null, true), 'ems', 'no evcc, EMS switch on: shown as an interruption');
+  assert.equal(show(err, { ...lp, mode: 'now' }, true), 'ems', 'the EMS switch also covers evcc outside its Smart pause');
+  assert.equal(chargeStateView(err, null, false).hint, true, 'no evcc, switch off: red, with the question about an EMS');
+  assert.equal(chargeStateView(err, { ...lp, mode: 'now' }, false).hint, false, 'with evcc set up for the car there is no EMS question');
+  assert.equal(chargeStateView({ ...err, charge_error_reason: 'NO_GRID_VOLTAGE' }, null, false).hint, false, 'no question for other errors');
+  assert.deepEqual(chargeStateView({ charge_state: 'CHARGING_INTERRUPTED', soc: 62 }, lp, false), { show: 'car', evccMin: 50, hint: false },
+    'an interruption keeps the car state, with the evcc label next to it');
+  assert.deepEqual(chargeStateView({ charge_state: 'CHARGING', soc: 62 }, null, true), { show: 'car', evccMin: null, hint: false }, 'charging: nothing changes');
+}
 console.log('frontend unit checks OK');
