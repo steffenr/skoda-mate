@@ -37,7 +37,7 @@ export default async function prices(root, ctx) {
   const unknown = !p.drivetrain || p.drivetrain === 'unknown';
   const canCharge = unknown || !!p.can_charge;
   const hasFuel = unknown || !!p.has_fuel;
-  const fuelUnit = p.fuel_unit === 'kg' ? 'kg' : 'l';
+  const fuelUnit = f.fuelUnit(p.fuel_unit);
   const fuelLabel = FUEL_LABEL[p.fuel_type] || t('Fuel price');
   const fromTariff = (x) => ({ currency: x.currency || 'EUR', home: x.home_kwh ?? '', ac: x.public_ac_kwh ?? '', dc: x.public_dc_kwh ?? '' });
   const fuelPrice = ctx.overview?.vehicle?.fuel_price ?? '';

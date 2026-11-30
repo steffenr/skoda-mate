@@ -31,6 +31,12 @@ export const km = (v, digits = 0) => (v == null ? DASH : `${num(toDist(v), digit
 // consumption: kWh/100 km  <->  kWh/100 mi
 export const consUnit = () => `kWh/100 ${distUnit()}`;
 export const cons = (v, digits = 1) => (v == null ? DASH : `${num(units === 'mi' ? v / MI : v, digits)} ${consUnit()}`);
+// fuel: an amount stays in the car's unit (l, kg, m³) whatever the distance unit; only "per 100" follows km/mi
+export const fuelUnit = (u) => (u === 'kg' ? 'kg' : u === 'm3' ? 'm³' : 'l');
+export const fuelConsUnit = (u) => `${fuelUnit(u)}/100 ${distUnit()}`;
+export const per100 = (v) => (v == null ? null : units === 'mi' ? v / MI : v);
+export const fuel = (v, u, digits = 1) => (v == null ? DASH : `${num(v, digits)} ${fuelUnit(u)}`);
+export const fuelCons = (v, u, digits = 1) => (v == null ? DASH : `${num(per100(v), digits)} ${fuelConsUnit(u)}`);
 export const speed = (v) => (v == null ? DASH : `${num(toDist(v))} ${units === 'mi' ? 'mph' : 'km/h'}`);
 
 export const kwh = (v, digits = 1) => (v == null ? DASH : `${num(v, digits)} kWh`);

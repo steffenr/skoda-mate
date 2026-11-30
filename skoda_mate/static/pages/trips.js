@@ -102,7 +102,7 @@ export default async function trips(root, ctx) {
     const fuel = sum(items, 'fuel_l');
     const fKm = sum(withF, 'distance_km');
     const fCons = fKm > 0 ? (fuel / fKm) * 100 : null;
-    const fuelUnit = ctx.overview?.profile?.fuel_unit === 'kg' ? 'kg' : 'l';
+    const fuelUnit = f.fuelUnit(ctx.overview?.profile?.fuel_unit);
     return h('div', { class: 'grid auto a-totals' },
       card(null, stat(t('Trips found'), f.num(S.total), { ic: 'route', sub: S.total > items.length ? t('of {total}', { total: f.num(S.total) }) : null })),
       card(null, stat(t('Total distance'), f.num(f.toDist(sum(items, 'distance_km')), 0), { unit: f.distUnit(), ic: 'gauge' })),
@@ -110,7 +110,7 @@ export default async function trips(root, ctx) {
       withE.length ? card(null, stat(t('Total energy'), f.num(kwh, 1), { unit: 'kWh', ic: 'bolt', sub: withE.length < items.length ? t('{n} of {total} with energy', { n: withE.length, total: items.length }) : null })) : null,
       withF.length ? card(null, stat(t('Total fuel'), f.num(fuel, 1), { unit: fuelUnit, ic: 'fuel', sub: withF.length < items.length ? t('{n} of {total} with fuel', { n: withF.length, total: items.length }) : null })) : null,
       cons != null ? card(null, stat(t('Average consumption'), f.num(f.getUnits() === 'mi' ? cons / 0.621371 : cons, 1), { unit: f.consUnit(), ic: 'gauge' })) : null,
-      fCons != null ? card(null, stat(t('Average fuel use'), f.num(f.getUnits() === 'mi' ? fCons / 0.621371 : fCons, 1), { unit: `${fuelUnit}/100 km`, ic: 'fuel' })) : null,
+      fCons != null ? card(null, stat(t('Average fuel use'), f.num(f.per100(fCons), 1), { unit: f.fuelConsUnit(ctx.overview?.profile?.fuel_unit), ic: 'fuel' })) : null,
       withE.length || withF.length ? card(null, stat(t('Total cost'), f.money(sum(items, 'cost'), ctx.currency), { ic: 'coin',
         sub: withE.length && withF.length ? t('Costs are estimated at your home tariff and fuel price.')
           : withF.length ? t('Cost = fuel × your fuel price.') : t('Costs use your prices from Charge prices; charges away from your home position count as public.') })) : null);
@@ -124,7 +124,7 @@ export default async function trips(root, ctx) {
       metric(t('Distance'), f.km(x.distance_km, 1)), metric(t('Duration'), f.duration(x.duration_min)),
       x.energy_kwh != null ? metric(t('Energy'), f.kwh(x.energy_kwh)) : null,
       x.avg_kwh_100km != null ? metric(t('Consumption'), f.cons(x.avg_kwh_100km)) : null,
-      x.fuel_l != null ? metric(t('Fuel'), `${f.num(x.fuel_l, 1)} ${ctx.overview?.profile?.fuel_unit === 'kg' ? 'kg' : 'l'}`) : null,
+      x.fuel_l != null ? metric(t('Fuel'), f.fuel(x.fuel_l, ctx.overview?.profile?.fuel_unit)) : null,
       metric(t('Cost'), x.cost != null ? f.money(x.cost, ctx.currency) : '–')),
     icon('right', { size: 16 }));
   const metric = (k, v) => h('div', null, h('dt', null, k), h('dd', null, v));
