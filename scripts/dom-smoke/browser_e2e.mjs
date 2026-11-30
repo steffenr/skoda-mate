@@ -85,73 +85,80 @@ const chooseCar = async (needle) => {
   return id;
 };
 const navLabels = () => phone.evaluate(() => [...document.querySelectorAll('.sidebar .nav a')].map((a) => a.textContent.trim()));
-await chooseCar('Octavia');
-const dieselNav = await navLabels();
-check('diesel hides Charges and Battery and shows Fuel', dieselNav.includes('Fuel') && !dieselNav.includes('Charges') && !dieselNav.includes('Battery'), dieselNav.join(','));
-await phone.goto(`${BASE}/#/fuel`, { waitUntil: 'networkidle0' });
-await sleep(1600);
-const dieselFuel = await phone.evaluate(() => document.getElementById('main').innerText);
-check('diesel Fuel page shows its level, range and tank', /Diesel/.test(dieselFuel) && /Fuel level/.test(dieselFuel) && /Tank capacity/.test(dieselFuel) && /km/.test(dieselFuel), dieselFuel.slice(0, 90));
-await chooseCar('Superb');
-const phevNav = await navLabels();
-check('PHEV shows Charges, Battery and Fuel', ['Charges', 'Battery', 'Fuel'].every((x) => phevNav.includes(x)), phevNav.join(','));
-const phevFuel = await phone.evaluate(async () => (await fetch('/api/vehicles/' + localStorage.getItem('vid') + '/fuel')).json());
-check('PHEV fuel part stays apart from the electric range', phevFuel.available === true && phevFuel.fuel_range_km > 0 && phevFuel.total_range_km >= phevFuel.fuel_range_km, JSON.stringify(phevFuel).slice(0, 120));
-await phone.goto(`${BASE}/#/prices`, { waitUntil: 'networkidle0' });
-await sleep(1200);
-const phevPrices = await phone.evaluate(() => document.getElementById('main').innerText);
-check('PHEV prices show both the kWh tariff and a fuel price', /Prices per kWh/.test(phevPrices) && /Fuel price/.test(phevPrices) && /Gasoline/.test(phevPrices), phevPrices.slice(0, 100));
-await chooseCar('Octavia');
-await phone.goto(`${BASE}/#/prices`, { waitUntil: 'networkidle0' });
-await sleep(1200);
-const dieselPrices = await phone.evaluate(() => ({ text: document.getElementById('main').innerText, sw: document.documentElement.scrollWidth, iw: document.documentElement.clientWidth }));
-check('diesel prices ask for fuel, not a wallbox tariff', /Fuel price/.test(dieselPrices.text) && /Diesel/.test(dieselPrices.text) && !/Prices per kWh/.test(dieselPrices.text), dieselPrices.text.slice(0, 100));
-check('diesel prices fit a 390 px phone', dieselPrices.sw === dieselPrices.iw, `${dieselPrices.sw}/${dieselPrices.iw}`);
-await phone.goto(`${BASE}/#/stats`, { waitUntil: 'networkidle0' });
-await sleep(1800);
-const dieselStats = await phone.evaluate(() => document.getElementById('main').innerText);
-check('diesel statistics use fuel, not an empty battery or charging column', /Fuel use/.test(dieselStats) && /Total cost/.test(dieselStats) && !/Charged \(kWh\)/.test(dieselStats), dieselStats.slice(0, 120));
-await phone.goto(`${BASE}/#/settings`, { waitUntil: 'networkidle0' });
-await sleep(1300);
-const dieselSettings = await phone.evaluate(() => document.getElementById('main').innerText);
-check('diesel settings ask for the tank capacity', /Tank capacity/.test(dieselSettings) && /Octavia/.test(dieselSettings), dieselSettings.slice(-160));
-// A fuel-only car without a tank or a price gets small prompts (not full-width banners) on the pages that need them.
-const needs = await phone.evaluate(async () => {
-  const id = +localStorage.getItem('vid');
-  const before = (await (await fetch('/api/vehicles')).json()).find((c) => c.id === id);
-  const put = (body) => fetch(`/api/vehicles/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  await put({ tank_capacity: null, fuel_price: null });
-  const o = await (await fetch(`/api/vehicles/${id}/overview`)).json();
-  return { before: { tank_capacity: before.tank_capacity, fuel_price: before.fuel_price },
-    flags: { tank: o.needs_tank, price: o.needs_fuel_price, capacity: o.needs_capacity } };
+// The PHEV and diesel need the three-car demo (CI starts it that way); a one-car demo still runs everything else.
+const threeCars = await phone.evaluate(async () => {
+  const names = (await (await fetch('/api/vehicles')).json()).map((c) => c.name || '');
+  return ['Octavia', 'Superb'].every((n) => names.some((x) => x.includes(n)));
 });
-check('diesel reports its missing tank and fuel price, but not a battery capacity', needs.flags.tank && needs.flags.price && !needs.flags.capacity, JSON.stringify(needs.flags));
-// A query change forces a fresh boot: the flags changed after the page had already loaded the old overview.
-await phone.goto(`${BASE}/?needs=1#/`, { waitUntil: 'networkidle0' });
-await sleep(1400);
-const needOverview = await phone.evaluate(() => ({ text: document.getElementById('main').innerText,
-  settings: !!document.querySelector('#main a[href="#/settings"]'), prices: !!document.querySelector('#main a[href="#/prices"]') }));
-check('overview prompts for the missing tank and fuel price', /Tank capacity: Not set/.test(needOverview.text) && /Fuel price: Not set/.test(needOverview.text) && needOverview.settings && needOverview.prices, needOverview.text.slice(0, 140));
-await phone.goto(`${BASE}/#/fuel`, { waitUntil: 'networkidle0' });
-await sleep(1300);
-const needFuel = await phone.evaluate(() => document.getElementById('main').innerText);
-check('Fuel page repeats the tank and price prompts', /Tank capacity: Not set/.test(needFuel) && /Fuel price: Not set/.test(needFuel), needFuel.slice(0, 140));
-await phone.goto(`${BASE}/#/stats`, { waitUntil: 'networkidle0' });
-await sleep(1600);
-const needStats = await phone.evaluate(() => document.getElementById('main').innerText);
-check('statistics points out the missing tank and price', /Tank capacity: Not set/.test(needStats) && /Fuel price: Not set/.test(needStats), needStats.slice(0, 140));
-await phone.evaluate(async (before) => {
-  const id = +localStorage.getItem('vid');
-  await fetch(`/api/vehicles/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(before) });
-}, needs.before);
-await phone.reload({ waitUntil: 'networkidle0' });
-await chooseCar('Enyaq');
-const bevNav = await navLabels();
-check('BEV hides Fuel', !bevNav.includes('Fuel') && bevNav.includes('Battery') && bevNav.includes('Charges'), bevNav.join(','));
-await phone.goto(`${BASE}/#/fuel`, { waitUntil: 'networkidle0' });
-await sleep(1200);
-const bevFuel = await phone.evaluate(() => document.getElementById('main').innerText);
-check('direct link to Fuel on a BEV says it is not available', /Not available for this car/.test(bevFuel), bevFuel.slice(0, 60));
+if (!threeCars) console.log('  skipped: start the demo with DEMO_CARS=3 for the PHEV and diesel checks'); else {
+  await chooseCar('Octavia');
+  const dieselNav = await navLabels();
+  check('diesel hides Charges and Battery and shows Fuel', dieselNav.includes('Fuel') && !dieselNav.includes('Charges') && !dieselNav.includes('Battery'), dieselNav.join(','));
+  await phone.goto(`${BASE}/#/fuel`, { waitUntil: 'networkidle0' });
+  await sleep(1600);
+  const dieselFuel = await phone.evaluate(() => document.getElementById('main').innerText);
+  check('diesel Fuel page shows its level, range and tank', /Diesel/.test(dieselFuel) && /Fuel level/.test(dieselFuel) && /Tank capacity/.test(dieselFuel) && /km/.test(dieselFuel), dieselFuel.slice(0, 90));
+  await chooseCar('Superb');
+  const phevNav = await navLabels();
+  check('PHEV shows Charges, Battery and Fuel', ['Charges', 'Battery', 'Fuel'].every((x) => phevNav.includes(x)), phevNav.join(','));
+  const phevFuel = await phone.evaluate(async () => (await fetch('/api/vehicles/' + localStorage.getItem('vid') + '/fuel')).json());
+  check('PHEV fuel part stays apart from the electric range', phevFuel.available === true && phevFuel.fuel_range_km > 0 && phevFuel.total_range_km >= phevFuel.fuel_range_km, JSON.stringify(phevFuel).slice(0, 120));
+  await phone.goto(`${BASE}/#/prices`, { waitUntil: 'networkidle0' });
+  await sleep(1200);
+  const phevPrices = await phone.evaluate(() => document.getElementById('main').innerText);
+  check('PHEV prices show both the kWh tariff and a fuel price', /Prices per kWh/.test(phevPrices) && /Fuel price/.test(phevPrices) && /Gasoline/.test(phevPrices), phevPrices.slice(0, 100));
+  await chooseCar('Octavia');
+  await phone.goto(`${BASE}/#/prices`, { waitUntil: 'networkidle0' });
+  await sleep(1200);
+  const dieselPrices = await phone.evaluate(() => ({ text: document.getElementById('main').innerText, sw: document.documentElement.scrollWidth, iw: document.documentElement.clientWidth }));
+  check('diesel prices ask for fuel, not a wallbox tariff', /Fuel price/.test(dieselPrices.text) && /Diesel/.test(dieselPrices.text) && !/Prices per kWh/.test(dieselPrices.text), dieselPrices.text.slice(0, 100));
+  check('diesel prices fit a 390 px phone', dieselPrices.sw === dieselPrices.iw, `${dieselPrices.sw}/${dieselPrices.iw}`);
+  await phone.goto(`${BASE}/#/stats`, { waitUntil: 'networkidle0' });
+  await sleep(1800);
+  const dieselStats = await phone.evaluate(() => document.getElementById('main').innerText);
+  check('diesel statistics use fuel, not an empty battery or charging column', /Fuel use/.test(dieselStats) && /Total cost/.test(dieselStats) && !/Charged \(kWh\)/.test(dieselStats), dieselStats.slice(0, 120));
+  await phone.goto(`${BASE}/#/settings`, { waitUntil: 'networkidle0' });
+  await sleep(1300);
+  const dieselSettings = await phone.evaluate(() => document.getElementById('main').innerText);
+  check('diesel settings ask for the tank capacity', /Tank capacity/.test(dieselSettings) && /Octavia/.test(dieselSettings), dieselSettings.slice(-160));
+  // A fuel-only car without a tank or a price gets small prompts (not full-width banners) on the pages that need them.
+  const needs = await phone.evaluate(async () => {
+    const id = +localStorage.getItem('vid');
+    const before = (await (await fetch('/api/vehicles')).json()).find((c) => c.id === id);
+    const put = (body) => fetch(`/api/vehicles/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    await put({ tank_capacity: null, fuel_price: null });
+    const o = await (await fetch(`/api/vehicles/${id}/overview`)).json();
+    return { before: { tank_capacity: before.tank_capacity, fuel_price: before.fuel_price },
+      flags: { tank: o.needs_tank, price: o.needs_fuel_price, capacity: o.needs_capacity } };
+  });
+  check('diesel reports its missing tank and fuel price, but not a battery capacity', needs.flags.tank && needs.flags.price && !needs.flags.capacity, JSON.stringify(needs.flags));
+  // A query change forces a fresh boot: the flags changed after the page had already loaded the old overview.
+  await phone.goto(`${BASE}/?needs=1#/`, { waitUntil: 'networkidle0' });
+  await sleep(1400);
+  const needOverview = await phone.evaluate(() => ({ text: document.getElementById('main').innerText,
+    settings: !!document.querySelector('#main a[href="#/settings"]'), prices: !!document.querySelector('#main a[href="#/prices"]') }));
+  check('overview prompts for the missing tank and fuel price', /Tank capacity: Not set/.test(needOverview.text) && /Fuel price: Not set/.test(needOverview.text) && needOverview.settings && needOverview.prices, needOverview.text.slice(0, 140));
+  await phone.goto(`${BASE}/#/fuel`, { waitUntil: 'networkidle0' });
+  await sleep(1300);
+  const needFuel = await phone.evaluate(() => document.getElementById('main').innerText);
+  check('Fuel page repeats the tank and price prompts', /Tank capacity: Not set/.test(needFuel) && /Fuel price: Not set/.test(needFuel), needFuel.slice(0, 140));
+  await phone.goto(`${BASE}/#/stats`, { waitUntil: 'networkidle0' });
+  await sleep(1600);
+  const needStats = await phone.evaluate(() => document.getElementById('main').innerText);
+  check('statistics points out the missing tank and price', /Tank capacity: Not set/.test(needStats) && /Fuel price: Not set/.test(needStats), needStats.slice(0, 140));
+  await phone.evaluate(async (before) => {
+    const id = +localStorage.getItem('vid');
+    await fetch(`/api/vehicles/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(before) });
+  }, needs.before);
+  await phone.reload({ waitUntil: 'networkidle0' });
+  await chooseCar('Enyaq');
+  const bevNav = await navLabels();
+  check('BEV hides Fuel', !bevNav.includes('Fuel') && bevNav.includes('Battery') && bevNav.includes('Charges'), bevNav.join(','));
+  await phone.goto(`${BASE}/#/fuel`, { waitUntil: 'networkidle0' });
+  await sleep(1200);
+  const bevFuel = await phone.evaluate(() => document.getElementById('main').innerText);
+  check('direct link to Fuel on a BEV says it is not available', /Not available for this car/.test(bevFuel), bevFuel.slice(0, 60));
+}
 
 await phone.goto(`${BASE}/#/places/1`, { waitUntil: 'networkidle0' });
 await sleep(1800);
