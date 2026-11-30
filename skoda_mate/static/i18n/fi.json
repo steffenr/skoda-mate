@@ -892,6 +892,7 @@
  "Red": "Punainen",
  "Reduced": "Rajoitettu",
  "Refresh now": "Päivitä nyt",
+ "Refuelled during this trip, so its fuel use is not counted.": "Tämän matkan aikana tankattiin, joten sen polttoaineenkulutusta ei lasketa.",
  "Reliable lock status": "Luotettava lukitustila",
  "Reload the page": "Lataa sivu uudelleen",
  "Remote operations this car accepts. Controls for anything else are shown disabled.": "Etätoiminnot, jotka tämä auto hyväksyy. Muiden toimintojen säätimet näytetään poissa käytöstä.",
