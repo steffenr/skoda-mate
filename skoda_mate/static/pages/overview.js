@@ -10,6 +10,14 @@ import { t, tx, tn, tEnum, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { kwhOrFloor, medianLossStat } from '../lib/floor.js';
 
+// The cached profile decides, so a PHEV whose charging part is briefly disabled keeps its battery and plug cards.
+// Without a known profile the reported charging part decides, as before.
+function caps(o) {
+  const known = o?.profile && o.profile.drivetrain !== 'unknown';
+  const hasBattery = known ? !!o.profile.has_battery : o?.parts.charging?.available === true;
+  return { hasBattery, canCharge: known ? !!o.profile.can_charge : hasBattery };
+}
+
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const CHARGE_STATE = {
@@ -47,7 +55,7 @@ export default async function overview(root, ctx) {
   }
 
   async function draw() {
-    const hasBattery = ctx.overview?.parts.charging?.available === true;
+    const { hasBattery } = caps(ctx.overview);
     history = hasBattery ? await ctx.api.get(`/api/vehicles/${ctx.vid}/history?hours=48`).catch(() => []) : [];
     fuelHistory = !hasBattery && ctx.overview?.profile?.has_fuel
       ? ((await ctx.api.get(`/api/vehicles/${ctx.vid}/fuel?hours=48`).catch(() => null))?.history || []) : [];
@@ -60,9 +68,9 @@ export default async function overview(root, ctx) {
     const s = state(o);
     if (!s) { mount(root, empty(t('No reading yet'), t('Mate is asking Škoda for the first time. This takes a moment.'), 'refresh')); return; }
     const ch = o.sections.charging, st = o.sections.status, cl = o.sections.climate, pos = o.sections.position, fuel = o.sections.fuel;
-    const hasBattery = o.parts.charging?.available === true;
+    const { hasBattery, canCharge } = caps(o);
     const hasFuel = !!o.profile?.has_fuel || !!fuel;
-    const fuelUnit = o.profile?.fuel_unit === 'kg' ? 'kg' : 'l';
+    const fuelUnit = f.fuelUnit(o.profile?.fuel_unit);
     const cs = CHARGE_STATE[s.charge_state];
 
     // --- hero: car + battery
@@ -83,12 +91,16 @@ export default async function overview(root, ctx) {
         h('div', { class: 'stat' }, h('div', { class: 'label' }, icon('battery', { size: 15 }), t('Battery')),
           h('div', { class: 'row-base' },
             h('div', { class: 'value', style: { fontSize: '44px', marginTop: 0 } }, shownSoc != null ? `${live ? '≈ ' : ''}${Math.round(shownSoc)}` : '–', h('small', null, '%')),
-            s.range_km != null ? h('span', { class: 'range' }, t('{distance} range', { distance: f.km(s.range_km) })) : null), estNote),
+            s.range_km != null ? h('span', { class: 'range' }, hasFuel ? `${t('Electric range')}: ${f.km(s.range_km)}` : t('{distance} range', { distance: f.km(s.range_km) })) : null), estNote),
         socBar(shownSoc, s.target_soc, { togo: togo && shownSoc < s.target_soc }),
         showLimit ? h('div', { class: 'limit-lbl' }, h('span', { class: s.target_soc > 88 ? 'end' : '', style: s.target_soc > 88 ? null : { left: `${s.target_soc}%` } }, `${t('Charge limit')} ${Math.round(s.target_soc)} %`)) : null) : null,
-      fuel ? h('div', { class: 'stack' }, stat(t('Fuel'), s.fuel_pct != null ? `${Math.round(s.fuel_pct)}` : '–', { unit: '%', ic: 'gauge', sub: s.fuel_range_km != null ? t('{distance} range', { distance: f.km(s.fuel_range_km) }) : null }), fuelNeeds(o)) : null,
-      hasBattery && cs && s.charging ? h('div', { class: 'status-line' }, icon('bolt', { size: 16 }), t(cs[0]), typeLabel ? [h('span', { class: 'sep' }, '·'), h('span', { class: 'meta' }, typeLabel)] : null)
-        : hasBattery && cs ? h('div', { class: 'row' }, chip(t(cs[0]), cs[1], 'plug'), typeLabel ? chip(typeLabel, '') : null,
+      fuel ? h('div', { class: 'stack' }, stat(t('Fuel'), s.fuel_pct != null ? `${Math.round(s.fuel_pct)}` : '–', { unit: '%', ic: 'gauge',
+        sub: s.fuel_range_km != null ? t('{distance} range', { distance: f.km(s.fuel_range_km) }) : null }),
+        // the car's own total (never electric + fuel added up by Mate); for a car with only fuel it equals the fuel range
+        s.total_range_km != null && hasBattery ? h('div', { class: 'small' }, `${t('Total range')}: ${f.km(s.total_range_km)}`) : null,
+        fuelNeeds(o)) : null,
+      canCharge && cs && s.charging ? h('div', { class: 'status-line' }, icon('bolt', { size: 16 }), t(cs[0]), typeLabel ? [h('span', { class: 'sep' }, '·'), h('span', { class: 'meta' }, typeLabel)] : null)
+        : canCharge && cs ? h('div', { class: 'row' }, chip(t(cs[0]), cs[1], 'plug'), typeLabel ? chip(typeLabel, '') : null,
           s.charge_state === 'CHARGING_ERROR' && s.charge_error_reason ? chip(tEnum(s.charge_error_reason), 'bad') : null) : null,
       figs.length ? h('div', { class: 'figs', style: { gridTemplateColumns: `repeat(${figs.length}, minmax(0, 1fr))` } },
         ...figs.map(([n, l, lead]) => h('div', { class: ['fig', lead ? 'lead' : ''] }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l)))) : null,
@@ -100,7 +112,7 @@ export default async function overview(root, ctx) {
       card(null, stat(t('Odometer'), s.mileage_km != null ? f.num(f.toDist(s.mileage_km)) : '–', { unit: f.distUnit(), ic: 'gauge', sub: o.sections.info?.license_plate })),
       card(null, stat(t('Climate'), cl ? (cl.running ? t(CLIMATE_STATE[cl.state] || 'Running') : t('Off')) : '–', {
         ic: 'thermo', sub: cl ? `${t('target {temp}', { temp: f.temp(cl.target?.value ?? s.climate_target) })}${cl.reach_at && cl.running ? ` · ${t('ready {time}', { time: f.time(cl.reach_at) })}` : ''}` : o.parts.airConditioning?.reason })),
-      hasBattery ? card(null, stat(t('Plug'), s.plug_connected == null ? '–' : s.plug_connected ? t('Connected') : t('Not connected'), {
+      canCharge ? card(null, stat(t('Plug'), s.plug_connected == null ? '–' : s.plug_connected ? t('Connected') : t('Not connected'), {
         ic: 'plug', sub: s.plug_locked == null ? null : s.plug_locked ? t('cable locked') : t('cable unlocked') })) : null);
 
     // --- position
@@ -120,9 +132,9 @@ export default async function overview(root, ctx) {
         kv([[t('Distance'), f.km(lt.distance_km, 1)], [t('Duration'), f.duration(lt.duration_min)],
           ...(lt.energy_kwh != null ? [[t('Energy'), f.kwh(lt.energy_kwh)], [t('Consumption'), f.cons(lt.avg_kwh_100km)]] : []),
           ...(lt.fuel_l != null ? [[t('Fuel'), `${f.num(lt.fuel_l, 1)} ${fuelUnit}`],
-            [t('Fuel use'), lt.fuel_l_100km != null ? `${f.num(lt.fuel_l_100km, 1)} ${fuelUnit}/100 km` : '–']] : [])])))
+            [t('Fuel use'), f.fuelCons(lt.fuel_l_100km, o.profile?.fuel_unit)]] : [])])))
         : empty(t('No trips yet'), t('Mate derives trips from the odometer and the car’s parked/driving state.'), 'route'), { ic: 'route' });
-    const chargeCard = !hasBattery ? null : card(t('Last charge'), lc ? h('a', { href: `#/charges/${lc.id}`, style: { color: 'inherit', textDecoration: 'none' } }, h('div', { class: 'stack' },
+    const chargeCard = !canCharge ? null : card(t('Last charge'), lc ? h('a', { href: `#/charges/${lc.id}`, style: { color: 'inherit', textDecoration: 'none' } }, h('div', { class: 'stack' },
       h('div', null, h('strong', null, `${lc.open ? t('Charging now') : f.kwh(lc.energy_kwh)} ${lc.charge_type ? `· ${lc.charge_type}` : ''}`), h('div', { class: 'small muted' }, `${f.dayLabel(lc.started_at)}, ${f.time(lc.started_at)}`)),
       kv([[t('Battery'), `${f.pct(lc.start_soc)} → ${f.pct(lc.end_soc)}`], [t('Duration'), f.duration(lc.duration_min)], [t('Max power'), f.kw(lc.max_power_kw)],
         [t('Cost'), lc.cost != null ? f.money(lc.cost, ctx.currency) : '–']])))
