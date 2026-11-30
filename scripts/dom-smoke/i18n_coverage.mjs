@@ -18,7 +18,7 @@ const STANDALONE = new Set([
   // the caption under or over a number, a whole phrase
   'commands supported', 'data parts available', 'per hour per car', 'included in the cost', 'counted once', 'new trips', 'already known',
   'completed with the car’s figures', 'repeated in your files', 'reported by the car', 'at home price', 'from fuel level',
-  'estimated from battery level', 'inferred (from battery level)', 'home price', 'public DC price', 'public AC price',
+  'estimated from battery level', 'inferred (from battery level)', 'battery and fuel', 'some prices missing', 'home price', 'public DC price', 'public AC price',
   'the duration of the trip; charging happened somewhere during it', 'the car stood here; charging happened somewhere in it',
   'requests used this hour', 'just now', 'new', 'completed', 'known',
   // a label followed by a colon and a value

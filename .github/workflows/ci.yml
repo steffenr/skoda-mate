@@ -166,7 +166,7 @@ jobs:
       # A fictional car: no account, no network. A fresh database per run.
       - name: Start the demo server
         run: |
-          DEMO=1 DB_PATH="$RUNNER_TEMP/demo.db" uv run --frozen uvicorn --factory skoda_mate.web:app \
+          DEMO=1 DEMO_CARS=3 DB_PATH="$RUNNER_TEMP/demo.db" uv run --frozen uvicorn --factory skoda_mate.web:app \
             --host 127.0.0.1 --port 8766 > "$RUNNER_TEMP/server.log" 2>&1 &
           for _ in $(seq 1 30); do curl -sf "$BASE/health" > /dev/null && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/server.log"
