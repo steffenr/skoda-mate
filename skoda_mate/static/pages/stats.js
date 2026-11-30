@@ -249,7 +249,8 @@ export default async function stats(root, ctx) {
         sub: `${tn('{n} trip', '{n} trips', tot.trips || 0)}${months === 0 && data.totals?.since ? ` · ${t('since {date}', { date: f.date(data.totals.since) })}` : ''}` }))),
       canCharge ? card(null, stat(t('Energy charged'), f.num(tot.charged_kwh || 0, 0), { unit: 'kWh', ic: 'bolt',
         sub: `${tn('{n} charge', '{n} charges', tot.charges || 0)}${tot.inferred_charges ? ` · ${tn('{n} inferred', '{n} inferred', tot.inferred_charges)}` : ''}` })) : null,
-      hasFuel ? card(null, stat(t('Total cost'), f.money(tot.cost || 0, cur), { ic: 'coin' })) : canCharge ? card(null, stat(t('Charging cost'), f.money(tot.cost || 0, cur), { ic: 'coin' })) : null,
+      hasFuel ? card(null, stat(t('Total cost'), tot.cost != null ? f.money(tot.cost, cur) : '–', { ic: 'coin', sub: tot.fuel_l && tot.fuel_cost == null ? `${t('Fuel price')}: ${t('Not set')}` : null }))
+        : canCharge ? card(null, stat(t('Charging cost'), f.money(tot.cost || 0, cur), { ic: 'coin' })) : null,
       canCharge ? card(null, stat(t('Consumption'), tot.kwh_100km != null ? f.num(conv(tot.kwh_100km), 1) : '–', { unit: f.consUnit(), ic: 'gauge' })) : null,
       hasFuel ? card(null, stat(t('Fuel use'), tot.fuel_l_100km != null ? f.num(conv(tot.fuel_l_100km), 1) : '–', { unit: `${fuelUnit}/100 km`, ic: 'fuel' })) : null,
       card(null, stat(`${t('Cost per 100')} ${unit}`, tot.cost_per_100km != null ? f.money(conv(tot.cost_per_100km), cur) : '–', { ic: 'coin' })),
@@ -262,7 +263,7 @@ export default async function stats(root, ctx) {
     const charts = h('div', { class: 'grid g2' },
       card(`${t('Distance')} (${unit})`, barChart({ categories: cats((r) => [toD(r.km || 0)]), series: [{ name: t('Distance') }], fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'route', actions: infoBtn() }),
       canCharge ? card(`${t('Energy charged')} (kWh)`, barChart({ categories: cats((r) => [r.ac_kwh || 0, r.dc_kwh || 0, r.inferred_kwh || 0]), series: [{ name: t('AC') }, { name: t('DC') }, { name: t('inferred (from battery level)'), color: 'var(--muted)' }], stacked: true, fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'bolt' }) : null,
-      canCharge ? card(`${t('Charging cost')} (${cur})`, barChart({ categories: cats((r) => [r.cost || 0]), series: [{ name: t('Charging cost'), color: 'var(--chart-3)' }], fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'coin' }) : null,
+      canCharge ? card(`${t('Charging cost')} (${cur})`, barChart({ categories: cats((r) => [r.electric_cost || 0]), series: [{ name: t('Charging cost'), color: 'var(--chart-3)' }], fmt: (v) => f.num(v, 0), height: 210 }), { ic: 'coin' }) : null,
       hasFuel ? card(`${t('Fuel use')} (${fuelUnit}/100 km)`, barChart({ categories: cats((r) => [r.fuel_l_100km != null ? conv(r.fuel_l_100km) : 0]), series: [{ name: t('Fuel use'), color: 'var(--chart-4)' }], fmt: (v) => f.num(v, 1), height: 210 }), { ic: 'fuel' }) : null,
       canCharge ? card(`${t('Consumption')} (${f.consUnit()})`, barChart({ categories: cats((r) => [r.kwh_100km != null ? conv(r.kwh_100km) : 0]), series: [{ name: t('Consumption'), color: 'var(--chart-2)' }], fmt: (v) => f.num(v, 1), height: 210 }), { ic: 'gauge' }) : null);
 
@@ -282,7 +283,7 @@ export default async function stats(root, ctx) {
         { label: `${t('Fuel use')} (${fuelUnit}/100 km)`, render: (r) => (r.fuel_l_100km != null ? f.num(conv(r.fuel_l_100km), 1) : '–'), num: true },
         { label: `${t('Fuel')} (${fuelUnit})`, render: (r) => f.num(r.fuel_l || 0, 1), num: true },
       ] : []),
-      { label: t('Cost'), render: (r) => f.money(r.cost || 0, cur), num: true, cls: 'nowrap' },
+      { label: t('Cost'), render: (r) => (r.cost != null ? f.money(r.cost, cur) : '–'), num: true, cls: 'nowrap' },
     ], [...rows].reverse(), { label: t('Monthly statistics'), emptyNode: empty(t('No statistics yet')) });
 
     // The odometer counts the car's whole life; Mate only knows the drives since it started tracking.

@@ -22,7 +22,8 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
                                        "ac_kwh": 0.0, "dc_kwh": 0.0, "inferred_kwh": 0.0,
                                        "inferred_charges": 0, "home_kwh": 0.0,
                                        "public_kwh": 0.0, "unknown_place_kwh": 0.0, "electric_cost": 0.0,
-                                       "fuel_cost": 0.0, "cost": 0.0, "cost_known": True, "cost_partial": False})
+                                       "fuel_cost": 0.0, "cost": 0.0, "cost_known": True, "cost_partial": False,
+                                       "fuel_unpriced": False})
 
     price = recorder.fuel_price(conn, vid)
     for t in _rows(conn.execute("SELECT * FROM trips WHERE vehicle_id=? AND ended_at IS NOT NULL", (vid,))):
@@ -36,7 +37,7 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
             r["trip_fuel_l"] += t["fuel_l"]
             r["trip_fuel_km"] += t["distance_km"]
             if price is None:
-                r["cost_partial"] = True
+                r["cost_partial"] = r["fuel_unpriced"] = True
             else:
                 r["fuel_cost"] += t["fuel_l"] * price
     places_by_id = {p["id"]: p for p in places.list_places(conn)}
@@ -75,7 +76,9 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
         for f in ("km", "trip_kwh", "charged_kwh", "ac_kwh", "dc_kwh", "inferred_kwh", "home_kwh", "public_kwh",
                   "unknown_place_kwh", "electric_cost", "fuel_cost", "cost", "fuel_l", "fuel_km"):
             r[f] = round(r[f], 2)
-        del r["trip_kwh_km"], r["trip_fuel_l"], r["trip_fuel_km"]
+        if r["fuel_unpriced"]:  # fuel was used but has no price: the fuel cost and the total are unknown, never 0
+            r["fuel_cost"] = r["cost"] = None
+        del r["trip_kwh_km"], r["trip_fuel_l"], r["trip_fuel_km"], r["fuel_unpriced"]
         out.append(r)
     return out
 
@@ -98,9 +101,11 @@ def totals(conn, vid: int, tariff: dict) -> dict:
     span = conn.execute("SELECT MIN(mileage_km) lo, MAX(mileage_km) hi, MIN(recorded_at) t0 FROM snapshots "
                         "WHERE vehicle_id=? AND mileage_km IS NOT NULL", (vid,)).fetchone()
     electric_cost = round(sum(m["electric_cost"] for m in ms), 2) if any(m["charges"] for m in ms) else None
-    fuel_cost = round(sum(m["fuel_cost"] for m in ms), 2) if fuel_km["l"] else None
+    fuel_priced = all(m["fuel_cost"] is not None for m in ms)
+    fuel_cost = round(sum(m["fuel_cost"] for m in ms), 2) if fuel_km["l"] and fuel_priced else None
     known_cost = [c for c in (electric_cost, fuel_cost) if c is not None]
-    cost = round(sum(known_cost), 2) if known_cost else None
+    # fuel that has no price makes the total unknown: a total of the electric part alone would be an invented figure
+    cost = round(sum(known_cost), 2) if known_cost and (fuel_priced or not fuel_km["l"]) else None
     return {"since": first, "odometer_km": odo[0] if odo else None,
             "odometer_tracked_km": round(span["hi"] - span["lo"], 1) if span and span["lo"] is not None else None,
             "odometer_tracked_since": span["t0"] if span else None, "trips": sum(m["trips"] for m in ms),

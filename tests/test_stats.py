@@ -55,6 +55,21 @@ def test_phev_month_has_both_consumptions_and_costs():
     assert m['kwh_100km'] == 1.8
 
 
+def test_fuel_cost_without_a_fuel_price_is_unknown_not_zero():
+    from skoda_mate import profile
+    conn = schema.connect(':memory:')
+    vid = recorder.upsert_vehicle(conn, 'TMBDIESEL00000001', 'Octavia')
+    profile.refresh(conn, vid, {'fuel': {'car_type': 'DIESEL'}},
+                    {'charging': 'unsupported', 'fuelStatus': 'present'}, {}, '2027-02-01T00:00:00+00:00')
+    conn.execute('INSERT INTO trips(vehicle_id,cloud_id,started_at,ended_at,distance_km,fuel_l,energy_basis) '
+                 'VALUES(?,?,?,?,?,?,?)', (vid, 't1', '2027-02-10T08:00:00+00:00', '2027-02-10T09:00:00+00:00', 100, 6.0, 'fuel'))
+    (m,) = stats.monthly(conn, vid, costs.DEFAULT_TARIFF)
+    assert m['fuel_cost'] is None and m['cost'] is None and m['cost_partial'] is True
+    t = stats.totals(conn, vid, costs.DEFAULT_TARIFF)
+    assert t['fuel_cost'] is None and t['cost'] is None and t['cost_per_100km'] is None and t['cost_partial'] is True
+    assert t['fuel_l'] == 6.0  # the amount is still known
+
+
 def test_totals_without_any_reading_do_not_crash():
     conn = schema.connect(":memory:")
     vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq")
