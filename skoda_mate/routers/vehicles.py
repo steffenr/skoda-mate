@@ -39,9 +39,10 @@ def update_vehicle(vid: int, body: dict, ctx: ContextDep):
         try:
             value = None if raw == "" else float(raw)
         except (TypeError, ValueError):
-            raise messages.UserError(400, messages.CMD_NUMBER(key=key)) from None
+            # the battery keeps the messages it always had, so their translations stay
+            raise messages.UserError(400, messages.BATTERY_NUMBER if key == "battery_kwh" else messages.CMD_NUMBER(key=key)) from None
         if value is not None and not lo <= value <= hi:
-            raise messages.UserError(400, messages.SETTING_RANGE(key=key, lo=lo, hi=hi))
+            raise messages.UserError(400, messages.BATTERY_RANGE if key == "battery_kwh" else messages.SETTING_RANGE(key=key, lo=lo, hi=hi))
         return value
 
     kwh = number("battery_kwh", 10, 200)

@@ -71,6 +71,10 @@ def test_fuel_settings_are_validated_and_can_be_cleared():
         assert tuple(conn.execute("SELECT tank_capacity, fuel_price, fuel_unit FROM vehicles WHERE id=?", (vid,)).fetchone()) == (45.0, 1.8, "l")
         assert c.put(f"/api/vehicles/{vid}", json={"tank_capacity": "", "fuel_price": "", "fuel_unit": ""}).status_code == 200
         assert tuple(conn.execute("SELECT tank_capacity, fuel_price, fuel_unit FROM vehicles WHERE id=?", (vid,)).fetchone()) == (None, None, None)
+        # the battery keeps its own (translated) messages; ranges read as whole numbers, not "10.0 and 200.0"
+        assert "battery_kwh must be between 10 and 200" in c.put(f"/api/vehicles/{vid}", json={"battery_kwh": 5}).text
+        assert "battery_kwh must be a number" in c.put(f"/api/vehicles/{vid}", json={"battery_kwh": "x"}).text
+        assert "tank_capacity must be between 10 and 200" in c.put(f"/api/vehicles/{vid}", json={"tank_capacity": 5}).text
 
 
 def test_add_and_remove_a_car_with_the_stored_key():
