@@ -6,6 +6,7 @@ import { asyncButton, banner, button, card, chip, empty, field, loading, table, 
 import * as f from '../lib/format.js';
 import { t, tx, tEnum, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
+import { evccModeControl } from '../lib/evcc.js';
 
 const CHARGE_STATE = {
   CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],
@@ -35,6 +36,14 @@ export default async function control(root, ctx) {
   const st = {};                 // form values, kept across redraws
   const drafts = new Map();      // profile id -> { key, d } (key = server version the draft was made from)
   const openProfiles = new Set();
+  // evcc's charge mode (optional module): its own card, kept across redraws, only while evcc is set up
+  const evccBox = h('div');
+  let evccCard = null;
+  const loadEvcc = async () => {
+    const el = await evccModeControl(ctx, { soc: true });
+    evccCard = el ? card(t('Wallbox (evcc)'), el, { ic: 'sun' }) : null;
+    if (evccCard) mount(evccBox, evccCard);
+  };
 
   async function loadInfo() {
     try { info = await ctx.api.get(`${base}/commands`); infoError = null; } catch (e) { infoError = e.message; }
@@ -387,14 +396,15 @@ export default async function control(root, ctx) {
       // Only what this car can do. Everything else (and why) is on the Capabilities page.
       h('div', { class: 'grid g2 b-cards' },
         hasBattery && can('start_charging', 'stop_charging', 'set_charge_limit', 'set_charge_mode') ? chargingCard(o, s) : null,
+        evccCard ? evccBox : null,
         can('start_climate', 'stop_climate') ? climateCard(o) : null,
         can('start_aux_heating', 'stop_aux_heating') ? auxCard(o) : null,
         can('start_ventilation', 'stop_ventilation') ? ventCard(o) : null),
       hasBattery && can('update_charging_profile') ? profilesCard(o) : null, logCard(o), missingNote(anySupported(o)));
   }
 
-  await loadInfo();
+  await Promise.all([loadInfo(), loadEvcc()]);
   render(true);
-  ctx.onTick(async () => { await loadInfo(); render(); });
+  ctx.onTick(async () => { await Promise.all([loadInfo(), loadEvcc()]); render(); });
   return () => { dead = true; clearTimeout(pendingTimer); };
 }

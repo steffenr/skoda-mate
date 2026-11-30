@@ -25,7 +25,7 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Prices: flat / time-of-use / dynamic / custom | Flat home / public AC / public DC prices, manual cost per charge; one fuel price per litre or kilogram; home charges priced by evcc (PV surplus at the feed-in tariff, dynamic tariffs as evcc sees them) | Partly (time-of-use and dynamic only through evcc) |
 | Battery health (SoH) | Capacity estimate from long AC charges | Adapted (Škoda reports no health value) |
 | Charging-station names, find chargers | – | Not possible (not in the API) |
-| Wallbox integration, V2L | evcc: metered wallbox energy, real price and solar share per home charge (read-only, `GET /api/sessions`) | Partly (wallbox via evcc; V2L not possible) |
+| Wallbox integration, V2L | evcc: metered wallbox energy, real price and solar share per home charge; evcc's charge mode (Off / Smart / Fast) and Target / Min SoC | Partly (wallbox via evcc; V2L not possible) |
 | Home position | Home place on Prices: radius, visits, Use current parking position; edited on Places | Done |
 | Named places with per-place prices and visit history | Places page and detail: name, kind, radius, colour, per-place prices; visits, days, parked time, energy and cost | Done (new) |
 | Remote control: locks, windows, trunk, find car | – | Not possible (no lock/unlock/honk in the API) |

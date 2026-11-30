@@ -18,7 +18,7 @@ import re
 import time
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -87,7 +87,7 @@ def _key(title) -> str:
 
 
 def vehicle_map(conn) -> dict[int, str]:
-    """Mate vehicle id -> evcc vehicle title. Empty = nothing linked: every session counts.
+    """Mate vehicle id -> evcc vehicle title. Empty = nothing linked: every session counts, the first loadpoint is used.
     An older single free-text filter ("Enyaq") still works: it belongs to the first car, as the evcc title it names."""
     conf = load_config(conn)
     m = {int(k): v for k, v in (conf["vehicles"] or {}).items() if str(k).isdigit() and v}
@@ -232,11 +232,123 @@ def vehicles_of(state: dict) -> list[str]:
     return sorted(t for t in titles if t)
 
 
+# ------------------------------------------------------------------ charge mode (evcc's own three modes, nothing more)
+MODES = ("off", "smart", "now")  # evcc 0.3xx: Off / Smart / Fast
+
+
+def pick_loadpoint(state, vehicle: str | None = None, single_car: bool = False) -> dict | None:
+    """The loadpoint of an evcc vehicle (by title, exactly), or the first loadpoint when no vehicle is given. A single
+    linked car with a single loadpoint gets that one even when evcc has not recognised the car there yet.
+    -> {id (evcc's 1-based number), title, mode, connected, charging} or None."""
+    lps = [lp if isinstance(lp, dict) else {} for lp in (state.get("loadpoints") or [])] if isinstance(state, dict) else []
+    if not lps:
+        return None
+    if vehicle is None:
+        idx: int | None = 0
+    else:
+        idx = next((i for i, lp in enumerate(lps) if _key(lp.get("vehicleTitle")) == _key(vehicle)), None)
+        if idx is None and single_car and len(lps) == 1:
+            idx = 0
+    if idx is None:
+        return None
+    lp = lps[idx]
+    name = str(lp.get("vehicleName") or "")  # evcc's internal name ("db:16"), the key for the vehicle endpoints
+    car = (state.get("vehicles") or {}).get(name) if isinstance(state.get("vehicles"), dict) else None
+    car = car if isinstance(car, dict) else {}
+    return {"id": idx + 1, "title": str(lp.get("title") or ""), "mode": lp.get("mode"),
+            "connected": bool(lp.get("connected")), "charging": bool(lp.get("charging")),
+            # Ziel-SoC: what evcc charges to now (a session limit, else the vehicle's); Min-SoC: the vehicle's setting
+            "limit_soc": _soc(lp.get("effectiveLimitSoc"), lp.get("limitSoc")),
+            "min_soc": _soc(car.get("minSoc"), lp.get("effectiveMinSoc"), zero=True), "vehicle_name": name or None}
+
+
+def _soc(*values, zero: bool = False) -> int | None:
+    """The first usable charge level in percent. evcc writes 0 for an unset limit (unknown here); a minimum of 0 is
+    real (no minimum), so `zero` keeps it."""
+    for v in values:
+        n = _num(v)
+        if n is not None and (n >= 0 if zero else n > 0) and n <= 100:
+            return round(n)
+    return None
+
+
+async def loadpoint(conn, vehicle_id: int | None = None, transport: httpx.AsyncBaseTransport | None = None) -> dict:
+    """The charge mode of the loadpoint a car is at, as the dashboard shows it. {available: False} while evcc is not
+    set up, or for a car that is not linked while others are (it then has no evcc control at all)."""
+    conf = load_config(conn)
+    if not is_active(conf):
+        return {"available": False}
+    vmap = vehicle_map(conn)
+    title = vmap.get(vehicle_id) if vehicle_id is not None else None
+    if vmap and title is None:
+        return {"available": False}
+    base = {"available": True, "error": None, "error_i18n": None, "modes": list(MODES), "vehicle": title}
+    try:
+        lp = pick_loadpoint(await fetch_state(conf["url"], transport), title, single_car=len(vmap) == 1)
+    except (httpx.HTTPError, ValueError) as e:
+        return {**base, **_error(e)}
+    if lp is None:  # a linked car at none of evcc's wallboxes, or an evcc without any
+        return {**base, "at_wallbox": False} if title else {**base, **_error(ValueError(messages.EVCC_NO_LOADPOINT))}
+    return {**base, "at_wallbox": True, **lp}
+
+
 def _error(e: Exception) -> dict:
     """{error, error_i18n} for a failed talk with evcc: our own message, or the network error inside one."""
     why = (messages.EVCC_UNREACHABLE(error=f"{type(e).__name__}: {e}"[:250]) if isinstance(e, httpx.HTTPError)
            else messages.of(e))
     return {"error": str(why)[:300], "error_i18n": messages.i18n(why)}
+
+
+async def set_mode(conn, mode: str, vehicle_id: int | None = None, transport: httpx.AsyncBaseTransport | None = None) -> dict:
+    """Switch evcc's charge mode at the car's loadpoint (POST /api/loadpoints/{id}/mode/{mode}) and return it as evcc
+    reports it now. Never touches a loadpoint another car is at."""
+    if mode not in MODES:
+        raise ValueError(messages.EVCC_MODE)
+    return await _post(conn, vehicle_id, transport, lambda lp: f"/api/loadpoints/{lp['id']}/mode/{mode}")
+
+
+# Ziel-SoC and Min-SoC, in 5 % steps like evcc's own sliders. The target is evcc's session limit at the loadpoint (it
+# falls back to the vehicle's own limit when the car is unplugged); the minimum belongs to the evcc vehicle.
+SOC_STEP = 5
+SOC_RANGE = {"limit": (20, 100), "min": (0, 100)}
+
+
+async def set_soc(conn, kind: str, soc, vehicle_id: int | None = None,
+                  transport: httpx.AsyncBaseTransport | None = None) -> dict:
+    """Set the Ziel-SoC (POST /api/loadpoints/{id}/limitsoc/{soc}) or the Min-SoC of the evcc vehicle at the car's
+    loadpoint (POST /api/vehicles/{name}/minsoc/{soc}), and return the loadpoint as evcc reports it now."""
+    if kind not in SOC_RANGE:
+        raise ValueError(messages.EVCC_SOC_KIND)
+    lo, hi = SOC_RANGE[kind]
+    if isinstance(soc, bool) or not isinstance(soc, int | float) or soc != int(soc) or not lo <= soc <= hi or soc % SOC_STEP:
+        raise ValueError(messages.EVCC_SOC_RANGE(lo=lo, hi=hi, step=SOC_STEP))
+    soc = int(soc)
+
+    def path(lp: dict) -> str:
+        if kind == "limit":
+            return f"/api/loadpoints/{lp['id']}/limitsoc/{soc}"
+        if not lp.get("vehicle_name"):
+            raise ValueError(messages.EVCC_NO_VEHICLE)
+        return f"/api/vehicles/{quote(lp['vehicle_name'], safe=':')}/minsoc/{soc}"
+
+    return await _post(conn, vehicle_id, transport, path)
+
+
+async def _post(conn, vehicle_id: int | None, transport: httpx.AsyncBaseTransport | None, path) -> dict:
+    """POST one evcc setting for the loadpoint the car is at (`path(loadpoint)`), then read it back. Never touches a
+    loadpoint another car is at."""
+    lp = await loadpoint(conn, vehicle_id, transport)
+    if not lp["available"]:
+        raise ValueError(messages.EVCC_NOT_ENABLED)
+    if lp.get("error"):
+        raise ValueError(messages.from_i18n(lp["error_i18n"]))
+    if not lp.get("at_wallbox"):
+        raise ValueError(messages.EVCC_NOT_AT_WALLBOX)
+    url = load_config(conn)["url"]
+    async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=transport, follow_redirects=False) as client:
+        r = await client.post(f"{url}{path(lp)}")
+        r.raise_for_status()
+    return await loadpoint(conn, vehicle_id, transport)
 
 
 # ------------------------------------------------------------------ matching

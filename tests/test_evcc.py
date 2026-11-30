@@ -224,7 +224,7 @@ def test_a_server_that_is_not_evcc_is_not_connected(state):
         assert st["state"] == "error" and st["version"] is None and "/api/sessions" not in seen
         assert st["error_i18n"]["message"] in (messages.EVCC_NOT_EVCC, messages.EVCC_NO_STATE)  # a template: translatable
 
-# Shaped like evcc 0.3xx GET /api/state: its version and site, two loadpoints, the car on the second.
+# Shaped like evcc 0.3xx GET /api/state: its version and site, two loadpoints, the car on the second, its SoC settings.
 STATE = {"version": "0.319.1", "siteTitle": "Zu Hause", "apiReady": True, "loadpoints": [
     {"title": "Carport", "mode": "off", "connected": False, "charging": False, "vehicleTitle": "Guest car"},
     {"title": "Garage", "mode": "smart", "connected": True, "charging": False, "vehicleTitle": " Skoda Enyaq 60",
@@ -233,17 +233,38 @@ STATE = {"version": "0.319.1", "siteTitle": "Zu Hause", "apiReady": True, "loadp
 
 
 def evcc_app():
-    """An app with evcc set up against a fake evcc that answers its state and an empty session list."""
+    """An app with evcc set up against a fake evcc that keeps the loadpoint modes and SoC settings it is sent."""
+    state = json.loads(json.dumps(STATE))
+    posts = []
+
     def handler(request: httpx.Request):
-        return httpx.Response(200, json=STATE if request.url.path == "/api/state" else [])
+        path = request.url.path
+        if request.method == "POST" and path.startswith("/api/loadpoints/"):
+            _, _, _, n, what, value = path.split("/")
+            lp = state["loadpoints"][int(n) - 1]
+            if what == "limitsoc":
+                posts.append((int(n), what, int(value)))
+                lp["limitSoc"] = lp["effectiveLimitSoc"] = int(value)
+            else:
+                posts.append((int(n), value))
+                lp["mode"] = value
+            return httpx.Response(200, json=value)
+        if request.method == "POST" and path.startswith("/api/vehicles/"):
+            _, _, _, name, what, value = path.split("/")
+            posts.append((name, what, int(value)))
+            state["vehicles"][name]["minSoc"] = int(value)
+            return httpx.Response(200, json=value)
+        if path == "/api/state":
+            return httpx.Response(200, json=state)
+        return httpx.Response(200, json=[])
 
     app, conn = make_app()
     app.state.ctx.evcc.transport = httpx.MockTransport(handler)
-    return app, conn
+    return app, conn, posts
 
 
 def test_the_sync_reads_evccs_feed_in_tariff_for_the_prices_page():
-    app, conn = evcc_app()
+    app, conn, _ = evcc_app()
     with client_for(app) as c:
         sign_up(c)
         r = c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070"}).json()
@@ -276,12 +297,64 @@ def test_the_sync_lists_evccs_vehicles_for_the_settings_dropdown():
         assert r["cars"] == [{"id": vid, "name": None, "vin": VIN}] and r["map"] == {}  # one row per car, nothing linked
         r = c.put("/api/evcc", json={"vehicles": {str(vid): "Skoda Enyaq 60"}}).json()  # a title picked from the list
         assert r["map"] == {str(vid): "Skoda Enyaq 60"} and r["status"]["sessions"] == 2
+        assert c.get(f"/api/evcc/loadpoint?vehicle_id={vid}").json()["title"] == "Garage"
+
+
+def test_charge_mode_is_hidden_without_evcc_and_marks_the_active_mode():
+    app, conn, posts = evcc_app()
+    with client_for(app) as c:
+        sign_up(c)
+        vid = recorder.upsert_vehicle(conn, VIN)
+        assert c.get(f"/api/evcc/loadpoint?vehicle_id={vid}").json() == {"available": False}
+        assert c.post("/api/evcc/loadpoint/mode", json={"mode": "now"}).status_code == 400 and posts == []
+        c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070", "vehicles": {str(vid): "Skoda Enyaq 60"}})
+        lp = c.get(f"/api/evcc/loadpoint?vehicle_id={vid}").json()
+        assert lp == {"available": True, "error": None, "error_i18n": None, "modes": ["off", "smart", "now"], "vehicle": "Skoda Enyaq 60", "at_wallbox": True,
+                      "id": 2, "title": "Garage", "mode": "smart", "connected": True, "charging": False,
+                      "limit_soc": 80, "min_soc": 50, "vehicle_name": "db:16"}  # the Enyaq's loadpoint, Smart active
+
+
+def test_target_and_min_soc_go_straight_to_evcc_in_steps_of_five():
+    """Ziel-SoC is evcc's session limit at the loadpoint, Min-SoC the evcc vehicle's minimum: no Škoda request."""
+    app, conn, posts = evcc_app()
+    with client_for(app) as c:
+        sign_up(c)
+        vid = recorder.upsert_vehicle(conn, VIN)
+        c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070", "vehicles": {str(vid): "Skoda Enyaq 60"}})
+        r = c.post("/api/evcc/loadpoint/soc", json={"kind": "limit", "soc": 90, "vehicle_id": vid})
+        assert r.status_code == 200 and r.json()["limit_soc"] == 90 and posts == [(2, "limitsoc", 90)]
+        r = c.post("/api/evcc/loadpoint/soc", json={"kind": "min", "soc": 30, "vehicle_id": vid})
+        assert r.status_code == 200 and r.json()["min_soc"] == 30 and posts[-1] == ("db:16", "minsoc", 30)
+        assert c.post("/api/evcc/loadpoint/soc", json={"kind": "min", "soc": 0, "vehicle_id": vid}).json()["min_soc"] == 0  # no minimum
+        for bad in ({"kind": "limit", "soc": 82}, {"kind": "limit", "soc": 15}, {"kind": "min", "soc": 105}, {"kind": "max", "soc": 80}):
+            assert c.post("/api/evcc/loadpoint/soc", json={**bad, "vehicle_id": vid}).status_code == 400
+        assert len(posts) == 3  # nothing invalid reached evcc
+        ev = [e[0] for e in conn.execute("SELECT detail FROM events WHERE vehicle_id=? AND kind='command' ORDER BY id", (vid,))]
+        assert ev[:3] == ["evcc_limit_soc:90 sent", "evcc_min_soc:30 sent", "evcc_min_soc:0 sent"]
+
+
+def test_min_soc_needs_the_vehicle_evcc_sees_at_the_wallbox():
+    lp = evcc.pick_loadpoint({"loadpoints": [{"title": "Garage", "effectiveLimitSoc": 0, "limitSoc": 0}]})
+    assert lp is not None and lp["vehicle_name"] is None and lp["min_soc"] is None and lp["limit_soc"] is None
 
 
 def test_an_evcc_that_is_still_starting_is_not_connected_yet():
     with pytest.raises(ValueError, match="starting up"):
         evcc.identity_of({"version": "0.320.0", "apiReady": False})
     assert evcc.identity_of({"version": "0.199.0"})["version"] == "0.199.0"  # older evcc: no apiReady at all
+
+
+def test_switching_the_charge_mode_posts_to_evccs_loadpoint_and_logs_it():
+    app, conn, posts = evcc_app()
+    with client_for(app) as c:
+        sign_up(c)
+        vid = recorder.upsert_vehicle(conn, VIN)
+        c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070", "vehicles": {str(vid): "Skoda Enyaq 60"}})
+        r = c.post("/api/evcc/loadpoint/mode", json={"mode": "now", "vehicle_id": vid})
+        assert r.status_code == 200 and r.json()["mode"] == "now" and posts == [(2, "now")]
+        assert c.post("/api/evcc/loadpoint/mode", json={"mode": "pv"}).status_code == 400 and posts == [(2, "now")]
+        ev = conn.execute("SELECT detail FROM events WHERE vehicle_id=? AND kind='command'", (vid,)).fetchall()
+        assert [e[0] for e in ev] == ["evcc_mode_now sent"]  # the Events page shows it as "evcc charge mode: Fast"
 
 
 VIN2 = "TMBJB9NY5RF888888"
@@ -304,21 +377,26 @@ def test_a_fleet_maps_each_car_to_its_evcc_vehicle():
     assert [s["vid"] for s in evcc.for_vehicles(sessions, {})] == [None, None, None]  # nothing linked: every session counts
 
 
-def test_each_evcc_vehicle_links_to_one_car_of_this_mate():
-    app, conn = evcc_app()
+def test_charge_mode_follows_the_car_and_never_switches_another_cars_wallbox():
+    app, conn, posts = evcc_app()
     with client_for(app) as c:
         sign_up(c)
-        a, b = (recorder.upsert_vehicle(conn, v) for v in (VIN, VIN2))
+        a, b, c3 = (recorder.upsert_vehicle(conn, v) for v in (VIN, VIN2, "TMBJB9NY5RF777777"))
         r = c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070",
                                      "vehicles": {str(a): "Skoda Enyaq 60", str(b): "Firmenwagen 2"}})
-        assert r.status_code == 200 and r.json()["map"] == {str(a): "Skoda Enyaq 60", str(b): "Firmenwagen 2"}
+        assert r.status_code == 200
+        assert c.get(f"/api/evcc/loadpoint?vehicle_id={a}").json()["title"] == "Garage"
+        away = c.get(f"/api/evcc/loadpoint?vehicle_id={b}").json()  # linked, but at none of evcc's wallboxes
+        assert away["available"] and away["at_wallbox"] is False and "id" not in away
+        assert c.post("/api/evcc/loadpoint/mode", json={"mode": "now", "vehicle_id": b}).status_code == 400 and posts == []
+        assert c.get(f"/api/evcc/loadpoint?vehicle_id={c3}").json() == {"available": False}  # not linked: no control
         bad = c.put("/api/evcc", json={"vehicles": {str(a): "Skoda Enyaq 60", str(b): " skoda enyaq 60"}})
         assert bad.status_code == 400 and "one car only" in bad.json()["detail"]
         assert c.put("/api/evcc", json={"vehicles": {"999": "Skoda Enyaq 60"}}).status_code == 400  # no such car
 
 
 def test_an_older_single_vehicle_filter_still_links_the_first_car():
-    app, conn = evcc_app()
+    app, conn, _ = evcc_app()
     with client_for(app) as c:
         sign_up(c)
         vid = recorder.upsert_vehicle(conn, VIN)

@@ -1,9 +1,10 @@
-"""evcc: the address of a local evcc and which evcc vehicle is which car (see evcc.py)."""
+"""evcc: the address of a local evcc, which evcc vehicle is which car, and evcc's charge mode (see evcc.py)."""
 from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter
+import httpx
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from .. import evcc, messages
@@ -61,3 +62,53 @@ async def sync_evcc(ctx: ContextDep):
         raise messages.UserError(400, messages.EVCC_NOT_ENABLED)
     await ctx.evcc.sync_now()
     return _payload(ctx)
+
+
+class ModeBody(BaseModel):
+    mode: str
+    vehicle_id: int | None = None  # the car whose loadpoint is switched, and whose event log records it
+
+
+@router.get("/api/evcc/loadpoint")
+async def get_loadpoint(ctx: ContextDep, vehicle_id: int | None = Query(None)):
+    """evcc's charge mode (Off / Smart / Fast) at the loadpoint this car is at, for Overview and Control.
+    {available: false} without evcc, or for a car not linked to an evcc vehicle while others are."""
+    return await evcc.loadpoint(ctx.conn, vehicle_id, ctx.evcc.transport)
+
+
+@router.post("/api/evcc/loadpoint/mode")
+async def post_mode(body: ModeBody, ctx: ContextDep):
+    return await _send(ctx, body.vehicle_id, f"evcc_mode_{body.mode}",
+                       evcc.set_mode(ctx.conn, body.mode, body.vehicle_id, ctx.evcc.transport))
+
+
+class SocBody(BaseModel):
+    kind: str  # "limit" (Ziel-SoC) or "min" (Min-SoC)
+    soc: float
+    vehicle_id: int | None = None
+
+
+@router.post("/api/evcc/loadpoint/soc")
+async def post_soc(body: SocBody, ctx: ContextDep):
+    """Ziel-SoC or Min-SoC at the car's loadpoint, sent straight to evcc (no Škoda request)."""
+    name = f"evcc_{body.kind}_soc:{body.soc:g}" if body.kind in evcc.SOC_RANGE else f"evcc_{body.kind}_soc"
+    return await _send(ctx, body.vehicle_id, name, evcc.set_soc(ctx.conn, body.kind, body.soc, body.vehicle_id, ctx.evcc.transport))
+
+
+async def _send(ctx, vehicle_id: int | None, name: str, call) -> dict:
+    """Run one evcc write and log it on the car's events, in the shape of the Škoda commands ("<name> sent")."""
+    try:
+        lp = await call
+        ok, why, code = True, None, 200
+    except ValueError as e:  # bad value, evcc off or unreadable, car not at an evcc wallbox
+        lp, ok, why, code = None, False, messages.of(e), 400
+    except httpx.HTTPError as e:  # evcc refused it or did not answer
+        lp, ok, why, code = None, False, messages.EVCC_UNREACHABLE(error=f"{type(e).__name__}: {e}"[:250]), 502
+    if vehicle_id is not None and ctx.conn.execute("SELECT 1 FROM vehicles WHERE id=?", (vehicle_id,)).fetchone():
+        # the stored log stays English, like the Škoda commands
+        ctx.conn.execute("INSERT INTO events(vehicle_id,at,kind,detail) VALUES(?,?,?,?)",
+                         (vehicle_id, ctx.now_iso(), "command", f"{name} {'sent' if ok else f'failed: {why}'}"))
+        ctx.conn.commit()
+    if not ok:
+        raise messages.UserError(code, why)
+    return lp

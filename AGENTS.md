@@ -48,9 +48,10 @@
   `ContextDep` (`context.AppContext`). Shared shaping of API responses belongs in `presenters.py`, the Škoda/MQTT
   lifecycle in `cloud.py`. Do not put endpoints back into `web.py`.
 - **MQTT commands** stay opt-in and allowlisted; starting the auxiliary heater (S-PIN) stays dashboard-only.
-- **evcc is used, not rebuilt.** Mate reads only what tells solar from grid charging (sessions, evcc's state);
-  everything else stays in evcc's own interface. Only local evcc endpoints that need no login, all in `evcc.py`; never
-  one that needs evcc's admin password. Without evcc set up, none of it shows.
+- **evcc is used, not rebuilt.** Mate reads only what tells solar from grid charging (sessions, loadpoint state) and
+  offers evcc's three basic charge modes plus Target and Min SoC; everything else stays in evcc's own interface. Only
+  local evcc endpoints that need no login, all in `evcc.py`; never one that needs evcc's admin password. Without evcc
+  set up, none of it shows.
 - **Translations** ([docs/TRANSLATIONS.md](docs/TRANSLATIONS.md)). Every visible string is `t('English')`, or `tn()` for a
   count, with an entry in `static/i18n/de.json`. A sentence is one key with `{placeholders}`, never joined pieces. A
   text that reaches `t()` through a variable is marked `N_('English')`. Backend texts shown to users are templates in

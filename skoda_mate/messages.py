@@ -98,6 +98,12 @@ EVCC_NOT_EVCC = Template("No evcc answers at this address.")
 EVCC_STARTING = Template("evcc is still starting up.")
 EVCC_NO_STATE = Template("evcc did not answer with its state.")
 EVCC_NO_SESSIONS = Template("evcc did not answer with a session list.")
+EVCC_NO_LOADPOINT = Template("evcc has no loadpoint.")
+EVCC_NOT_AT_WALLBOX = Template("This car is not at an evcc wallbox.")
+EVCC_NO_VEHICLE = Template("evcc has not recognised a vehicle at this wallbox.")
+EVCC_MODE = Template("The charge mode must be off, smart or now.")
+EVCC_SOC_KIND = Template("The charge level must be the target (limit) or the minimum (min).")
+EVCC_SOC_RANGE = Template("The charge level must be between {lo} and {hi} % in steps of {step}.")
 EVCC_UNREACHABLE = Template("evcc could not be reached ({error}).")
 
 # ------------------------------------------------------------------ charges, prices and settings

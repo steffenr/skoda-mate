@@ -1,9 +1,15 @@
-// evcc (optional module): the connection card for Settings. It prices home charges with evcc's metered sessions.
-// Data: GET/PUT /api/evcc, POST /api/evcc/sync.
+// evcc (optional module): the connection card for Settings and the charge-mode switch for Overview and Control.
+// Everything here appears only while evcc is set up. Data: GET/PUT /api/evcc, POST /api/evcc/sync,
+// GET /api/evcc/loadpoint, POST /api/evcc/loadpoint/mode { mode: off | smart | now },
+// POST /api/evcc/loadpoint/soc { kind: limit | min, soc }.
 import { h, mount } from './dom.js';
-import { asyncButton, banner, card, chip, field, toast } from './ui.js';
+import { asyncButton, banner, button, card, chip, field, toast } from './ui.js';
 import * as f from './format.js';
 import { t, tn, tx, N_ } from '../i18n.js';
+
+const MODE_LABELS = { off: N_('Off'), smart: N_('Smart'), now: N_('Fast') };
+const MODE_ICONS = { off: 'stop', smart: 'sun', now: 'bolt' };
+const SOC_RANGE = { limit: [20, 100], min: [0, 100] };  // as evcc.SOC_RANGE
 
 /** Settings card: address, on/off, vehicle filter, sync status. */
 export async function evccSettingsCard(ctx) {
@@ -65,4 +71,74 @@ export async function evccSettingsCard(ctx) {
   };
   draw();
   return card(title, box, { ic: 'sun' });
+}
+
+/** evcc's three charge modes (Off / Smart / Fast) at the wallbox this car is at, the active one marked. With `soc` (the
+ * Control page) also Target SoC and Min SoC as sliders in 5 % steps, sent to evcc as soon as they settle. null while
+ * evcc is not set up, or for a car not linked to an evcc vehicle while others are. */
+export async function evccModeControl(ctx, { soc = false } = {}) {
+  let lp;
+  try { lp = await ctx.api.get(`/api/evcc/loadpoint?vehicle_id=${ctx.vid}`); } catch { return null; }
+  if (!lp?.available) return null;
+  const box = h('div', { class: 'stack tight' });
+  const draw = () => {
+    if (!lp.error && lp.at_wallbox === false) {  // linked, but at none of evcc's wallboxes: no buttons, so no other car is switched
+      mount(box, h('div', { class: 'a-label' }, t('Charge mode in evcc')), h('div', { class: 'tiny muted' }, t('This car is not at an evcc wallbox.')));
+      return;
+    }
+    const state = lp.charging ? t('Car at the wallbox, charging') : lp.connected ? t('Car connected to the wallbox') : t('No car at the wallbox');
+    const status = lp.error ? banner('bad', `${t('Could not read evcc')}: ${tx(lp)}`)
+      : h('div', { class: 'tiny muted' }, [lp.title, state].filter(Boolean).join(' · '));  // the loadpoint's name comes from evcc
+    const pick = (mode) => async () => {
+      if (mode === lp.mode) return;
+      try {
+        lp = await ctx.api.post('/api/evcc/loadpoint/mode', { mode, vehicle_id: ctx.vid });
+        toast(t('Charge mode set in evcc: {mode}', { mode: t(MODE_LABELS[mode]) }), 'good');
+      } catch (e) { toast(`${t('Could not switch evcc')}: ${e.message}`, 'bad'); }
+      draw();
+    };
+    // like the Start charging button: full-size buttons, the active mode in the primary (light green) style
+    const buttons = lp.modes.map((m) => {
+      const b = asyncButton(t(MODE_LABELS[m] || m), pick(m), { ic: MODE_ICONS[m], kind: m === lp.mode ? 'primary' : '' });
+      b.setAttribute('aria-pressed', String(m === lp.mode));
+      return b;
+    });
+    mount(box, h('div', { class: 'a-label' }, t('Charge mode in evcc')),
+      h('div', { class: 'row', role: 'group', 'aria-label': t('Charge mode in evcc') }, ...buttons), status,
+      soc && !lp.error ? socSlider('limit') : null, soc && !lp.error ? socSlider('min') : null);
+  };
+  // Target SoC / Min SoC: no "set" button. Dragging, the keyboard or +/- move the value; it goes to evcc once it has
+  // settled for a moment, so a few quick clicks on + send one request.
+  const timers = {};
+  const socSlider = (kind) => {
+    const [lo, hi] = SOC_RANGE[kind];
+    const label = kind === 'limit' ? t('Target SoC') : t('Min SoC');
+    const noCar = kind === 'min' && !lp.vehicle_name;  // the minimum belongs to the evcc vehicle evcc sees at the wallbox
+    let val = lp[`${kind}_soc`] ?? (kind === 'limit' ? 100 : 0);
+    const out = h('output', { class: 'b-big' }, `${val} %`);
+    const send = async () => {
+      try {
+        lp = await ctx.api.post('/api/evcc/loadpoint/soc', { kind, soc: val, vehicle_id: ctx.vid });
+        toast(kind === 'limit' ? t('Target SoC set in evcc: {value} %', { value: val }) : t('Min SoC set in evcc: {value} %', { value: val }), 'good');
+      } catch (e) { toast(`${t('Could not set it in evcc')}: ${e.message}`, 'bad'); }
+      draw();
+    };
+    const set = (v) => {
+      val = Math.max(lo, Math.min(hi, Math.round(v / 5) * 5));
+      slider.value = val; out.textContent = `${val} %`;
+      clearTimeout(timers[kind]);
+      timers[kind] = setTimeout(send, 700);
+    };
+    const slider = h('input', { type: 'range', min: lo, max: hi, step: 5, value: val, disabled: noCar, 'aria-label': label,
+      oninput: (e) => { val = +e.target.value; out.textContent = `${val} %`; }, onchange: (e) => set(+e.target.value) });
+    return h('div', { class: 'stack tight' },
+      h('div', { class: 'row between' }, h('span', { class: 'a-label' }, label),
+        h('span', { class: 'tiny muted' }, kind === 'limit' ? t('Charges up to this level.') : t('Up to this level evcc charges at full power, solar or not.'))),
+      h('div', { class: 'b-stepper' },
+        button('', { ic: 'minus', onClick: () => set(val - 5), title: t('Decrease'), size: 'sm', disabled: noCar }), slider,
+        button('', { ic: 'plus', onClick: () => set(val + 5), title: t('Increase'), size: 'sm', disabled: noCar }), out),
+      noCar ? h('div', { class: 'tiny muted' }, t('No vehicle recognised by evcc at this wallbox.')) : null);
+  };
+  draw();
+  return box;
 }

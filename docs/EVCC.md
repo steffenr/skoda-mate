@@ -14,17 +14,25 @@ A kWh from your own PV costs you only the feed-in tariff you give up (often arou
 the full price (often around 30 ct). Without that distinction every home charge would be priced as grid power. evcc
 already measures exactly this, so Mate reads it instead of building its own inverter or meter integration.
 
-Everything else stays in evcc: charge modes, charging plans, battery control, the choice of wallbox and how
-it is driven. Use evcc's own interface for those.
+Everything else stays in evcc: charging plans, battery control, the choice of wallbox and how it is driven. Use evcc's
+own interface for those.
+
+The one thing Mate takes over as a small convenience is evcc's basic control: the three charge modes Off, Smart and
+Fast, and on the Control page the Target SoC and Min SoC. If Mate is already open and you want to switch to fast
+charging or charge a little further, you should not have to change to another app for that. A limit set at the
+wallbox also costs no Škoda request, unlike the car's own charge limit. Anything beyond that stays in evcc.
 
 ## What Mate uses
 
 | What | evcc endpoint | Purpose |
 |---|---|---|
 | Charging sessions | `GET /api/sessions` | Metered energy, price and solar share of each wallbox session, matched to Mate's charges |
-| State | `GET /api/state` | evcc's version, site name and `apiReady` (to confirm evcc answers and is ready), evcc's feed-in tariff and its vehicle list |
+| Loadpoint state | `GET /api/state` | evcc's version, site name and `apiReady` (to confirm evcc answers and is ready), the current charge mode, Target and Min SoC, whether the car is connected or charging, evcc's feed-in tariff and its vehicle list |
+| Charge mode | `POST /api/loadpoints/{id}/mode/{mode}` | The three basic modes, Off / Smart / Fast, on Overview and Control |
+| Target SoC | `POST /api/loadpoints/{id}/limitsoc/{soc}` | evcc's charge limit for the current session (Control); once the car is unplugged evcc falls back to the vehicle's own limit |
+| Min SoC | `POST /api/vehicles/{name}/minsoc/{soc}` | The evcc vehicle's minimum, charged at full power even without sun (Control) |
 
-That is the whole list. Both are local read requests that evcc answers without a login. Mate never calls an endpoint
+That is the whole list. All five are local requests that evcc answers without a login. Mate never calls an endpoint
 that needs evcc's admin password: it cannot read or change evcc's configuration, devices, tariffs, logs or backups.
 
 ## Setting it up
@@ -50,15 +58,20 @@ evcc's remote access (via evcc.cloud) is not needed: Mate talks to evcc on the l
   value and the rest the home price.
 - DC charges and charges marked Public never get an evcc price. A cost entered by hand always wins; evcc's metered
   price comes before a flat rate set on the home place (Places).
+- The charge-mode buttons on Overview and Control act on the wallbox your car is at, as evcc sees it. If it is at none
+  of evcc's wallboxes, there are no buttons.
+- Target SoC and Min SoC (Control only) are sliders in 5 % steps with − and + buttons. There is no "Set" button: the
+  value goes to evcc once it has settled for a moment. Min SoC needs the vehicle evcc recognises at the wallbox.
 - If evcc cannot be reached, the prices from the last good sync stay and Settings shows the error.
 
 ## Off means off
 
 evcc support is an optional module (`skoda_mate/evcc.py`). While it is not set up, none of it is visible or active:
-no solar share, no feed-in tariff, and every charge is priced from your tariff alone. Switching it off removes the
-evcc figures from all charges.
+no solar share, no feed-in tariff, no charge-mode buttons, and every charge is priced from your tariff alone.
+Switching it off removes the evcc figures from all charges.
 
 ## Security
 
-Mate only reads from evcc. The browser never talks to evcc directly, only to Mate, and Mate's evcc endpoints sit
-behind the dashboard login.
+evcc lets any device on your network switch its charge mode; that is how evcc is designed. Mate does not widen that:
+the browser never talks to evcc directly, only to Mate, and Mate's evcc endpoints sit behind the dashboard login. Each
+mode or SoC change made through Mate is recorded in the car's event log.

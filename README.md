@@ -271,8 +271,11 @@ wallbox, follows the PV surplus and meters every session. Škoda Mate uses that 
 meter or inverter integration, and it deliberately stops there. It does not rebuild evcc or mirror its features;
 evcc is a mature product, and its own interface remains the place for charging plans and everything else.
 
-What Mate takes from evcc is small: the sessions with their real price and solar share, and evcc's state. All of it
-uses local API requests that evcc answers without a login; Mate never calls anything that needs evcc's admin password. Set it up under
+What Mate takes from evcc is small: the sessions with their real price and solar share, and the loadpoint state. As a
+small convenience it also offers evcc's three basic charge modes (Off / Smart / Fast) on Overview and Control, plus
+Target SoC and Min SoC on Control, so a switch to fast charging does not mean changing apps while Mate is open. All of
+it uses local API requests that evcc answers without a login; Mate never calls anything that needs evcc's admin
+password. Set it up under
 **Settings → Solar charging (evcc)**; without it, none of this is visible and every charge is priced from your tariff.
 
 Details, the exact endpoints and how sessions are matched: [docs/EVCC.md](docs/EVCC.md).

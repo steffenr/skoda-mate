@@ -9,6 +9,7 @@ import * as f from '../lib/format.js';
 import { t, tx, tn, tEnum, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { kwhOrFloor, medianLossStat } from '../lib/floor.js';
+import { evccModeControl } from '../lib/evcc.js';
 
 // The cached profile decides, so a PHEV whose charging part is briefly disabled keeps its battery and plug cards.
 // Without a known profile the reported charging part decides, as before.
@@ -35,6 +36,10 @@ export default async function overview(root, ctx) {
   let fuelHistory = [];
   let parked = null;  // the last parked-loss answer; null (never answered, or failed) draws no card
   let parkedKey = '';
+  // evcc's charge mode (optional module): one element, kept across redraws and refreshed with them
+  const evccBox = h('div');
+  let evccOn = false;
+  const loadEvcc = async () => { const el = await evccModeControl(ctx); evccOn = !!el; if (el) mount(evccBox, el); };
 
   const state = (o) => {
     const s = o.snapshot || {};
@@ -186,19 +191,23 @@ export default async function overview(root, ctx) {
       : asyncButton(t('Start climate {temp} °C', { temp: f.num(cl?.target?.value ?? 21, 1) }), call('start_climate', { temperature: cl?.target?.value ?? 21, without_external_power: unplugged }), { ic: 'thermo' }));
     if (feat.ventilation?.available) quick.push(ventOn ? asyncButton(t('Stop ventilation'), call('stop_ventilation'), { ic: 'x', kind: 'danger' }) : asyncButton(t('Start ventilation'), call('start_ventilation'), { ic: 'fan' }));
     const unpluggedHint = unplugged && feat.charge_control?.available ? h('div', { class: 'small muted' }, icon('info', { size: 14 }), ' ', t('Plug in the car to start charging.')) : null;
-    const controls = card(t('Quick controls'), h('div', { class: 'stack' }, h('div', { class: 'row' }, ...quick), unpluggedHint,
+    const controls = card(t('Quick controls'), h('div', { class: 'stack' }, quick.length ? h('div', { class: 'row' }, ...quick) : null, unpluggedHint,
+      evccOn ? evccBox : null,
       h('div', { class: 'tiny muted' }, t('Škoda confirms commands with a short delay. More options under Control.'))), { ic: 'sliders' });
+    const hasControls = quick.length || evccOn;
 
-    mount(root, hero, stats, h('div', { class: 'grid split' }, chart, quick.length ? controls : posCard),
-      h('div', { class: 'grid g3' }, quick.length ? posCard : null, tripCard, chargeCard, parkedCard));
+    mount(root, hero, stats, h('div', { class: 'grid split' }, chart, hasControls ? controls : posCard),
+      h('div', { class: 'grid g3' }, hasControls ? posCard : null, tripCard, chargeCard, parkedCard));
   }
 
+  await loadEvcc();
   await draw();
   // The car reports about every 20 minutes, so most ticks bring nothing new. Then the history and the parked-loss answer
   // are not asked again; the page only redraws now and then (every 4th tick, every tick while charging) because ages
   // ("reported 5 min ago") and the live charge estimate move with the clock.
   let quiet = 0;
   ctx.onTick(async (changed) => {
+    await loadEvcc();  // evcc is local and cheap: its charge mode stays current on every tick
     if (changed) { quiet = 0; await draw(); return; }
     if (++quiet >= 4 || ctx.overview?.snapshot?.charging) { quiet = 0; render(); }
   });
