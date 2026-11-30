@@ -14,7 +14,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
 
-from . import automation, commands, messages, normalise, recorder, store
+from . import automation, commands, messages, normalise, profile, recorder, store
 from .budget import RequestBudget
 from .client import ApiError, RateInfo
 
@@ -115,6 +115,7 @@ class Poller:
         self._rate(r, res.rate)
         r.key_expires_at = res.key_expires_at or r.key_expires_at
         parsed = normalise.parse(res.data, self.utcnow())
+        prof = profile.refresh(self.conn, r.vid, parsed.sections, parsed.part_state, parsed.snapshot, parsed.snapshot["ts"])
         events = recorder.ingest(self.conn, r.vid, parsed.snapshot)
         store.save_sections(self.conn, r.vid, parsed.sections, parsed.snapshot["ts"])
         store.save_sections(self.conn, r.vid, {
@@ -134,7 +135,7 @@ class Poller:
         r.next_poll = self.clock() + (active if r.active else idle)
         if self.publisher:
             try:
-                self.publisher.publish_state(vin, parsed.snapshot, parsed.sections)
+                self.publisher.publish_state(vin, parsed.snapshot, parsed.sections, profile=profile.as_dict(prof))
             except Exception:  # an MQTT hiccup must never stop polling
                 _LOG.exception("MQTT publish failed")
         self._emit(r, events)  # after the state, so a consumer of an event sees the car as it is now

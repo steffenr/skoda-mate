@@ -1,6 +1,6 @@
 import json
 
-from skoda_mate import recorder, schema
+from skoda_mate import profile, recorder, schema
 
 
 def make(kwh=77.0):
@@ -247,7 +247,7 @@ def test_trip_without_battery_capacity_has_no_energy():
     recorder.ingest(conn, vid, snap(t(8, 10), 88, in_motion=True, mileage_km=1005))
     recorder.ingest(conn, vid, snap(t(8, 30), 80, in_motion=False, mileage_km=1030))
     tr = conn.execute("SELECT * FROM trips").fetchone()
-    assert tr["distance_km"] == 30 and tr["energy_kwh"] is None and tr["energy_basis"] is None
+    assert tr["distance_km"] == 30 and tr["energy_kwh"] is None and tr["energy_basis"] == "none"
     conn.execute("INSERT INTO settings(key,value) VALUES('battery_kwh','60')")
     assert recorder.battery_kwh(conn, vid) == 60.0
 
@@ -266,6 +266,67 @@ def test_duplicate_trips_from_the_old_importer_are_removed_once_and_notes_surviv
     assert schema.dedupe_trips(conn) == 0  # idempotent
     schema.migrate(conn)  # and it runs on every start without touching clean data
     assert conn.execute("SELECT COUNT(*) FROM trips").fetchone()[0] == 3
+
+
+# ------------------------------------------------------------------ fuel and PHEV
+
+def _phev(make_kwh=13.0, tank=45.0):
+    conn, vid = make(make_kwh)
+    profile.refresh(conn, vid,
+                    {'fuel': {'car_type': 'HYBRID', 'primary': {'engine_type': 'ELECTRIC'},
+                              'secondary': {'engine_type': 'GASOLINE'}}},
+                    {'charging': 'present', 'fuelStatus': 'present'}, {}, t(7))
+    conn.execute('UPDATE vehicles SET tank_capacity=?, fuel_price=? WHERE id=?', (tank, 1.8, vid))
+    conn.commit()
+    return conn, vid
+
+
+def _drive(conn, vid, soc0, soc1, fuel0, fuel1, km=110.0):
+    recorder.ingest(conn, vid, snap(t(8), soc0, fuel_pct=fuel0, in_motion=False, mileage_km=1000,
+                                    lat=50.0, lon=8.0, address='Home'))
+    recorder.ingest(conn, vid, snap(t(8, 10), soc0, fuel_pct=fuel0, in_motion=True, mileage_km=1000))
+    recorder.ingest(conn, vid, snap(t(9), soc1, fuel_pct=fuel1, in_motion=False, mileage_km=1000 + km,
+                                    lat=50.1, lon=8.1, address='Work'))
+
+
+def _last_trip(conn):
+    return conn.execute('SELECT * FROM trips WHERE ended_at IS NOT NULL ORDER BY id DESC LIMIT 1').fetchone()
+
+
+def test_phev_mixed_trip_has_both_energy_values():
+    conn, vid = _phev()
+    _drive(conn, vid, 70, 55, 60, 48)
+    tr = _last_trip(conn)
+    assert tr['fuel_l'] == 5.4
+    assert tr['fuel_l_100km'] == 4.91
+    assert tr['energy_kwh'] == 1.95
+    assert tr['energy_basis'] == 'mixed'
+
+
+def test_fuel_only_trip_is_not_zero_kwh():
+    conn, vid = _phev()
+    _drive(conn, vid, 70, 70, 60, 48)
+    tr = _last_trip(conn)
+    assert tr['energy_kwh'] is None
+    assert tr['fuel_l'] == 5.4
+    assert tr['energy_basis'] == 'fuel'
+
+
+def test_phev_never_uses_global_battery_default():
+    conn, vid = _phev(make_kwh=None)
+    conn.execute("INSERT INTO settings(key,value) VALUES('battery_kwh','77')")
+    _drive(conn, vid, 70, 50, 60, 60)
+    tr = _last_trip(conn)
+    assert tr['energy_kwh'] is None
+    assert tr['energy_basis'] != 'soc_delta'
+
+
+def test_refuel_does_not_create_negative_fuel():
+    conn, vid = _phev()
+    _drive(conn, vid, 70, 70, 40, 55)
+    tr = _last_trip(conn)
+    assert tr['fuel_l'] is None
+    assert tr['energy_basis'] == 'none'
 
 
 def test_migration_adds_columns_to_an_old_database(tmp_path):

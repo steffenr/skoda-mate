@@ -13,7 +13,7 @@ import json
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import automation, places
+from . import automation, places, profile
 from .store import set_setting
 
 MAX_GAP_H = 1.0  # never integrate power over a longer hole than this
@@ -55,15 +55,31 @@ def upsert_vehicle(conn, vin: str, name=None, model=None, battery_kwh=None) -> i
 
 
 def battery_kwh(conn, vid: int) -> float | None:
-    """Usable capacity: the API does not report it, so it is user-set (vehicle row, else global setting)."""
+    """Usable capacity: the API does not report it, so it is user-set (vehicle row, else global setting).
+
+    The global default is a BEV convenience. A PHEV, HEV or ICE must set its own capacity: a 77 kWh
+    default would turn a 15 % PHEV drop into 11.55 kWh. Unknown profiles keep the old fallback so a
+    database that has not been polled since the upgrade still behaves as before."""
     r = conn.execute("SELECT battery_kwh FROM vehicles WHERE id=?", (vid,)).fetchone()
     if r and r["battery_kwh"]:
         return float(r["battery_kwh"])
+    if profile.load(conn, vid).drivetrain not in ("bev", "unknown"):
+        return None
     s = conn.execute("SELECT value FROM settings WHERE key='battery_kwh'").fetchone()
     try:
         return float(s["value"]) if s else None
     except (TypeError, ValueError):
         return None
+
+
+def tank_capacity(conn, vid: int) -> float | None:
+    r = conn.execute("SELECT tank_capacity FROM vehicles WHERE id=?", (vid,)).fetchone()
+    return float(r["tank_capacity"]) if r and r["tank_capacity"] else None
+
+
+def fuel_price(conn, vid: int) -> float | None:
+    r = conn.execute("SELECT fuel_price FROM vehicles WHERE id=?", (vid,)).fetchone()
+    return float(r["fuel_price"]) if r and r["fuel_price"] is not None else None
 
 
 def last_snapshot(conn, vehicle_id: int):
@@ -491,31 +507,47 @@ def _finish(conn, vid, trip_id, s, *, start_iso, end_iso, km, odo_start, start_s
             conn.execute("DELETE FROM trips WHERE id=?", (trip_id,))
         return
     minutes = max(1, round((_dt(end_iso) - _dt(start_iso)).total_seconds() / 60))
+    p = profile.load(conn, vid)
     kwh = battery_kwh(conn, vid)
     end_soc = s.get("soc")
-    energy = basis = None
-    if kwh and start_soc is not None and end_soc is not None and start_soc >= end_soc:
-        energy, basis = round((start_soc - end_soc) * kwh / 100, 2), "soc_delta"
+    end_fuel = s.get("fuel_pct")
+    energy = fuel = None
+    if (p.can_charge or p.drivetrain == "unknown") and kwh and start_soc is not None and end_soc is not None and start_soc > end_soc:
+        energy = round((start_soc - end_soc) * kwh / 100, 2)
+    tank = tank_capacity(conn, vid)
+    if p.has_fuel and tank and start_fuel is not None and end_fuel is not None and km and km >= 2:
+        drop = start_fuel - end_fuel
+        if drop > 0:  # a refuel is not negative consumption
+            fuel = round(drop / 100 * tank, 2)
+    if energy is not None and fuel is not None:
+        basis = "mixed"
+    elif energy is not None:
+        basis = "soc_delta"
+    elif fuel is not None:
+        basis = "fuel"
+    else:
+        basis = "none"
     per100 = round(energy / km * 100, 1) if energy is not None and km and km >= 2 else None
+    fuel_per100 = round(fuel / km * 100, 2) if fuel is not None and km and km >= 2 else None
     route = [{"lat": start[1], "lon": start[2], "place": start[0], "soc": start_soc},
              {"lat": s.get("lat"), "lon": s.get("lon"), "place": s.get("address"), "soc": end_soc}]
     route = [p for p in route if p["lat"] is not None and p["lon"] is not None]
     start_place = places.match(conn, start[1], start[2])
     end_place = places.match(conn, s.get("lat"), s.get("lon"))
     links = (start_place["id"] if start_place else None, end_place["id"] if end_place else None)
-    vals = (end_iso, km, minutes, round(km / minutes * 60, 1) if km else None, per100, energy, basis, end_soc,
-            s.get("fuel_pct"), s.get("address"), s.get("lat"), s.get("lon"), s.get("mileage_km"), json.dumps(route), approx)
+    vals = (end_iso, km, minutes, round(km / minutes * 60, 1) if km else None, per100, fuel_per100, energy, fuel, basis,
+            end_soc, end_fuel, s.get("address"), s.get("lat"), s.get("lon"), s.get("mileage_km"), json.dumps(route), approx)
     if trip_id is not None:
         conn.execute(
-            "UPDATE trips SET ended_at=?,distance_km=?,duration_min=?,avg_speed_kmh=?,avg_kwh_100km=?,energy_kwh=?,"
-            "energy_basis=?,end_soc=?,end_fuel_pct=?,end_place=?,end_lat=?,end_lon=?,odo_end=?,route_json=?,approx=?,"
-            "start_geofence_id=?,end_geofence_id=? WHERE id=?",
+            "UPDATE trips SET ended_at=?,distance_km=?,duration_min=?,avg_speed_kmh=?,avg_kwh_100km=?,fuel_l_100km=?,"
+            "energy_kwh=?,fuel_l=?,energy_basis=?,end_soc=?,end_fuel_pct=?,end_place=?,end_lat=?,end_lon=?,odo_end=?,"
+            "route_json=?,approx=?,start_geofence_id=?,end_geofence_id=? WHERE id=?",
             (*vals, *links, trip_id))
     else:
         conn.execute(
-            "INSERT INTO trips(ended_at,distance_km,duration_min,avg_speed_kmh,avg_kwh_100km,energy_kwh,energy_basis,end_soc,"
-            "end_fuel_pct,end_place,end_lat,end_lon,odo_end,route_json,approx,vehicle_id,cloud_id,started_at,odo_start,"
-            "start_soc,start_fuel_pct,start_place,start_lat,start_lon,start_geofence_id,end_geofence_id) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO trips(ended_at,distance_km,duration_min,avg_speed_kmh,avg_kwh_100km,fuel_l_100km,energy_kwh,"
+            "fuel_l,energy_basis,end_soc,end_fuel_pct,end_place,end_lat,end_lon,odo_end,route_json,approx,vehicle_id,"
+            "cloud_id,started_at,odo_start,start_soc,start_fuel_pct,start_place,start_lat,start_lon,start_geofence_id,"
+            "end_geofence_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (*vals, vid, f"odo-{start_iso}", start_iso, odo_start, start_soc, start_fuel, start[0], start[1], start[2], *links))
     _event(conn, vid, end_iso, "trip_end", f"{km:.1f} km" if km is not None else None)

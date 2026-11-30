@@ -43,6 +43,23 @@ def test_one_poll_is_one_request_and_stores_everything():
     assert st["key_expires_at"] == "2027-06-01T00:00:00Z" and st["budget"]["used"] == 1 and st["active"] is True
 
 
+class Publisher:
+    def __init__(self):
+        self.calls = []
+
+    def publish_state(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+
+
+def test_a_poll_publishes_the_profile_with_the_state():
+    p, api, conn, clock, vid = setup()
+    p.publisher = Publisher()
+    assert run(p.poll(VIN))["ok"]
+    args, kwargs = p.publisher.calls[-1]
+    assert args[0] == VIN and kwargs["profile"]["drivetrain"] == "bev"
+    assert kwargs["profile"]["can_charge"] is True and kwargs["profile"]["has_fuel"] is False
+
+
 def test_intervals_active_vs_idle_and_user_overrides():
     p, api, conn, clock, vid = setup()
     run(p.poll(VIN))  # charging -> active
