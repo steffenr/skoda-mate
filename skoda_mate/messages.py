@@ -220,6 +220,7 @@ API_NO_VEHICLE = Template("No vehicle with that VIN is reachable with this key."
 API_ERROR = Template("Škoda API error {status}")
 API_ERROR_DETAIL = Template("Škoda API error {status}: {detail}")
 BUDGET_NEXT_SLOT = Template("Request limit reached; next slot in {seconds} s")
+READING_NOT_SAVED = Template("Mate could not save the car's reading ({error}).")
 
 # ------------------------------------------------------------------ MQTT connection
 MQTT_CONNECTED = Template("Connected to the broker.")

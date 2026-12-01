@@ -135,6 +135,29 @@ def test_transient_errors_back_off_exponentially_and_recover():
     assert run(p.poll(VIN))["ok"] and p.rt[VIN].backoff == 60 and p.rt[VIN].last_error is None
 
 
+def test_a_reading_that_cannot_be_saved_backs_off_and_keeps_nothing_half_saved(monkeypatch):
+    """Regression: an exception after the request (parse, profile, recorder, save) escaped to run(), next_poll stayed
+    in the past and the loop asked Škoda again every second until the polling budget was gone, showing no error."""
+    p, api, conn, clock, vid = setup()
+
+    def broken(*_a, **_k):
+        raise KeyError("odd field")
+
+    monkeypatch.setattr(store, "save_sections", broken)  # after recorder.ingest has written the snapshot
+    r = run(p.poll(VIN))
+    rt = p.rt[VIN]
+    assert r["ok"] is False and r["kind"] == "processing" and len(api.calls) == 1
+    assert rt.next_poll == clock.t + 120 and rt.failures == 1 and "odd field" in rt.last_error
+    assert rt.error_kind == "processing" and p.status(VIN)["error_i18n"]["params"]["error"]
+    assert conn.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0] == 0  # rolled back, not saved later
+    assert conn.execute("SELECT COUNT(*) FROM api_calls").fetchone()[0] == 1  # the request itself still counts
+    clock.t += 1
+    assert run(p.tick()) == 0 and len(api.calls) == 1  # no second request a second later
+    monkeypatch.undo()
+    clock.t += 120
+    assert run(p.tick()) == 1 and rt.last_error is None and rt.failures == 0 and rt.backoff == 60
+
+
 def test_network_error_does_not_consume_quota():
     p, api, conn, clock, vid = setup([ApiError(0, "network", "no route")])
     run(p.poll(VIN))

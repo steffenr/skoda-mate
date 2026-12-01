@@ -111,6 +111,7 @@
   "Longitude": {"files":["features.py"]},
   "Longitude must be between -180 and 180.": {"files":["messages.py"]},
   "Maps, events, exports, backup": {"files":["features.py"]},
+  "Mate could not save the car's reading ({error}).": {"files":["messages.py"]},
   "Mate stopped while sending.": {"files":["messages.py"]},
   "Maximum AC current": {"files":["features.py"]},
   "Measured while Mate sees the car charging; otherwise inferred from the battery level rising between trips or readings (marked “inferred”).": {"files":["features.py"]},

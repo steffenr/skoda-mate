@@ -106,25 +106,31 @@ class Poller:
             res = await self.api.get_vehicle(vin)
         except ApiError as e:
             out = self._failed(r, e, now, "get_vehicle")
-            r.failures += 1  # readings only: a refused command says nothing about whether the car can be read
-            if r.failures == automation.POLL_FAILURES:
-                self._emit(r, [{"event": "poll.failed", "at": self.utcnow(),
-                                "data": {"failures": r.failures, "kind": e.kind, "error": r.last_error}}])
+            self._reading_failed(r, e.kind)
             return out
         store.log_call(self.conn, r.vid, now, "get_vehicle", True)
         self._rate(r, res.rate)
         r.key_expires_at = res.key_expires_at or r.key_expires_at
-        parsed = normalise.parse(res.data, self.utcnow())
-        prof = profile.refresh(self.conn, r.vid, parsed.sections, parsed.part_state, parsed.snapshot, parsed.snapshot["ts"])
-        events = recorder.ingest(self.conn, r.vid, parsed.snapshot)
-        store.save_sections(self.conn, r.vid, parsed.sections, parsed.snapshot["ts"])
-        store.save_sections(self.conn, r.vid, {
-            "operations": {"list": parsed.operations, "params": parsed.operation_params}, "part_state": parsed.part_state, "api_errors": {"list": parsed.errors},
-            "raw": res.data}, parsed.snapshot["ts"])
-        info = parsed.sections.get("info") or {}
-        if info.get("name"):
-            recorder.upsert_vehicle(self.conn, vin, info["name"])
-        self.conn.commit()
+        try:
+            with store.transaction(self.conn):  # all of the reading or none of it, nothing from other threads in between
+                parsed = normalise.parse(res.data, self.utcnow())
+                prof = profile.refresh(self.conn, r.vid, parsed.sections, parsed.part_state, parsed.snapshot, parsed.snapshot["ts"])
+                events = recorder.ingest(self.conn, r.vid, parsed.snapshot)
+                store.save_sections(self.conn, r.vid, parsed.sections, parsed.snapshot["ts"])
+                store.save_sections(self.conn, r.vid, {
+                    "operations": {"list": parsed.operations, "params": parsed.operation_params}, "part_state": parsed.part_state, "api_errors": {"list": parsed.errors},
+                    "raw": res.data}, parsed.snapshot["ts"])
+                info = parsed.sections.get("info") or {}
+                if info.get("name"):
+                    recorder.upsert_vehicle(self.conn, vin, info["name"])
+        except Exception as e:  # without this the loop would ask Škoda again every second, showing no error
+            _LOG.exception("could not save the reading of %s", vin)
+            why = messages.READING_NOT_SAVED(error=f"{type(e).__name__}: {e}"[:200])
+            r.last_error, r.last_error_i18n, r.error_kind = str(why), messages.i18n(why), "processing"
+            r.backoff = min(r.backoff * 2, MAX_BACKOFF_S)
+            r.next_poll = self.clock() + r.backoff
+            self._reading_failed(r, "processing")
+            return {"ok": False, "kind": "processing", "error": r.last_error, "error_i18n": r.last_error_i18n, "retryable": True}
         r.operations, r.part_state, r.api_errors = parsed.operations, parsed.part_state, parsed.errors
         r.operation_params = parsed.operation_params
         r.captured_at, r.last_ok, r.last_poll_at = parsed.captured_at, parsed.snapshot["ts"], now
@@ -140,6 +146,13 @@ class Poller:
                 _LOG.exception("MQTT publish failed")
         self._emit(r, events)  # after the state, so a consumer of an event sees the car as it is now
         return {"ok": True, "captured_at": parsed.captured_at, "active": r.active}
+
+    def _reading_failed(self, r: Runtime, kind: str | None) -> None:
+        """Readings only: a refused command says nothing about whether the car can be read."""
+        r.failures += 1
+        if r.failures == automation.POLL_FAILURES:
+            self._emit(r, [{"event": "poll.failed", "at": self.utcnow(),
+                            "data": {"failures": r.failures, "kind": kind, "error": r.last_error}}])
 
     def _emit(self, r: Runtime, events: list[dict]) -> None:
         if events and self.on_events:
