@@ -45,7 +45,7 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Login, setup wizard | First-run setup, dashboard login, encrypted API key | Done |
 | Diagnostics bundle, raw data | System page, redacted download, raw viewer | Done |
 | Backup / export | Database backup, CSV exports (trips in the app's importable layout) | Done |
-| Demo mode | `DEMO=1`; `DEMO_CARS=3` adds a PHEV and a diesel car to the BEV | Done |
+| Demo mode | `DEMO=1`; `DEMO_CARS=3` adds a PHEV and a diesel car to the BEV. No login and no network requests: webhooks send nothing, evcc and MQTT cannot be set up | Done |
 | Languages | Fifteen: Catalan, Czech, Danish, Dutch, English, Finnish, French, German, Hungarian, Italian, Norwegian, Spanish, Swedish, Turkish, Ukrainian (leapmotor-mate has 9) | Partly |
 | Capabilities overview | Capabilities page: every operation and field, this car's support | Done (new) |
 

@@ -45,6 +45,9 @@ that needs evcc's admin password: it cannot read or change evcc's configuration,
 
 evcc's remote access (via evcc.cloud) is not needed: Mate talks to evcc on the local network.
 
+Demo mode (`DEMO=1`) makes no network requests, so evcc cannot be set up there: saving the settings, syncing and
+changing the charge mode or a SoC are refused ("Demo mode sends nothing over the network.").
+
 ## How it works
 
 - Every 5 minutes Mate first reads evcc's state. Only an answer that carries evcc's version counts as evcc, and only

@@ -309,5 +309,9 @@ mosquitto_sub -h 192.168.1.10 -u skoda_mate -P '<password>' -t 'skoda_mate/#' -v
 
 ## Trying it without Home Assistant
 
+Demo mode (`DEMO=1`) makes no network requests, so it cannot connect to a broker: saving the MQTT settings and
+**Test connection** are refused ("Demo mode sends nothing over the network."). Use a real installation with the
+broker below instead.
+
 `scripts/minibroker.py` is a tiny MQTT broker for testing (user `mate`, password `secret`): `python scripts/minibroker.py 1883 18831`.
 Point Mate at `127.0.0.1:1883` and watch what is published with the admin port: `echo DUMP | nc 127.0.0.1 18831`.

@@ -90,6 +90,9 @@ handled and ignore a second one.
 - Disabling a webhook drops what was still waiting, so old events are not sent when you enable it again.
 - Each webhook has its own queue: a receiver that hangs does not hold up the others.
 - The delivery log is kept for **30 days**.
+- **Demo mode (`DEMO=1`) sends nothing.** Webhooks can be added, edited and deleted to try the forms, but no delivery
+  is sent and **Send test** is refused ("Demo mode sends nothing over the network."). The example webhook comes with
+  one failed test in its delivery log, so you can see how the log looks.
 
 ## Home Assistant example
 
