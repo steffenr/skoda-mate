@@ -111,12 +111,16 @@ async function loadSettings() {
 }
 
 async function loadOverview() {
-  if (!S.vid) return null;
-  S.overview = await api.get(`/api/vehicles/${S.vid}/overview`);
+  const vid = S.vid;
+  if (!vid) return null;
+  const o = await api.get(`/api/vehicles/${vid}/overview`);
+  // A late answer for the car the user just switched away from must not show up as the new car's data.
+  if (vid === S.vid) S.overview = o;
   return S.overview;
 }
 
 function makeCtx(params, query) {
+  const seq = S.seq;
   return {
     api, vid: S.vid, vin: S.overview?.vehicle.vin, params, query, nav, toast, t, f,
     get overview() { return S.overview; }, get settings() { return S.settings; },
@@ -124,7 +128,8 @@ function makeCtx(params, query) {
     refresh: async () => { await loadOverview(); paintHeader(); paintBanners(); return S.overview; },
     // the sidebar, the header and the banners all show translated text: repaint them, not only at the next tick
     reloadSettings: async () => { await loadSettings(); paintShell(); paintHeader(); paintBanners(); },
-    onTick: (fn) => { S.ticks.add(fn); },
+    // A page still loading when the user moved on must not leave its handler in the next page's set.
+    onTick: (fn) => { if (seq === S.seq) S.ticks.add(fn); },
     setTitle: (s) => { document.title = `${s} · Škoda Mate`; },
   };
 }
@@ -187,13 +192,20 @@ function paintHeader() {
       info?.license_plate ? h('span', { class: 'plate' }, info.license_plate) : null),
     h('div', { class: 'status', title: health.tip }, h('i', { class: ['dot', health.kind, health.kind === 'bad' ? 'pulse' : ''] }), h('span', null, statusLine(o))));
   const b = o?.poller?.budget;
-  const pickSel = S.vehicles.length > 1 ? h('select', { 'aria-label': t('Switch car'), onchange: (e) => { S.vid = +e.target.value; localStorage.setItem('vid', S.vid); boot(true); } },
+  const pickSel = S.vehicles.length > 1 ? h('select', { 'aria-label': t('Switch car'), onchange: (e) => {
+    // the previous car's data and page handlers go at once, before the new car's overview arrives
+    S.vid = +e.target.value; S.overview = null; S.ticks.clear();
+    try { localStorage.setItem('vid', S.vid); } catch { /* storage blocked: the choice lasts for this tab */ }
+    boot(true);
+  } },
     ...S.vehicles.map((x) => h('option', { value: x.id, selected: x.id === S.vid }, (x.name || x.vin) + (x.active === false ? ' (' + t('history only') + ')' : '')))) : null;
   // a visible pill (car icon + name + chevron), so switching cars is discoverable
   const pick = pickSel ? h('label', { class: 'carpick', title: t('Switch car') }, icon('car', { size: 16 }), pickSel, icon('down', { size: 14 })) : null;
   const refreshBtn = asyncButton(t('Refresh now'), async () => {
     const r = await api.post(`/api/vehicles/${S.vid}/refresh`);
-    await loadOverview(); paintHeader(); paintBanners(); S.ticks.forEach((fn) => fn());
+    await loadOverview(); paintHeader(); paintBanners();
+    // the user asked for a fresh reading: every page reloads as after a tick that brought news
+    S.ticks.forEach((fn) => { try { fn(true); } catch (e) { console.error(e); } });
     if (r.ok) toast(t('Updated from Škoda'), 'good');
     else toast(tx(r) || t('Could not refresh'), 'bad');
   }, { ic: 'refresh', size: 'sm', title: t('Reads the car once (uses 1 of your 20 requests per hour)') });
@@ -343,7 +355,8 @@ async function boot(again = false) {
   try {
     const [vehicles, health] = await Promise.all([api.get('/api/vehicles'), fetch('/health').then((r) => r.json())]);
     S.vehicles = vehicles; S.version = health.version;
-    const saved = +localStorage.getItem('vid');
+    let saved = S.vid;  // after a switch of car: the car just picked, even when storage is blocked
+    if (!again) { try { saved = +localStorage.getItem('vid'); } catch { /* storage blocked: the first car */ } }
     S.vid = (vehicles.find((v) => v.id === saved) || vehicles[0])?.id ?? null;
     if (!again) await loadSettings();
     await loadOverview();
