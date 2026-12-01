@@ -1,6 +1,8 @@
 import threading
 
-from skoda_mate import recorder, schema
+import pytest
+
+from skoda_mate import recorder, schema, store
 
 
 def test_one_connection_survives_concurrent_threads():
@@ -46,3 +48,57 @@ def test_results_are_fully_fetched_and_support_the_row_api():
     assert [r["value"] for r in conn.execute("SELECT value FROM settings ORDER BY key")] == ["1", "2"]
     assert conn.execute("INSERT INTO settings(key,value) VALUES('c','3')").lastrowid
     assert conn.execute("SELECT 1 WHERE 0").fetchone() is None
+
+
+def test_transaction_commits_together_or_not_at_all():
+    conn = schema.connect(":memory:")
+    with store.transaction(conn):
+        conn.execute("INSERT INTO settings(key,value) VALUES('a','1')")
+        conn.execute("INSERT INTO settings(key,value) VALUES('b','2')")
+    with pytest.raises(RuntimeError), store.transaction(conn):
+        conn.execute("INSERT INTO settings(key,value) VALUES('c','3')")
+        raise RuntimeError("half way")
+    assert [r["key"] for r in conn.execute("SELECT key FROM settings ORDER BY key")] == ["a", "b"]
+
+
+def test_transaction_keeps_other_threads_out_until_it_is_done():
+    """Regression: another thread's rollback (a refused place, a failed import) threw away the poller's unsaved
+    reading, and the poller's commit saved half an import. Nothing from another thread may run in between."""
+    conn = schema.connect(":memory:")
+    inside, seen = threading.Event(), []
+
+    def other():
+        if not inside.wait(timeout=5):
+            return
+        conn.execute("INSERT INTO settings(key,value) VALUES('other','x')")
+        conn.rollback()  # e.g. places.create refusing a second Home
+        seen.append("other done")
+
+    t = threading.Thread(target=other, daemon=True)
+    t.start()
+    try:
+        with store.transaction(conn):
+            conn.execute("INSERT INTO settings(key,value) VALUES('mine','1')")
+            inside.set()
+            t.join(timeout=0.2)
+            assert t.is_alive() and seen == []  # the other thread waits for the lock
+    finally:
+        inside.set()
+    t.join(timeout=5)
+    assert seen == ["other done"]
+    assert [r["key"] for r in conn.execute("SELECT key FROM settings")] == ["mine"]
+
+
+def test_a_commit_inside_a_transaction_waits_for_its_end():
+    """recorder.ingest and friends commit on their own; inside a transaction that must not save half of it."""
+    conn = schema.connect(":memory:")
+    with pytest.raises(RuntimeError), store.transaction(conn):
+        conn.execute("INSERT INTO settings(key,value) VALUES('a','1')")
+        store.set_setting(conn, "b", "2")  # commits by itself outside a transaction
+        with store.transaction(conn):  # nested blocks join the outer one
+            conn.execute("INSERT INTO settings(key,value) VALUES('c','3')")
+        raise RuntimeError("the reading could not be saved")
+    assert conn.execute("SELECT COUNT(*) FROM settings").fetchone()[0] == 0
+    store.set_setting(conn, "d", "4")  # outside again: commits at once
+    conn.rollback()
+    assert [r["key"] for r in conn.execute("SELECT key FROM settings")] == ["d"]

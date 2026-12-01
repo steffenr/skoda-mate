@@ -8,10 +8,9 @@ constants below) or is None when no repair exists.
 from __future__ import annotations
 
 import json
-from contextlib import nullcontext
 from datetime import datetime, timedelta
 
-from . import activity, merge, messages, recorder
+from . import activity, merge, messages, recorder, store
 
 # Repair action names (the allowlist of the fix endpoint is built from the same constants).
 CLOSE_OPEN_TRIPS = "close_open_trips"
@@ -357,27 +356,15 @@ _FIXES = {
 }
 
 
-def _atomic(conn):
-    """Hold the connection's lock for a whole repair or review: SafeConnection locks per statement, so without this
-    another thread (the poller) could write between the repair's statements and its event row. `nullcontext` for a
-    plain sqlite3 connection, which has no lock of its own."""
-    return conn.locked() if hasattr(conn, "locked") else nullcontext()
-
-
 def fix(conn, vid: int, action: str, now_iso: str) -> dict:
     """Run one repair for one vehicle and log it. Raises ValueError("Unknown action.") for anything outside ACTIONS."""
     if action not in _FIXES:
         raise ValueError(messages.QUALITY_UNKNOWN_ACTION)
     run, message = _FIXES[action]
-    with _atomic(conn):
-        try:
-            changed = run(conn, vid, now_iso)
-            conn.execute("INSERT INTO events(vehicle_id,at,kind,detail) VALUES(?,?,?,?)",
-                         (vid, now_iso, "quality_fix", f"{action}:{changed}"))
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+    with store.transaction(conn):  # the repair and its event row together, nothing from the poller in between
+        changed = run(conn, vid, now_iso)
+        conn.execute("INSERT INTO events(vehicle_id,at,kind,detail) VALUES(?,?,?,?)",
+                     (vid, now_iso, "quality_fix", f"{action}:{changed}"))
     return {"action": action, "changed": changed, "message": message.format(n=changed)}
 
 
@@ -386,13 +373,7 @@ def review(conn, vid: int, check: str, reviewed: bool, now_iso: str) -> dict:
     log it. `missing_sections` also stores the names missing now. Raises ValueError("Unknown check.") outside CHECKS."""
     if check not in CHECKS:
         raise ValueError(messages.QUALITY_UNKNOWN_CHECK)
-    with _atomic(conn):
-        _review(conn, vid, check, reviewed, now_iso)
-    return {"check": check, "reviewed_at": now_iso if reviewed else None}
-
-
-def _review(conn, vid: int, check: str, reviewed: bool, now_iso: str) -> None:
-    try:
+    with store.transaction(conn):
         if reviewed:
             detail = json.dumps(_missing_sections(conn, vid)) if check == "missing_sections" else None
             conn.execute("INSERT INTO quality_reviews(vehicle_id,check_id,reviewed_at,detail) VALUES(?,?,?,?) "
@@ -402,7 +383,4 @@ def _review(conn, vid: int, check: str, reviewed: bool, now_iso: str) -> None:
             conn.execute("DELETE FROM quality_reviews WHERE vehicle_id=? AND check_id=?", (vid, check))
         conn.execute("INSERT INTO events(vehicle_id,at,kind,detail) VALUES(?,?,?,?)",
                      (vid, now_iso, "quality_review", f"{check}:{'on' if reviewed else 'off'}"))
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+    return {"check": check, "reviewed_at": now_iso if reviewed else None}

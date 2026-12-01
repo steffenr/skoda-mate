@@ -2,7 +2,26 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import overload
+
+
+def transaction(conn):
+    """Several writes that belong together: commit them all, or roll all back if anything raises, with no other thread
+    in between and commits made by code called inside held until the end (SafeConnection.transaction). A plain
+    sqlite3 connection (some tests) gets the same commit-or-rollback without the lock."""
+    return conn.transaction() if hasattr(conn, "transaction") else _plain_transaction(conn)
+
+
+@contextmanager
+def _plain_transaction(conn) -> Iterator[None]:
+    try:
+        yield
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
 
 
 def save_sections(conn, vid: int, sections: dict, at: str) -> None:
@@ -12,18 +31,9 @@ def save_sections(conn, vid: int, sections: dict, at: str) -> None:
                      (vid, key, json.dumps(obj), at))
 
 
-def delete_section(conn, vid: int, key: str) -> None:
-    conn.execute("DELETE FROM vehicle_state WHERE vehicle_id=? AND key=?", (vid, key))
-
-
 def load_sections(conn, vid: int) -> dict:
     return {r["key"]: json.loads(r["json"]) for r in
             conn.execute("SELECT key,json FROM vehicle_state WHERE vehicle_id=?", (vid,))}
-
-
-def section_times(conn, vid: int) -> dict:
-    return {r["key"]: r["fetched_at"] for r in
-            conn.execute("SELECT key,fetched_at FROM vehicle_state WHERE vehicle_id=?", (vid,))}
 
 
 def log_call(conn, vid: int | None, at: float, endpoint: str, ok: bool, error: str | None = None) -> None:

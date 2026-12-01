@@ -200,6 +200,7 @@ class SafeConnection:
         self._c = sqlite3.connect(path, check_same_thread=False)
         self._c.row_factory = sqlite3.Row
         self._lock = threading.RLock()
+        self._depth = 0  # open transaction() blocks; only changed and read while holding the lock
 
     def execute(self, sql, params=()):
         with self._lock:
@@ -207,11 +208,22 @@ class SafeConnection:
             return _Result(cur.fetchall() if cur.description else [], cur.lastrowid, cur.description, cur.rowcount)
 
     @contextmanager
-    def locked(self):
-        """Hold the connection's lock across several statements (it is reentrant, so each one still takes it): nothing
-        from another thread runs in between. This is a lock, not a transaction: commit/rollback stay explicit."""
+    def transaction(self):
+        """Several statements as one unit: the lock is held throughout (it is reentrant, so each statement still takes
+        it), so no other thread runs in between. A commit() from code called inside waits for the end, where all of it
+        is committed at once; if anything raises, all of it is rolled back. Blocks may nest."""
         with self._lock:
-            yield
+            self._depth += 1
+            try:
+                yield
+            except BaseException:
+                self._depth -= 1
+                if not self._depth:
+                    self._c.rollback()
+                raise
+            self._depth -= 1
+            if not self._depth:
+                self._c.commit()
 
     def executescript(self, sql):
         with self._lock:
@@ -219,7 +231,8 @@ class SafeConnection:
 
     def commit(self):
         with self._lock:
-            self._c.commit()
+            if not self._depth:  # inside transaction(): its end commits
+                self._c.commit()
 
     def rollback(self):
         with self._lock:
