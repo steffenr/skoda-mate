@@ -154,7 +154,8 @@ export default async function trip(root, ctx) {
   const priceCard = eIn || fIn ? card(t('Price for this trip'), h('div', { class: 'stack' },
     eIn ? field(t('Home price per kWh'), eIn, priceHint('electric', x.electric_price_from)) : null,
     fIn ? field(t('Fuel price per {unit}', { unit: fuelUnit }), fIn, priceHint('fuel', x.fuel_price_from)) : null,
-    h('div', { class: 'row tight' }, savePrice, basis.electric === 'manual' || basis.fuel === 'manual' ? useDated : null)), { ic: 'coin' }) : null;
+    h('div', { class: 'row tight' }, savePrice, basis.electric === 'manual' || basis.fuel === 'manual' ? useDated : null)),
+  { ic: 'coin', actions: h('a', { class: 'btn sm', href: '#/prices' }, t('Price history')) }) : null;
 
   // ---- charges during the trip
   const during = x.charge_during || [];

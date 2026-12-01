@@ -3,7 +3,7 @@
 // geofence of its own, so GET /api/places feeds the card and POST /api/vehicles/{vid}/home-here moves it.
 import { h, mount } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
-import { asyncButton, banner, button, card, field, toast } from '../lib/ui.js';
+import { asyncButton, banner, button, card, confirmDialog, field, modal, seg, table, toast } from '../lib/ui.js';
 import * as f from '../lib/format.js';
 import { t, tn, N_ } from '../i18n.js';
 
@@ -17,8 +17,12 @@ const ROWS = [
 const FEEDIN = { key: 'feedin', ic: 'sun', tone: 'good', title: N_('Feed-in tariff (home solar)'), sub: N_('What a solar kWh charged at home costs: the feed-in tariff you give up') };
 const EXAMPLE_KWH = 30;
 const FUEL_LABEL = { diesel: N_('Diesel'), petrol: N_('Gasoline'), cng: N_('Cng'), lpg: N_('Lpg') };
+const KIND_LABEL = { home_kwh: N_('Home'), public_ac_kwh: N_('Public AC'), public_dc_kwh: N_('Public DC'), fuel: N_('Fuel') };
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const fail = (msg) => { throw new Error(msg); };
+// A date input is a local calendar day. Convert it through local noon so a DST change cannot move it to the day before.
+const utcOfLocalDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12).toISOString(); };
+const localDateOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** The currency symbol for an ISO code in the current language ("€"), or the code itself. */
 function symbolOf(code) {
@@ -27,13 +31,15 @@ function symbolOf(code) {
 
 export default async function prices(root, ctx) {
   ctx.setTitle(t('Prices'));
-  let S, placeList;
+  let S, placeList, P;
   try {
-    [S, placeList] = await Promise.all([
+    [S, placeList, P] = await Promise.all([
       ctx.api.get('/api/settings'),
       ctx.api.get(`/api/places?tz_offset=${new Date().getTimezoneOffset()}`),
+      ctx.api.get(`/api/prices?vid=${ctx.vid}`),
     ]);
   } catch (e) { mount(root, banner('bad', `${t('Could not load the prices')}: ${e.message}`)); return; }
+  let history = P?.history || [];
   const tf = S.tariff || {};
   const p = ctx.overview?.profile || {};
   const unknown = !p.drivetrain || p.drivetrain === 'unknown';
@@ -127,6 +133,53 @@ export default async function prices(root, ctx) {
     ...(canCharge ? [] : [h('div', { class: 'pr-currency' }, field(t('Currency'), els.currency))]),
     fuelRow), { ic: 'fuel' }) : null;
 
+  // ---- the timeline: which price applied when. Newest first; a change applies from its date until the next.
+  const tableMoney = (v) => f.money(v, String(tf.currency || 'EUR'));
+  const perUnit = (r) => r.price == null ? '–' : r.kind === 'fuel'
+    ? t('{price} per {unit}', { price: tableMoney(r.price), unit: fuelUnit })
+    : t('{price} per kWh', { price: tableMoney(r.price) });
+  const onlyPoint = (r) => history.filter((x) => x.kind === r.kind).length <= 1;
+  function pointDialog(row) {
+    const editing = !!row;
+    let kind = row?.kind || (canCharge ? 'home_kwh' : 'fuel');
+    const priceIn = h('input', { type: 'number', min: '0', max: kind === 'fuel' ? '100' : '1000', step: '0.001', inputmode: 'decimal', value: row?.price != null ? String(row.price) : '' });
+    const dateIn = h('input', { type: 'date', min: '2000-01-01', max: localDateOf(new Date(Date.now() + 730 * 864e5).toISOString()), value: localDateOf(row?.valid_from || new Date().toISOString()) });
+    const options = canCharge ? [['home_kwh', t('Home')], ['public_ac_kwh', t('Public AC')], ['public_dc_kwh', t('Public DC')]] : [];
+    if (hasFuel) options.push(['fuel', t('Fuel')]);
+    const kindField = editing ? field(t('What'), h('div', null, t(KIND_LABEL[kind]))) : field(t('What'), seg(options, kind, (v) => { kind = v; priceIn.max = v === 'fuel' ? '100' : '1000'; }, t('What')));
+    const closeDialog = modal(editing ? t('Edit a price change') : t('Add a price change'),
+      h('div', { class: 'stack' }, kindField, field(t('Date'), dateIn), field(t('Price'), priceIn)),
+      (close) => [button(t('Cancel'), { onClick: close }), asyncButton(t('Save price'), async () => {
+        const price = priceIn.value === '' ? null : num(priceIn.value);
+        const body = { price, valid_from: utcOfLocalDate(dateIn.value) };
+        if (editing) await ctx.api.put(`/api/prices/history/${row.id}`, body);
+        else await ctx.api.post('/api/prices/history', { ...body, kind, vehicle_id: kind === 'fuel' ? ctx.vid : null });
+        close();
+        toast(t('Price saved'), 'good');
+        await ctx.refresh();
+        prices(root, ctx);
+      }, { kind: 'primary', ic: 'check' })]);
+    return closeDialog;
+  }
+  const editPoint = (r) => button('', { ic: 'edit', size: 'sm', title: t('Edit'), onClick: () => pointDialog(r) });
+  const deletePoint = (r) => asyncButton('', async () => {
+    if (!await confirmDialog(t('Delete this price change?'), t('Past trips and charges at this date recalculate with the point before it.'), { confirmLabel: t('Delete'), danger: true })) return;
+    await ctx.api.del(`/api/prices/history/${r.id}`);
+    toast(t('Price change deleted'), 'good');
+    await ctx.refresh();
+    prices(root, ctx);
+  }, { ic: 'trash', size: 'sm', title: onlyPoint(r) ? t('The last price of a kind cannot be deleted.') : t('Delete'), disabled: onlyPoint(r) });
+  const historyCard = (canCharge || hasFuel) ? card(t('Price history'), h('div', { class: 'stack' },
+    h('div', { class: 'row between' },
+      h('div', { class: 'small muted' }, t('Newest first. A price applies from its date until the next change.')),
+      button(t('Add a price change'), { ic: 'plus', onClick: () => pointDialog(null) })),
+    table([
+      { label: t('Date'), render: (r) => f.date(r.valid_from) },
+      { label: t('What'), render: (r) => t(KIND_LABEL[r.kind]) },
+      { label: t('Price'), render: perUnit, num: true },
+      { label: '', cls: 'actions', render: (r) => h('div', { class: 'row tight' }, editPoint(r), deletePoint(r)) },
+    ], history, { label: t('Price history') })), { ic: 'clock' }) : null;
+
   // ---- home place: edited on its own page, so this card only summarizes it and links there
   let home = (placeList?.items || []).find((p) => p.kind === 'home') || null;
   const homeBox = h('div');
@@ -192,8 +245,9 @@ export default async function prices(root, ctx) {
   mount(root,
     h('div', { class: 'stack' }, h('h1', null, t('Prices')),
       canCharge ? h('p', { class: 'muted' }, t('Set what each kWh costs, so Mate can price your charges.')) : null),
-    canCharge ? banner('info', t('Changes recalculate the cost of every charge and trip without a manual price, including past ones. A price you set by hand on a charge always wins.')) : null,
-    canCharge ? pricesCard : null, fuelCard, canCharge ? placeCard : null, bar);
+    canCharge ? banner('info', t('Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.'), ' ',
+      h('a', { href: '#/prices', onclick: (e) => { e.preventDefault(); historyCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, t('Price history'))) : null,
+    canCharge ? pricesCard : null, fuelCard, historyCard, canCharge ? placeCard : null, bar);
   if (canCharge) drawHome();
   syncExamples(); syncBar();
 }
