@@ -242,6 +242,10 @@ def record_tariff_changes(conn, old: dict, new: dict, at: str | None = None) -> 
 
 
 def set_fuel_price(conn, vid: int, price: float | None, at: str | None = None) -> None:
+    """Record a fuel price change. A save "now" that keeps the price in effect records nothing: the Prices page sends
+    the field with every save, and a silent point would cut a later fix to an older point short."""
+    if at is None and effective(conn, "fuel", vehicle_id=vid)[0] == price:
+        return
     record(conn, "fuel", price, at=at, vehicle_id=vid)
     sync_current(conn, "fuel", vid)
 

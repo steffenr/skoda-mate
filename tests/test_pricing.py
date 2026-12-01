@@ -124,6 +124,20 @@ def test_set_fuel_price_records_the_change_and_a_clearing_null(conn):
     assert conn.execute("SELECT fuel_price FROM vehicles WHERE id=?", (vid,)).fetchone()[0] is None
 
 
+def test_saving_an_unchanged_fuel_price_records_no_point(conn):
+    """Regression: every save on the Prices page sent fuel_price and recorded a point dated now, even when only the
+    electricity price changed. A later fix to an older point then stopped at that silent point, and an empty field
+    on a car without any fuel price wrote a NULL point that left its whole history unpriced."""
+    vid = _vehicle(conn, "VIN")
+    pricing.set_fuel_price(conn, vid, None)  # empty field, no fuel price yet: nothing to record
+    assert pricing.history(conn, "fuel", vehicle_id=vid) == []
+    pricing.set_fuel_price(conn, vid, 1.70, at="2026-01-01T00:00:00+00:00")
+    pricing.set_fuel_price(conn, vid, 1.70)  # a Prices save that changed something else
+    assert [p["price"] for p in pricing.history(conn, "fuel", vehicle_id=vid)] == [1.70]
+    pricing.set_fuel_price(conn, vid, 1.80)  # a real change still counts
+    assert [p["price"] for p in pricing.history(conn, "fuel", vehicle_id=vid)] == [1.70, 1.80]
+
+
 def test_sync_current_ignores_a_future_point(conn):
     pricing.record(conn, "home_kwh", 0.30, at="2026-01-01T00:00:00+00:00")
     future = pricing.add_point(conn, "home_kwh", 0.60, "2099-01-01T00:00:00+00:00")
