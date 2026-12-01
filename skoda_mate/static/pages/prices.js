@@ -20,8 +20,9 @@ const FUEL_LABEL = { diesel: N_('Diesel'), petrol: N_('Gasoline'), cng: N_('Cng'
 const KIND_LABEL = { home_kwh: N_('Home'), public_ac_kwh: N_('Public AC'), public_dc_kwh: N_('Public DC'), fuel: N_('Fuel') };
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const fail = (msg) => { throw new Error(msg); };
-// A date input is a local calendar day. Convert it through local noon so a DST change cannot move it to the day before.
-const utcOfLocalDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12).toISOString(); };
+// A date input is a local calendar day, and the point takes effect at the start of that day locally: noon would miss
+// that morning's trips. new Date(y, m - 1, d) normalizes a midnight that a DST jump skips to the first existing hour.
+const utcOfLocalDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toISOString(); };
 const localDateOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** The currency symbol for an ISO code in the current language ("€"), or the code itself. */
