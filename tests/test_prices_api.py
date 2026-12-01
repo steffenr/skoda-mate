@@ -37,3 +37,14 @@ def test_invalid_price_and_date_are_refused():
     assert c.post("/api/prices/history", json={"kind": "home_kwh", "price": 2000}).status_code == 400
     assert c.post("/api/prices/history", json={"kind": "home_kwh", "price": 0.4, "valid_from": "not-a-date"}).status_code == 400
     assert c.post("/api/prices/history", json={"kind": "nope", "price": 0.4}).status_code == 400
+
+
+def test_the_seeded_1970_point_can_be_edited_while_it_keeps_its_date():
+    c, _ = _app()
+    seed = next(p for p in c.get("/api/prices").json()["history"] if p["kind"] == "public_dc_kwh")
+    assert seed["valid_from"] == "1970-01-01T00:00:00+00:00"
+    r = c.put(f"/api/prices/history/{seed['id']}", json={"price": 0.69})  # what the dialog sends for an untouched date
+    assert r.status_code == 200 and r.json()["valid_from"] == seed["valid_from"]
+    assert c.get("/api/prices").json()["current"]["public_dc_kwh"] == 0.69
+    # Moving it to a new date is still range-checked.
+    assert c.put(f"/api/prices/history/{seed['id']}", json={"price": 0.69, "valid_from": "1990-01-01"}).status_code == 400

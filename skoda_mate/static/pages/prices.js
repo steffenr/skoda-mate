@@ -152,7 +152,9 @@ export default async function prices(root, ctx) {
       h('div', { class: 'stack' }, kindField, field(t('Date'), dateIn), field(t('Price'), priceIn)),
       (close) => [button(t('Cancel'), { onClick: close }), asyncButton(t('Save price'), async () => {
         const price = priceIn.value === '' ? null : num(priceIn.value);
-        const body = { price, valid_from: utcOfLocalDate(dateIn.value) };
+        // An untouched date keeps the stored instant: the 1970 seed (and a point saved with a time) stays as it is.
+        const sameDay = editing && dateIn.value === localDateOf(row.valid_from);
+        const body = sameDay ? { price } : { price, valid_from: utcOfLocalDate(dateIn.value) };
         if (editing) await ctx.api.put(`/api/prices/history/${row.id}`, body);
         else await ctx.api.post('/api/prices/history', { ...body, kind, vehicle_id: kind === 'fuel' ? ctx.vid : null });
         close();

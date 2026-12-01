@@ -27,7 +27,9 @@ class EditBody(BaseModel):
     valid_from: str | None = None
 
 
-def _validated(kind: str, price: float | None, valid_from: str | None, vehicle_id: int | None) -> tuple[float | None, str]:
+def _validated(kind: str, price: float | None, valid_from: str | None, vehicle_id: int | None,
+               keep: str | None = None) -> tuple[float | None, str]:
+    """`keep` is an edited point's stored date: keeping it skips the range check, so the EPOCH seed stays editable."""
     if kind not in pricing.KINDS:
         raise messages.UserError(400, messages.PRICE_KIND)
     if kind == "fuel" and vehicle_id is None:
@@ -46,7 +48,7 @@ def _validated(kind: str, price: float | None, valid_from: str | None, vehicle_i
         stamp = datetime.fromisoformat(at)
     except ValueError:
         raise messages.UserError(400, messages.PRICE_DATE) from None
-    if not FIRST_DAY <= stamp <= datetime.now(UTC) + LOOKAHEAD:
+    if at != keep and not FIRST_DAY <= stamp <= datetime.now(UTC) + LOOKAHEAD:
         raise messages.UserError(400, messages.PRICE_DATE)
     return price, at
 
@@ -85,7 +87,8 @@ def edit(point_id: int, body: EditBody, ctx: ContextDep):
     if row is None:
         raise HTTPException(404, "no such point")
     price = body.price if "price" in body.model_fields_set else row["price"]
-    price, at = _validated(row["kind"], price, body.valid_from or row["valid_from"], row["vehicle_id"])
+    price, at = _validated(row["kind"], price, body.valid_from or row["valid_from"], row["vehicle_id"],
+                           keep=row["valid_from"])
     return pricing.edit_point(ctx.conn, point_id, price, at)
 
 
