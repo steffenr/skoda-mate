@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from .. import evcc, messages
-from ..deps import ContextDep
+from ..deps import OFFLINE_IN_DEMO, ContextDep
 from ..presenters import rows
 from ..store import set_setting
 
@@ -34,7 +34,7 @@ def get_evcc(ctx: ContextDep):
     return _payload(ctx)
 
 
-@router.put("/api/evcc")
+@router.put("/api/evcc", dependencies=OFFLINE_IN_DEMO)
 async def put_evcc(body: EvccBody, ctx: ContextDep):
     try:
         new = evcc.clean_config(body.model_dump(exclude_unset=True))
@@ -56,7 +56,7 @@ async def put_evcc(body: EvccBody, ctx: ContextDep):
     return _payload(ctx)
 
 
-@router.post("/api/evcc/sync")
+@router.post("/api/evcc/sync", dependencies=OFFLINE_IN_DEMO)
 async def sync_evcc(ctx: ContextDep):
     if not evcc.load_config(ctx.conn)["enabled"]:
         raise messages.UserError(400, messages.EVCC_NOT_ENABLED)
@@ -77,7 +77,7 @@ async def get_loadpoint(ctx: ContextDep, vehicle_id: int | None = Query(None)):
     return await evcc.loadpoint(ctx.conn, vehicle_id, ctx.evcc.transport)
 
 
-@router.post("/api/evcc/loadpoint/mode")
+@router.post("/api/evcc/loadpoint/mode", dependencies=OFFLINE_IN_DEMO)
 async def post_mode(body: ModeBody, ctx: ContextDep):
     name = f"evcc_mode_{body.mode}" if body.mode in evcc.MODES else "evcc_mode"  # the log only ever holds a known mode
     return await _send(ctx, body.vehicle_id, name,
@@ -90,7 +90,7 @@ class SocBody(BaseModel):
     vehicle_id: int | None = None
 
 
-@router.post("/api/evcc/loadpoint/soc")
+@router.post("/api/evcc/loadpoint/soc", dependencies=OFFLINE_IN_DEMO)
 async def post_soc(body: SocBody, ctx: ContextDep):
     """Ziel-SoC or Min-SoC at the car's loadpoint, sent straight to evcc (no Škoda request)."""
     name = f"evcc_{body.kind}_soc:{body.soc:g}" if body.kind in evcc.SOC_RANGE else f"evcc_{body.kind}_soc"

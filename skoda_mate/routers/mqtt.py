@@ -6,7 +6,7 @@ import asyncio
 from fastapi import APIRouter
 
 from .. import ha_mqtt, messages, mqtt_config
-from ..deps import ContextDep
+from ..deps import OFFLINE_IN_DEMO, ContextDep
 
 router = APIRouter(prefix="/api/settings/mqtt")
 
@@ -16,7 +16,7 @@ async def mqtt_get(ctx: ContextDep):
     return ctx.cloud.mqtt_payload()
 
 
-@router.put("")
+@router.put("", dependencies=OFFLINE_IN_DEMO)
 async def mqtt_put(body: dict, ctx: ContextDep):
     try:
         mqtt_config.save(ctx.conn, ctx.box, body)
@@ -26,7 +26,7 @@ async def mqtt_put(body: dict, ctx: ContextDep):
     return ctx.cloud.mqtt_payload()
 
 
-@router.post("/test")
+@router.post("/test", dependencies=OFFLINE_IN_DEMO)
 async def mqtt_test(body: dict, ctx: ContextDep):
     """Try the values on the form without saving or changing anything. A blank password means the stored one, but only
     for the broker it was stored for (otherwise a changed address would hand it to any host)."""

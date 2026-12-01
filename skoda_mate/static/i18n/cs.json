@@ -382,6 +382,7 @@
  "Deliveries": "Doručení",
  "Demo": "Demo",
  "Demo mode": "Demo režim",
+ "Demo mode sends nothing over the network.": "Demo režim nic neposílá po síti.",
  "Demo mode: no account needed. Start without DEMO=1 to connect your car.": "Demo režim: není potřeba účet. Spusť bez DEMO=1 a připoj svoje auto.",
  "Demo mode: this is a fictional car. Nothing is sent to Škoda.": "Demo režim: tohle je fiktivní auto. Do Škody se nic neposílá.",
  "Departure": "Odjezd",

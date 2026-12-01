@@ -382,6 +382,7 @@
  "Deliveries": "Доставлення",
  "Demo": "Демо",
  "Demo mode": "Деморежим",
+ "Demo mode sends nothing over the network.": "Деморежим нічого не надсилає мережею.",
  "Demo mode: no account needed. Start without DEMO=1 to connect your car.": "Деморежим: обліковий запис не потрібен. Запусти без DEMO=1, щоб підключити своє авто.",
  "Demo mode: this is a fictional car. Nothing is sent to Škoda.": "Деморежим: це вигадане авто. Нічого не надсилається до Škoda.",
  "Departure": "Виїзд",

@@ -77,6 +77,8 @@ def setup_login(body: SetupLoginBody, request: Request, ctx: ContextDep):
     """Create (first run; from a public address only with the setup code) or change the dashboard login (the guard
     demands a session, and this the current password: a borrowed, still signed-in browser must not be enough to take
     it over). Wrong codes and passwords count towards the same throttle as /api/login."""
+    if ctx.demo:  # no login to protect, and anyone could create one and lock everybody else out
+        raise messages.UserError(400, messages.DEMO_NO_ACCOUNT)
     ip = client_ip(request)
     if ctx.auth.locked(ip):
         raise HTTPException(429, "too many attempts")

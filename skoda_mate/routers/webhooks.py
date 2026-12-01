@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from fastapi import APIRouter
 
 from .. import automation, messages, store, webhooks
-from ..deps import ContextDep
+from ..deps import OFFLINE_IN_DEMO, ContextDep
 
 router = APIRouter(prefix="/api/webhooks")
 
@@ -70,7 +70,7 @@ def new_secret(webhook_id: int, ctx: ContextDep):
         return {"secret": webhooks.rotate(ctx.conn, ctx.box, webhook_id)}
 
 
-@router.post("/{webhook_id}/test")
+@router.post("/{webhook_id}/test", dependencies=OFFLINE_IN_DEMO)
 async def send_test(webhook_id: int, ctx: ContextDep):
     with _answering():
         return await ctx.cloud.webhooks.send_test(webhook_id)

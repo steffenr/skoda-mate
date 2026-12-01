@@ -382,6 +382,7 @@
  "Deliveries": "Leveringer",
  "Demo": "Demo",
  "Demo mode": "Demotilstand",
+ "Demo mode sends nothing over the network.": "Demotilstand sender intet over netværket.",
  "Demo mode: no account needed. Start without DEMO=1 to connect your car.": "Demotilstand: Du behøver ingen konto. Start uden DEMO=1 for at forbinde din bil.",
  "Demo mode: this is a fictional car. Nothing is sent to Škoda.": "Demotilstand: Det er en opdigtet bil. Intet sendes til Škoda.",
  "Departure": "Afrejse",

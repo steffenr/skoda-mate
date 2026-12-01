@@ -71,6 +71,7 @@
   "Could not set up the connection: {error}": {"files":["messages.py"]},
   "Create the dashboard login first.": {"files":["messages.py"]},
   "Date must be between 2000-01-01 and two years from now.": {"files":["messages.py"]},
+  "Demo mode sends nothing over the network.": {"files":["messages.py"]},
   "Demo mode: no account needed. Start without DEMO=1 to connect your car.": {"files":["messages.py"]},
   "Derived from the odometer and the parked/driving state, or imported from the MyŠkoda app's trip export. Times are accurate to the poll interval for derived trips.": {"files":["features.py"]},
   "Disabled for this car (consent, licence or workshop mode)": {"files":["features.py"]},

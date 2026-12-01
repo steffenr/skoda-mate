@@ -61,8 +61,9 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
         if cfg.demo and ctx.poller is None:
             _start_demo(ctx)
         await ctx.cloud.start_saved(api_factory)
-        ours = ctx.cloud.webhooks.start()  # also resumes what was still waiting at the last stop
-        if not cfg.demo:  # demo mode makes no network requests
+        # demo mode makes no network requests: no webhook deliveries and no evcc
+        ours = not cfg.demo and ctx.cloud.webhooks.start()  # also resumes what was still waiting at the last stop
+        if not cfg.demo:
             ctx.evcc.start()
         yield
         await ctx.evcc.stop()

@@ -382,6 +382,7 @@
  "Deliveries": "Gönderimler",
  "Demo": "Demo",
  "Demo mode": "Demo modu",
+ "Demo mode sends nothing over the network.": "Demo modu ağ üzerinden hiçbir şey göndermez.",
  "Demo mode: no account needed. Start without DEMO=1 to connect your car.": "Demo modu: hesap gerekmez. Aracını bağlamak için DEMO=1 olmadan başlat.",
  "Demo mode: this is a fictional car. Nothing is sent to Škoda.": "Demo modu: bu hayali bir araç. Škoda'ya hiçbir şey gönderilmez.",
  "Departure": "Kalkış",

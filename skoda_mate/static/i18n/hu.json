@@ -382,6 +382,7 @@
  "Deliveries": "Kézbesítések",
  "Demo": "Demó",
  "Demo mode": "Demó mód",
+ "Demo mode sends nothing over the network.": "A demó mód semmit sem küld a hálózaton.",
  "Demo mode: no account needed. Start without DEMO=1 to connect your car.": "Demó mód: nem kell fiók. Indítsd DEMO=1 nélkül az autód csatlakoztatásához.",
  "Demo mode: this is a fictional car. Nothing is sent to Škoda.": "Demó mód: ez egy kitalált autó. Semmi nem megy a Škoda-hoz.",
  "Departure": "Indulás",

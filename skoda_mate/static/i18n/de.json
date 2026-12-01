@@ -382,6 +382,7 @@
  "Deliveries": "Zustellungen",
  "Demo": "Demo",
  "Demo mode": "Demo-Modus",
+ "Demo mode sends nothing over the network.": "Der Demo-Modus sendet nichts übers Netzwerk.",
  "Demo mode: no account needed. Start without DEMO=1 to connect your car.": "Demo-Modus: Es ist kein Konto nötig. Starte ohne DEMO=1, um dein Auto zu verbinden.",
  "Demo mode: this is a fictional car. Nothing is sent to Škoda.": "Demo-Modus: Das ist ein fiktives Auto. Es wird nichts an Škoda gesendet.",
  "Departure": "Abfahrt",

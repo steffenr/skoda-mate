@@ -382,6 +382,7 @@
  "Deliveries": "Toimitukset",
  "Demo": "Demo",
  "Demo mode": "Demotila",
+ "Demo mode sends nothing over the network.": "Demotila ei lähetä mitään verkon kautta.",
  "Demo mode: no account needed. Start without DEMO=1 to connect your car.": "Demotila: tiliä ei tarvita. Yhdistä autosi käynnistämällä ilman asetusta DEMO=1.",
  "Demo mode: this is a fictional car. Nothing is sent to Škoda.": "Demotila: tämä on kuvitteellinen auto. Škodalle ei lähetetä mitään.",
  "Departure": "Lähtö",

@@ -20,6 +20,32 @@ def test_the_demo_has_one_disabled_webhook_so_automation_is_visible():
     assert [(h["enabled"], h["url"]) for h in hooks] == [(False, "http://homeassistant.local:8123/api/webhook/skoda-mate")]
 
 
+def test_demo_reaches_no_other_machine_and_takes_no_login():
+    """Regression: the demo has no login, so anyone could create one (locking everyone else out) or point the demo
+    webhook, evcc or the MQTT test at any address, though the demo promises no network requests."""
+    with demo_client() as c:
+        seeded = c.get("/api/webhooks").json()["webhooks"][0]
+        hook = seeded["id"]
+        vid = c.get("/api/vehicles").json()[0]["id"]
+        far = "http://169.254.169.254"
+        for method, path, body in (
+                ("post", f"/api/webhooks/{hook}/test", None),
+                ("put", "/api/evcc", {"enabled": True, "url": far}),
+                ("post", "/api/evcc/sync", None),
+                ("post", "/api/evcc/loadpoint/mode", {"mode": "pv", "vehicle_id": vid}),
+                ("post", "/api/evcc/loadpoint/soc", {"kind": "limit", "soc": 80, "vehicle_id": vid}),
+                ("put", "/api/settings/mqtt", {"enabled": True, "host": "169.254.169.254"}),
+                ("post", "/api/settings/mqtt/test", {"host": "169.254.169.254", "port": 1883})):
+            r = c.request(method, path, json=body)
+            assert r.status_code == 400 and r.json()["detail"] == "Demo mode sends nothing over the network.", path
+        r = c.post("/api/setup/login", json={"email": "someone@example.com", "password": "pw-123456"})
+        assert r.status_code == 400 and "no account needed" in r.json()["detail"]
+        assert c.get("/api/vehicles").status_code == 200  # nobody was locked out
+        assert c.app.state.ctx.cloud.webhooks._task is None  # no delivery worker either
+        form = {"name": seeded["name"], "url": seeded["url"], "events": seeded["events"], "enabled": True}
+        assert c.put(f"/api/webhooks/{hook}", json=form).status_code == 200  # trying the forms still works
+
+
 def test_demo_mode_needs_no_login_or_account_and_has_history():
     with demo_client() as c:
         assert c.get("/").status_code == 200  # straight to the dashboard
