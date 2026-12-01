@@ -19,7 +19,8 @@ const WORDS = { PERMANENT: 'Permanent', OFF: 'Off', REDUCED: 'Reduced', MAXIMUM:
 export default async function battery(root, ctx) {
   ctx.setTitle(t('Battery'));
   const base = `/api/vehicles/${ctx.vid}`;
-  let hours = +(sessionStorage.getItem('b-battery-hours') || 168);
+  let hours = 168;
+  try { hours = +(sessionStorage.getItem('b-battery-hours') || 168); } catch { /* storage blocked: the default range */ }
   if (!RANGES.some(([v]) => v === hours)) hours = 168;
   let data = null, seq = 0;
   const chartBox = h('div', null, loading());
