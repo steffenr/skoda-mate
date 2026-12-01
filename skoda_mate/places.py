@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import sqlite3
 from bisect import bisect_right
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 
-from . import costs, messages, pricing
+from . import costs, messages, pricing, store
 
 KINDS = ("home", "work", "place")
 MIN_RADIUS_M = 20
@@ -160,24 +162,28 @@ def create(conn, data: dict) -> dict:
     kind = str(data.get("kind") or "place")
     radius = data.get("radius_m")
     radius = 150 if radius is None else int(radius)
-    try:
+    # a refusal rolls back only this place, never another thread's writes
+    with _one_home(), store.transaction(conn):
         cur = conn.execute(
             "INSERT INTO geofences(name,kind,lat,lon,radius_m,color,price_kwh,price_minute,session_fee,free) "
             "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (name, kind, float(data["lat"]), float(data["lon"]), radius, data.get("color"), data.get("price_kwh"),
              data.get("price_minute"), data.get("session_fee"), int(bool(data.get("free")))))
+        assign_all(conn)
+        place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (cur.lastrowid,)).fetchone())
+        _mirror_home(conn, place)
+    return _summary(conn, place)
+
+
+@contextmanager
+def _one_home() -> Iterator[None]:
+    """The database's one-home rule as the dashboard's refusal."""
+    try:
+        yield
     except sqlite3.IntegrityError as e:
-        conn.rollback()
         if "geofences.kind" in str(e) or "idx_geofences_one_home" in str(e):
             raise PlaceConflict(messages.PLACE_ONE_HOME) from None
         raise
-    place_id = cur.lastrowid
-    conn.commit()
-    assign_all(conn)
-    place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (place_id,)).fetchone())
-    _mirror_home(conn, place)
-    conn.commit()
-    return _summary(conn, place)
 
 
 def update(conn, place_id: int, data: dict) -> dict:
@@ -209,18 +215,11 @@ def update(conn, place_id: int, data: dict) -> dict:
         changes["free"] = int(bool(data["free"]))
     sets = [f"{field}=?" for field in changes]
     sets.append("updated_at=strftime('%Y-%m-%dT%H:%M:%S+00:00','now')")
-    try:
+    with _one_home(), store.transaction(conn):
         conn.execute(f"UPDATE geofences SET {', '.join(sets)} WHERE id=?", (*changes.values(), place_id))
-    except sqlite3.IntegrityError as e:
-        conn.rollback()
-        if "geofences.kind" in str(e) or "idx_geofences_one_home" in str(e):
-            raise PlaceConflict(messages.PLACE_ONE_HOME) from None
-        raise
-    conn.commit()
-    assign_all(conn)
-    place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (place_id,)).fetchone())
-    _mirror_home(conn, place)
-    conn.commit()
+        assign_all(conn)
+        place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (place_id,)).fetchone())
+        _mirror_home(conn, place)
     return _summary(conn, place)
 
 
@@ -234,41 +233,36 @@ def delete(conn, place_id: int) -> dict[str, int]:
     trips = conn.execute("SELECT COUNT(*) FROM trips WHERE start_geofence_id=? OR end_geofence_id=?",
                          (place_id, place_id)).fetchone()[0]
     charges = conn.execute("SELECT COUNT(*) FROM charges WHERE geofence_id=?", (place_id,)).fetchone()[0]
-    try:
+    with store.transaction(conn):
         conn.execute("UPDATE charges SET geofence_id=NULL WHERE geofence_id=?", (place_id,))
         conn.execute("UPDATE trips SET start_geofence_id=NULL WHERE start_geofence_id=?", (place_id,))
         conn.execute("UPDATE trips SET end_geofence_id=NULL WHERE end_geofence_id=?", (place_id,))
         conn.execute("DELETE FROM geofences WHERE id=?", (place_id,))
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     return {"trips": trips, "charges": charges}
 
 
 def upsert_home(conn, lat: float, lon: float, radius_m: int | None = None, name: str = "Home") -> dict:
     """Move or resize the one home place, creating it (150 m) when none exists; never a second home."""
     radius = None if radius_m is None else _clamp_radius(radius_m)
-    home = conn.execute("SELECT id FROM geofences WHERE kind='home' ORDER BY id LIMIT 1").fetchone()
-    if home is None:
-        cur = conn.execute("INSERT INTO geofences(name,kind,lat,lon,radius_m) VALUES(?,?,?,?,?)",
-                           (str(name or "Home").strip(), "home", float(lat), float(lon),
-                            150 if radius is None else radius))
-        place_id = cur.lastrowid
-    else:
-        place_id = home["id"]
-        sets = ["lat=?", "lon=?", "updated_at=strftime('%Y-%m-%dT%H:%M:%S+00:00','now')"]
-        values: list = [float(lat), float(lon)]
-        if radius is not None:
-            sets.append("radius_m=?")
-            values.append(radius)
-        values.append(place_id)
-        conn.execute(f"UPDATE geofences SET {', '.join(sets)} WHERE id=?", values)
-    conn.commit()
-    assign_all(conn)
-    place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (place_id,)).fetchone())
-    _mirror_home(conn, place)
-    conn.commit()
+    with store.transaction(conn):
+        home = conn.execute("SELECT id FROM geofences WHERE kind='home' ORDER BY id LIMIT 1").fetchone()
+        if home is None:
+            cur = conn.execute("INSERT INTO geofences(name,kind,lat,lon,radius_m) VALUES(?,?,?,?,?)",
+                               (str(name or "Home").strip(), "home", float(lat), float(lon),
+                                150 if radius is None else radius))
+            place_id = cur.lastrowid
+        else:
+            place_id = home["id"]
+            sets = ["lat=?", "lon=?", "updated_at=strftime('%Y-%m-%dT%H:%M:%S+00:00','now')"]
+            values: list = [float(lat), float(lon)]
+            if radius is not None:
+                sets.append("radius_m=?")
+                values.append(radius)
+            values.append(place_id)
+            conn.execute(f"UPDATE geofences SET {', '.join(sets)} WHERE id=?", values)
+        assign_all(conn)
+        place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (place_id,)).fetchone())
+        _mirror_home(conn, place)
     return _summary(conn, place)
 
 
@@ -297,10 +291,11 @@ def detail(conn, place_id: int, now_iso: str, tz_offset: int = 0) -> dict | None
         "SELECT id, vehicle_id, ended_at FROM trips WHERE end_geofence_id=? AND ended_at IS NOT NULL "
         "ORDER BY ended_at, id", (place_id,))]
     starts = _trip_starts(conn, trips)
+    parsed = {vid: [_dt(start) for start in raw] for vid, raw in starts.items()}  # once, not once per visit
     visits = []
     for trip in trips:
         raw_starts = starts.get(trip["vehicle_id"], [])
-        departures = [_dt(start) for start in raw_starts]
+        departures = parsed.get(trip["vehicle_id"], [])
         index = bisect_right(departures, _dt(trip["ended_at"]))
         next_start = raw_starts[index] if index < len(raw_starts) else None
         left_at = None
