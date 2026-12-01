@@ -10,12 +10,6 @@ import { chargePlace, placeChip, typeChip } from './charges.js';
 
 // The demo's home place is stored as the English name; show it in the reader's language like the map and places pages.
 const displayName = (p) => (p.kind === 'home' && p.name === 'Home' ? t('Home') : p.name);
-const R = 6371000;
-const dist = (a, b, c, d) => {
-  const rad = Math.PI / 180, dLat = (c - a) * rad, dLon = (d - b) * rad;
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(x));
-};
 
 export default async function charge(root, ctx) {
   const id = +ctx.params[0];
