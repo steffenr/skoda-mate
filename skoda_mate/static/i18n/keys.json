@@ -1467,7 +1467,7 @@
   "WED": {"files":["pages/control.js"]},
   "Waiting": {"files":["lib/automation.js","lib/evcc.js"]},
   "Waiting for confirmation": {"files":["pages/control.js"]},
-  "Waiting for the car to confirm …": {"files":["pages/control.js"]},
+  "Waiting for the car to confirm …": {"files":["pages/control.js","pages/overview.js"]},
   "Waiting for the first reading from Škoda…": {"files":["app.js"]},
   "Waiting for the Škoda connection": {"files":["pages/settings.js"]},
   "Wall energy per 100 % SoC": {"files":["pages/battery.js"]},

@@ -11,6 +11,7 @@ import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { kwhOrFloor, medianLossStat } from '../lib/floor.js';
 import { evccModeControl } from '../lib/evcc.js';
 import { chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
+import { optimistic } from '../lib/optimistic.js';
 
 // The cached profile decides, so a PHEV whose charging part is briefly disabled keeps its battery and plug cards.
 // Without a known profile the reported charging part decides, as before.
@@ -37,6 +38,8 @@ export default async function overview(root, ctx) {
   let fuelHistory = [];
   let parked = null;  // the last parked-loss answer; null (never answered, or failed) draws no card
   let parkedKey = '';
+  // a quick control shows the state its command heads for until the car confirms it, as on Control (lib/optimistic.js)
+  const opt = optimistic();
   // evcc's charge mode (optional module): one element, kept across redraws and refreshed with them
   const evccBox = h('div');
   let evccOn = false, evccEl = null;
@@ -188,22 +191,33 @@ export default async function overview(root, ctx) {
       }) : empty(t('Not enough readings yet'), t('The chart fills in as Mate reads the car.'), 'trend'), { ic: 'fuel' }) : null;
 
     // --- quick controls
-    const feat = o.features, call = (name, params) => async () => {
+    // key/on: the toggle and the state the command heads for. The button flips at once, so a second press does not send
+    // the same command again while the car has not confirmed it yet.
+    const feat = o.features, call = (name, params, key, on) => async () => {
       const r = await ctx.api.post(`/api/vehicles/${ctx.vid}/command`, { name, params });
-      if (r.ok) { toast(t('Sent. The car confirms on the next reading.'), 'good'); await ctx.refresh(); } else toast(tx(r), 'bad');
+      if (!r.ok) { toast(tx(r), 'bad'); return; }
+      opt.set(key, on);
+      toast(t('Sent. The car confirms on the next reading.'), 'good');
+      render();
+      await ctx.refresh();
+      if (!left) render();
     };
     const quick = [];
     const unplugged = s.plug_connected === false || evccUnplugged;  // evcc may know before the car reports it
     const aux = ['HEATING_AUXILIARY', 'VENTILATION'].includes(cl?.state);
-    const climateOn = !!cl?.running && !aux, ventOn = !!cl?.running && cl?.state === 'VENTILATION';
+    const chargingOn = opt.isOn('charging', s.charging);
+    const climateOn = opt.isOn('climate', !!cl?.running && !aux), ventOn = opt.isOn('vent', !!cl?.running && cl?.state === 'VENTILATION');
     // one toggle per function; Start is disabled (with the reason in its tooltip) when the car cannot do it right now
-    if (feat.charge_control?.available) quick.push(s.charging ? asyncButton(t('Stop charging'), call('stop_charging'), { ic: 'stop', kind: 'danger' })
-      : asyncButton(t('Start charging'), call('start_charging'), { ic: 'play', kind: 'primary', disabled: unplugged, title: unplugged ? t('Plug in the car to start charging.') : undefined }));
-    if (feat.climate?.available) quick.push(climateOn ? asyncButton(t('Stop climate'), call('stop_climate'), { ic: 'x', kind: 'danger' })
-      : asyncButton(t('Start climate {temp} °C', { temp: f.num(cl?.target?.value ?? 21, 1) }), call('start_climate', { temperature: cl?.target?.value ?? 21, without_external_power: unplugged }), { ic: 'thermo' }));
-    if (feat.ventilation?.available) quick.push(ventOn ? asyncButton(t('Stop ventilation'), call('stop_ventilation'), { ic: 'x', kind: 'danger' }) : asyncButton(t('Start ventilation'), call('start_ventilation'), { ic: 'fan' }));
+    if (feat.charge_control?.available) quick.push(chargingOn ? asyncButton(t('Stop charging'), call('stop_charging', undefined, 'charging', false), { ic: 'stop', kind: 'danger' })
+      : asyncButton(t('Start charging'), call('start_charging', undefined, 'charging', true), { ic: 'play', kind: 'primary', disabled: unplugged, title: unplugged ? t('Plug in the car to start charging.') : undefined }));
+    if (feat.climate?.available) quick.push(climateOn ? asyncButton(t('Stop climate'), call('stop_climate', undefined, 'climate', false), { ic: 'x', kind: 'danger' })
+      : asyncButton(t('Start climate {temp} °C', { temp: f.num(cl?.target?.value ?? 21, 1) }), call('start_climate', { temperature: cl?.target?.value ?? 21, without_external_power: unplugged }, 'climate', true), { ic: 'thermo' }));
+    if (feat.ventilation?.available) quick.push(ventOn ? asyncButton(t('Stop ventilation'), call('stop_ventilation', undefined, 'vent', false), { ic: 'x', kind: 'danger' })
+      : asyncButton(t('Start ventilation'), call('start_ventilation', undefined, 'vent', true), { ic: 'fan' }));
     const unpluggedHint = unplugged && feat.charge_control?.available ? h('div', { class: 'small muted' }, icon('info', { size: 14 }), ' ', t('Plug in the car to start charging.')) : null;
-    const controls = card(t('Quick controls'), h('div', { class: 'stack' }, quick.length ? h('div', { class: 'row' }, ...quick) : null, unpluggedHint,
+    const waiting = ['charging', 'climate', 'vent'].some((k) => opt.pending(k))
+      ? h('div', { class: 'small muted' }, icon('clock', { size: 14 }), ' ', t('Waiting for the car to confirm …')) : null;
+    const controls = card(t('Quick controls'), h('div', { class: 'stack' }, quick.length ? h('div', { class: 'row' }, ...quick) : null, waiting, unpluggedHint,
       evccOn ? evccBox : null,
       h('div', { class: 'tiny muted' }, t('Škoda confirms commands with a short delay. More options under Control.'))), { ic: 'sliders' });
     const hasControls = quick.length || evccOn;

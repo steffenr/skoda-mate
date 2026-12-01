@@ -374,4 +374,28 @@ assert.equal(evccPausedAt({ ...lp, error: 'unreachable' }, chargeError), null, '
   assert.equal(show(atHome, lp, false, home), 'evcc', 'still connected: evcc\'s pause as before');
   assert.equal(show({ ...atHome, charge_state: 'CONNECT_CABLE' }, gone, false, home), 'car', 'the car already says so');
 }
+
+// ------------------------------------------------------------------ optimistic Start/Stop toggles (Overview, Control)
+{
+  const { optimistic, OPTIMISTIC_MS } = await import('../../skoda_mate/static/lib/optimistic.js');
+  let clock = 1000;
+  const o = optimistic(() => clock);
+  assert.equal(o.isOn('climate', false), false, 'no command: the car\'s state');
+  assert.equal(o.pending('climate'), false);
+  o.set('climate', true);
+  assert.equal(o.isOn('climate', false), true, 'right after Start the toggle shows Stop, so a second press does not start again');
+  assert.equal(o.pending('climate'), true, 'and says it waits for the car');
+  assert.equal(o.isOn('charging', false), false, 'other toggles are untouched');
+  clock += OPTIMISTIC_MS - 1;
+  assert.equal(o.isOn('climate', null), true, 'the guess holds until the window ends');
+  clock += 1;
+  assert.equal(o.isOn('climate', false), false, 'the car never confirmed: after 75 s its own state again');
+  assert.equal(o.pending('climate'), false);
+  o.set('vent', false);
+  assert.equal(o.isOn('vent', true), false, 'Stop shows Start at once');
+  assert.equal(o.isOn('vent', false), false, 'the car confirms: the guess goes');
+  assert.equal(o.pending('vent'), false);
+  assert.equal(o.isOn('vent', true), true, 'and a later report is shown as it is');
+  assert.equal(OPTIMISTIC_MS, 75000, 'the window Control has always used');
+}
 console.log('frontend unit checks OK');

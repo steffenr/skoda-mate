@@ -8,6 +8,7 @@ import { t, tx, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { evccModeControl } from '../lib/evcc.js';
 import { chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
+import { optimistic } from '../lib/optimistic.js';
 
 const CHARGE_STATE = {
   CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],
@@ -106,16 +107,8 @@ export default async function control(root, ctx) {
   }
   const reasonNote = () => null;  // unsupported controls are not shown at all, so there is nothing to explain here
 
-  // ---- Start/Stop as ONE toggle. The car confirms a command only with the next reading (~45 s), so right after a command is
-  // accepted the toggle already shows the state it is heading for, instead of an unchanged, tempting-to-press-again button.
-  const opt = {};
-  const setOpt = (key, on) => { opt[key] = { on, until: Date.now() + 75000 }; };
-  const isOn = (key, actual) => {
-    const o = opt[key];
-    if (!o) return !!actual;
-    if (o.on === !!actual || Date.now() >= o.until) { delete opt[key]; return !!actual; }
-    return o.on;
-  };
+  // ---- Start/Stop as ONE toggle that shows the state a command heads for until the car confirms it (lib/optimistic.js).
+  const { set: setOpt, isOn, pending: waiting } = optimistic();
   /** One button that is "Start X" while off and "Stop X" while on. `blocked` is a reason text: the start is disabled and says why. */
   function toggle({ key, on, start, stop, getStart, ic, blocked }) {
     const shown = isOn(key, on);
@@ -125,7 +118,7 @@ export default async function control(root, ctx) {
     if (!btn) return null;
     return h('div', { class: 'stack b-toggle' }, btn,
       !shown && blocked ? h('div', { class: 'small muted b-reason' }, icon('info', { size: 14 }), ' ', blocked) : null,
-      opt[key] ? h('div', { class: 'small muted' }, icon('clock', { size: 14 }), ' ', t('Waiting for the car to confirm …')) : null);
+      waiting(key) ? h('div', { class: 'small muted' }, icon('clock', { size: 14 }), ' ', t('Waiting for the car to confirm …')) : null);
   }
   const can = (...names) => names.some((n) => gate(n).ok);
 
