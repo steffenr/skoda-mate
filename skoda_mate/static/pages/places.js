@@ -5,6 +5,7 @@ import { icon } from '../lib/icons.js';
 import { asyncButton, banner, button, card, chip, confirmDialog, empty, field, loading, modal, toast } from '../lib/ui.js';
 import { mapView } from '../lib/mapview.js';
 import * as f from '../lib/format.js';
+import { isoDay, utcOfLocalDate } from '../lib/dates.js';
 import { t, tn, N_ } from '../i18n.js';
 import { api } from '../app.js';
 
@@ -24,6 +25,8 @@ const PRICE_FIELDS = [
 const kindName = (kind) => t(KINDS.find(([k]) => k === kind)?.[1] || 'Place');
 const radiusText = (m) => { const metres = m ?? 150; return f.km(metres / 1000, metres < 1000 ? 2 : 1); };
 const amount = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+// A place's rate as one comparable value: the form asks for a start date only when it changed.
+const rateOf = (src) => JSON.stringify([...PRICE_FIELDS.map(([key]) => (src.free ? null : amount(src[key]))), !!src.free]);
 
 function placeRow(p, onEdit) {
   const name = f.placeName(p);
@@ -79,8 +82,14 @@ export function placeForm({ place = null, point = null, draft: carried = null, h
     oninput: (e) => { draft.radius_m = e.target.value; } });
   for (const [key] of PRICE_FIELDS) {
     inputs[key] = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', value: draft[key],
-      oninput: (e) => { draft[key] = e.target.value; } });
+      oninput: (e) => { draft[key] = e.target.value; syncFrom(); } });
   }
+  // A changed rate applies from a date (default today): charges before it keep the rate they had.
+  const storedRate = rateOf(base);
+  const fromIn = h('input', { type: 'date', min: '2000-01-01', max: isoDay(new Date(Date.now() + 730 * 864e5)), value: isoDay(new Date()) });
+  const fromField = field(t('Price applies from'), fromIn, t('Charges before this date keep their old price.'));
+  const rateChanged = () => editing && rateOf(draft) !== storedRate;
+  function syncFrom() { fromField.hidden = !rateChanged(); }
   const kindInput = h('select', { onchange: (e) => { draft.kind = e.target.value; } },
     ...KINDS.map(([value, label]) => h('option', { value, disabled: value === 'home' && homeTaken }, t(label))));
   kindInput.value = draft.kind;
@@ -97,6 +106,7 @@ export function placeForm({ place = null, point = null, draft: carried = null, h
       if (draft.free) { inputs[key].value = ''; draft[key] = ''; }
     }
     freeHint.hidden = !draft.free;
+    syncFrom();
   }
   syncFree();
   const pointText = lat == null || lon == null ? t('No point chosen') : `${f.num(lat, 5)}, ${f.num(lon, 5)}`;
@@ -123,6 +133,7 @@ export function placeForm({ place = null, point = null, draft: carried = null, h
       field(t('Session fee'), inputs.session_fee)),
     h('label', { class: 'pl-check' }, freeBox, h('span', null, t('Free'))),
     freeHint,
+    fromField,
     lockedKind ? h('p', { class: 'tiny muted' }, t('Home cannot be deleted.')) : null);
 
   function placeBody() {
@@ -141,6 +152,10 @@ export function placeForm({ place = null, point = null, draft: carried = null, h
         if (value != null && !(value >= 0 && value <= max)) throw new Error(t(message));
         payload[key] = value;
       }
+    }
+    if (rateChanged()) {
+      if (!fromIn.value) throw new Error(t('Choose the date the new price applies from.'));
+      payload.price_from = utcOfLocalDate(fromIn.value);
     }
     return payload;
   }
