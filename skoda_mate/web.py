@@ -47,6 +47,7 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
     places.assign_all(conn)  # once per start: link rows stored before places existed (or before a place was moved)
     clear_when_off(conn)  # the evcc module's data exists only while evcc is set up
     pricing.ensure(conn, costs.load_tariff(conn))  # seed the timeline once, at EPOCH, from the current prices
+    pricing.catch_up(conn)  # a dated change whose day came while Mate was stopped
 
     ctx = AppContext(
         conn=conn, cfg=cfg, auth=login, box=box, cloud=Cloud(conn, box, cfg, poller), api_factory=api_factory,

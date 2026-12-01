@@ -16,7 +16,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import costs
+from . import costs, pricing
 from .auth import COOKIE, SESSION_TTL, Auth, from_private_network, new_setup_code, normalise_setup_code
 from .client import SkodaApi
 from .cloud import Cloud
@@ -67,6 +67,7 @@ class AppContext:
         return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
 
     def tariff(self) -> dict:
+        pricing.catch_up(self.conn)  # a dated change whose day has come becomes the current price
         return costs.load_tariff(self.conn)
 
     def spin_set(self) -> bool:

@@ -171,3 +171,23 @@ def test_trip_out_still_works_without_a_book():
     out = presenters.trip_out(t, {**costs.DEFAULT_TARIFF, "home_kwh": 0.30}, 1.80)
     assert out["price_basis"] == {"electric": "current", "fuel": "current"}
 
+
+
+def test_catch_up_moves_the_current_price_once_a_dated_change_has_begun(conn):
+    vid = _vehicle(conn, "VIN")
+    pricing.add_point(conn, "home_kwh", 0.30, "2026-01-01T00:00:00+00:00")
+    pricing.set_fuel_price(conn, vid, 1.70, at="2026-01-01T00:00:00+00:00")
+    # A change saved for a future day, whose day has now come: written without a sync, as it was when it was future.
+    pricing.record(conn, "home_kwh", 0.55, at="2026-02-01T00:00:00+00:00")
+    pricing.record(conn, "fuel", 1.95, at="2026-02-01T00:00:00+00:00", vehicle_id=vid)
+    assert costs.load_tariff(conn)["home_kwh"] == 0.30
+    pricing.catch_up(conn)
+    assert costs.load_tariff(conn)["home_kwh"] == 0.55
+    assert conn.execute("SELECT fuel_price FROM vehicles WHERE id=?", (vid,)).fetchone()[0] == 1.95
+
+
+def test_catch_up_leaves_a_future_change_alone(conn):
+    pricing.add_point(conn, "home_kwh", 0.30, "2026-01-01T00:00:00+00:00")
+    pricing.record(conn, "home_kwh", 0.60, at="2099-01-01T00:00:00+00:00")
+    pricing.catch_up(conn)
+    assert costs.load_tariff(conn)["home_kwh"] == 0.30

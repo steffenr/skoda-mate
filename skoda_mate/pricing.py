@@ -179,6 +179,19 @@ def sync_current(conn, kind: str, vehicle_id: int | None = None) -> float | None
     return value
 
 
+def catch_up(conn) -> None:
+    """Move the flat current prices to a dated point whose day has come. Writes only what differs."""
+    raw = json.loads(get_setting(conn, "tariff", "{}") or "{}")
+    for kind in ELECTRIC_KINDS:
+        value, source = effective(conn, kind)
+        if source == "history" and value is not None and raw.get(kind) != value:
+            sync_current(conn, kind)
+    for row in conn.execute("SELECT DISTINCT p.vehicle_id, v.fuel_price FROM price_history p "
+                            "JOIN vehicles v ON v.id = p.vehicle_id WHERE p.kind='fuel'").fetchall():
+        if effective(conn, "fuel", vehicle_id=row["vehicle_id"])[0] != row["fuel_price"]:
+            sync_current(conn, "fuel", row["vehicle_id"])
+
+
 def add_point(conn, kind: str, price: float | None, valid_from: str, vehicle_id: int | None = None) -> dict:
     point_id = record(conn, kind, price, at=valid_from, vehicle_id=vehicle_id)
     sync_current(conn, kind, vehicle_id)
