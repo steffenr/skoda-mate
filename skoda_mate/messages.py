@@ -117,6 +117,7 @@ PRICE_ELECTRIC_NO_VEHICLE = Template("An electricity price is shared by all cars
 PRICE_RANGE = Template("Price must be between {lo} and {hi}.")
 PRICE_DATE = Template("Date must be between 2000-01-01 and two years from now.")
 PRICE_LAST_POINT = Template("The last price of a kind cannot be deleted.")
+PLACE_PRICE_LAST_POINT = Template("The last price of a place cannot be deleted.")
 TARIFF_CURRENCY = Template("currency must be a short code such as EUR")
 TARIFF_HOME_RADIUS = Template("home radius must be 20-5000 m")
 SETTING_RANGE = Template("{key} must be between {lo} and {hi}")
