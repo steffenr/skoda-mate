@@ -1,3 +1,4 @@
+import json
 
 import pytest
 
@@ -20,6 +21,38 @@ def add(conn, vid, start, end, km, kwh, s0, s1, note=None, odo=(None, None)):
     return conn.execute("INSERT INTO trips(vehicle_id,cloud_id,started_at,ended_at,distance_km,energy_kwh,start_soc,end_soc,note,odo_start,odo_end,"
                         "start_place,end_place) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (vid, f"c-{start}", start, end, km, kwh, s0, s1, note, *odo, f"from {start[11:16]}", f"to {end[11:16]}")).lastrowid
+
+
+def test_merge_keeps_fuel_and_cost_and_unmerge_gives_each_part_its_own_back():
+    """Regression: the merged row kept the first part's litres, L/100 km and imported cost (2.0 L, 5.00 for 80 km
+    instead of 4.4 L, 11.00), and the parts saved for an unmerge had no fuel, fuel levels or cost at all."""
+    conn, vid = setup()
+    a = add(conn, vid, "2026-07-01T08:00:00+00:00", "2026-07-01T08:30:00+00:00", 40, 2.0, 80, 74)
+    b = add(conn, vid, "2026-07-01T09:00:00+00:00", "2026-07-01T09:30:00+00:00", 40, 2.0, 74, 70)
+    for tid, (litres, f0, f1, cost, recup, aux, manual) in ((a, (2.0, 60, 57, 5.00, 8.0, 1.0, 1.65)),
+                                                            (b, (2.4, 57, 54, 6.00, 4.0, 2.0, None))):
+        conn.execute("UPDATE trips SET fuel_l=?, fuel_l_100km=?, start_fuel_pct=?, end_fuel_pct=?, cost=?, recup_kwh_100km=?,"
+                     " aux_kwh_100km=?, fuel_price_manual=? WHERE id=?",
+                     (litres, round(litres / 40 * 100, 1), f0, f1, cost, recup, aux, manual, tid))
+    merge.merge(conn, vid, [a, b])
+    t = dict(conn.execute("SELECT * FROM trips").fetchone())
+    assert (t["fuel_l"], t["fuel_l_100km"], t["start_fuel_pct"], t["end_fuel_pct"], t["cost"]) == (4.4, 5.5, 60, 54, 11.0)
+    assert (t["recup_kwh_100km"], t["aux_kwh_100km"]) == (6.0, 1.5)  # weighted by distance
+    merge.unmerge(conn, vid, a)
+    rows = [dict(r) for r in conn.execute("SELECT * FROM trips ORDER BY started_at")]
+    got = [(r["fuel_l"], r["fuel_l_100km"], r["start_fuel_pct"], r["end_fuel_pct"], r["cost"], r["recup_kwh_100km"],
+            r["fuel_price_manual"]) for r in rows]
+    assert got == [(2.0, 5.0, 60, 57, 5.0, 8.0, 1.65), (2.4, 6.0, 57, 54, 6.0, 4.0, None)]
+
+
+def test_merge_leaves_the_cost_to_the_prices_when_a_part_has_none():
+    conn, vid = setup()
+    a = add(conn, vid, "2026-07-01T08:00:00+00:00", "2026-07-01T08:30:00+00:00", 20, 4.0, 80, 74)
+    b = add(conn, vid, "2026-07-01T08:45:00+00:00", "2026-07-01T09:15:00+00:00", 10, 2.0, 74, 71)
+    conn.execute("UPDATE trips SET cost=3.0 WHERE id=?", (a,))
+    merge.merge(conn, vid, [a, b])
+    t = dict(conn.execute("SELECT * FROM trips").fetchone())
+    assert t["cost"] is None and t["fuel_l"] is None and t["fuel_l_100km"] is None  # an imported cost for half a trip is no total
 
 
 def test_merge_sums_keeps_first_id_and_can_be_undone():
@@ -95,3 +128,17 @@ def test_api_merge_and_unmerge():
     assert c.post(f"/api/vehicles/{vid}/trips/merge", json={"ids": [a]}).status_code == 400
     assert len(c.post(f"/api/vehicles/{vid}/trips/{a}/unmerge").json()["ids"]) == 2
     assert c.post(f"/api/vehicles/{vid}/trips/{a}/unmerge").status_code == 400
+
+
+def test_unmerging_a_merge_from_an_older_version_keeps_the_first_parts_fuel():
+    """Parts saved before fuel and cost were kept have no such keys: the restored first part keeps the row's own."""
+    conn, vid = setup()
+    a = add(conn, vid, "2026-07-01T08:00:00+00:00", "2026-07-01T08:30:00+00:00", 40, 2.0, 80, 74)
+    old_parts = [{k: v for k, v in dict(conn.execute("SELECT * FROM trips WHERE id=?", (a,)).fetchone()).items()
+                  if k in merge.PART_COLS[:merge.PART_COLS.index("fuel_l")]}]  # what older versions kept
+    old_parts.append({**old_parts[0], "cloud_id": "c-2", "started_at": "2026-07-01T09:00:00+00:00",
+                      "ended_at": "2026-07-01T09:30:00+00:00"})
+    conn.execute("UPDATE trips SET fuel_l=2.0, cost=5.0, merged_json=? WHERE id=?", (json.dumps(old_parts), a))
+    merge.unmerge(conn, vid, a)
+    first = dict(conn.execute("SELECT * FROM trips WHERE id=?", (a,)).fetchone())
+    assert (first["fuel_l"], first["cost"]) == (2.0, 5.0)

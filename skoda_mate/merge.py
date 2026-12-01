@@ -7,13 +7,15 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from . import messages, places
+from . import messages, places, store
 
 MAX_GAP_H = 6.0
 MAX_PARTS = 12
 PART_COLS = ("cloud_id", "started_at", "ended_at", "distance_km", "duration_min", "avg_speed_kmh", "avg_kwh_100km", "energy_kwh", "start_soc",
              "end_soc", "start_place", "end_place", "start_lat", "start_lon", "end_lat", "end_lon", "odo_start", "odo_end", "note", "approx",
-             "energy_basis", "source", "driving_min", "short_trip", "public_stops", "public_soc_gained", "route_json")
+             "energy_basis", "source", "driving_min", "short_trip", "public_stops", "public_soc_gained", "route_json",
+             "fuel_l", "fuel_l_100km", "start_fuel_pct", "end_fuel_pct", "cost", "recup_kwh_100km", "aux_kwh_100km",
+             "electric_price_manual", "fuel_price_manual")
 
 
 class MergeError(ValueError):
@@ -27,6 +29,18 @@ def _dt(s):
 def _sum(parts, k):
     vals = [p[k] for p in parts if p.get(k) is not None]
     return round(sum(vals), 2) if vals else None
+
+
+def _total(parts, k):
+    """A sum that only stands for the whole trip when every part has it (an imported cost for half a drive does not)."""
+    return _sum(parts, k) if all(p.get(k) is not None for p in parts) else None
+
+
+def _per_100km(parts, k):
+    """A per-100-km figure of the whole trip: the parts' figures weighted by their distance."""
+    if not all(p.get(k) is not None and p.get("distance_km") for p in parts):
+        return None
+    return round(sum(p[k] * p["distance_km"] for p in parts) / sum(p["distance_km"] for p in parts), 1)
 
 
 def merge(conn, vid: int, ids: list[int]) -> int:
@@ -53,6 +67,7 @@ def merge(conn, vid: int, ids: list[int]) -> int:
         parts += merged_before if merged_before else [{k: r.get(k) for k in PART_COLS}]
     km = _sum(rows, "distance_km")
     kwh = _sum(rows, "energy_kwh")
+    litres = _total(rows, "fuel_l")
     minutes = max(1, round((_dt(last["ended_at"]) - _dt(first["started_at"])).total_seconds() / 60))
     notes = " · ".join(dict.fromkeys(r["note"].strip() for r in rows if r.get("note") and r["note"].strip())) or None
     route = [p for p in (json.loads(r["route_json"]) if r.get("route_json") else [] for r in rows) for p in p]
@@ -65,15 +80,14 @@ def merge(conn, vid: int, ids: list[int]) -> int:
         "public_stops": int(_sum(rows, "public_stops") or 0), "public_soc_gained": _sum(rows, "public_soc_gained") or 0,
         "short_trip": 0, "route_json": json.dumps(route[:1] + route[-1:]) if route else None,
         "approx": 1 if any(r.get("approx") for r in rows) else 0, "merged_json": json.dumps(parts),
+        "fuel_l": litres, "fuel_l_100km": round(litres / km * 100, 1) if litres and km and km >= 2 else None,
+        "end_fuel_pct": last["end_fuel_pct"], "cost": _total(rows, "cost"),
+        "recup_kwh_100km": _per_100km(rows, "recup_kwh_100km"), "aux_kwh_100km": _per_100km(rows, "aux_kwh_100km"),
     }
     cols = ", ".join(f"{k}=?" for k in new)
-    try:
+    with store.transaction(conn):
         conn.execute(f"UPDATE trips SET {cols} WHERE id=?", (*new.values(), first["id"]))
         conn.execute(f"DELETE FROM trips WHERE id IN ({','.join('?' * (len(rows) - 1))})", [r["id"] for r in rows[1:]])
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     places.assign_all(conn)  # the merged row now ends where the last part ended
     return first["id"]
 
@@ -85,20 +99,17 @@ def unmerge(conn, vid: int, trip_id: int) -> list[int]:
         raise MergeError(messages.MERGE_NOT_MERGED)
     parts = json.loads(t["merged_json"])
     ids = [t["id"]]
-    try:
+    with store.transaction(conn):
         for i, p in enumerate(parts):
             if i == 0:
-                sets = {k: p.get(k) for k in PART_COLS if k != "note"}
+                # only what the part kept: a merge from an older version has no fuel or cost here, so the row's stay
+                sets = {k: p.get(k) for k in PART_COLS if k != "note" and k in p}
                 sets["merged_json"] = None
                 conn.execute(f"UPDATE trips SET {', '.join(f'{k}=?' for k in sets)} WHERE id=?", (*sets.values(), t["id"]))
             else:
                 cols = ["vehicle_id", *[k for k in PART_COLS if p.get(k) is not None]]
                 cur = conn.execute(f"INSERT INTO trips({','.join(cols)}) VALUES({','.join('?' * len(cols))})", (vid, *[p[k] for k in cols[1:]]))
                 ids.append(cur.lastrowid)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     places.assign_all(conn)  # the restored parts carry their own coordinates again
     return ids
 
