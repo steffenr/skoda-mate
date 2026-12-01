@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import merge, messages, places, recorder
+from . import merge, messages, places, recorder, store
 
 
 def _cell(row: list[str], idx: dict[str, int | None], key: str) -> str:
@@ -417,7 +417,7 @@ def apply(conn, vid: int, actions: list[dict]) -> dict:
     """Write the plan in one transaction. Returns counters. Never deletes; never touches a note."""
     counts = {"new": 0, "updated": 0, "unchanged": 0, "public_charges": 0}
     kwh_cap = recorder.battery_kwh(conn, vid)
-    try:
+    with store.transaction(conn):  # no commit or rollback from the poller can split it
         for a in actions:
             r = a["row"]
             if a["status"] == "new":
@@ -440,10 +440,6 @@ def apply(conn, vid: int, actions: list[dict]) -> dict:
                 conn.execute(f"UPDATE trips SET {cols}, route_json=COALESCE(route_json, ?) WHERE id=?", (*ch.values(), _route(r), a["match"]["id"]))
             counts[a["status"]] += 1
             counts["public_charges"] += _public_charge(conn, vid, r, kwh_cap)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     return counts
 
 
