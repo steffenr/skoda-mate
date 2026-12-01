@@ -76,13 +76,14 @@ Manual decisions always win, then the most specific source, then the price of th
 | Monthly fuel cost | per trip: the trip's fuel price (including its override) × `fuel_l` |
 
 A trip is priced at its **start**. A trip that spans a price change uses the price it started with; that is one number
-the user can reason about, and it matches how a charge is priced at its start.
+the user can reason about, and it matches how a charge is priced at its start. The whole trip carries this one rate:
+Mate does not average the charging sessions recorded during it (the reporter's choice, section 10).
 
 ### 3.5 Places and evcc
 
 - A **place's** own rate is not versioned in this iteration. It is a per-place override, edited on one screen, and the
   per-charge price (`charges.price_kwh_manual`) is the exact escape hatch. Versioning place rates is the same table
-  shape and a follow-up (section 9).
+  shape; it is the agreed next step after this plan lands (section 9).
 - **evcc** already stores a metered price per session; a stored evcc figure is a historical fact and is never repriced.
   The tariff point only replaces the fallback that is used when evcc has no session for a charge.
 
@@ -249,30 +250,31 @@ charge cost line also says which date's tariff was used when the price came from
 | No new network call | the suite's `FakeApi` records zero calls; no client code changes |
 | Translations cover every new string | `i18n_extract.mjs`, `i18n_coverage.mjs`, `i18n_backend.py` |
 
-## 9. Deferred
+## 9. Deferred, and the agreed follow-up
 
-- **Place rate history.** Same shape with `geofence_id` instead of `vehicle_id`. Not in the first cut because the
-  per-charge price covers the exact case and place rates are edited as one form.
-- **Currency conversion / per-entry currency.** History holds numbers; a currency change relabels.
+- **Place rate history — the agreed next step, not part of this cut.** The reporter wants it for long-term integrity but
+  ranks it below the trip feature; keeping it out holds this plan to one migration and one screen change. It needs no
+  new idea: add `geofence_id INTEGER` to `price_history`, let `effective()` take `(kind, vehicle_id, geofence_id)`,
+  append a point wherever a place's rate is saved (`places.upsert`), and have `Book` resolve a place's rate at the
+  charge's start before falling back to the tariff. The per-charge price remains the exact escape hatch meanwhile.
+- **Currency conversion / per-entry currency.** The reporter chose a single currency; a currency change relabels old
+  amounts, exactly as today.
 - **Fuel unit conversion** (`l` ↔ `kg`): a price is per the unit of its time; no conversion is shown.
 - **Time-of-use and dynamic tariffs.** Still the reason evcc exists; this spec prices a window by one number.
-- **A one-time "since when?" prompt on the first price change.** The date field on every change covers it with one
-  fewer dialog.
+- **A one-time "since when?" prompt on the first price change.** The reporter prefers the editable date on every
+  change, so the dialog stays out.
 
-## 10. Open questions for the reporter
+## 10. Answers from the reporter
 
-Addressed to @Petahh on the issue:
+@Petahh answered the five questions in the issue (2026-12-01); these answers fix the scope above.
 
-1. **Rate or total?** The plan adds a price per kWh and per litre/kilogram, so the cost still follows the trip's energy.
-   Do you also want a plain "what this trip cost" total field next to them (imported trips already have one)?
-2. **Public charging during a trip.** Today a trip's electric part is priced at the home rate. The trip price covers the
-   whole trip at one average; a per-charge price covers the exact session. Is that enough, or do you want Mate to price
-   a trip from the charges recorded during it (often inferred or missing)?
-3. **Backdating.** Should the first change ask "since when is this price valid?" with a date, or is the history list with
-   an editable date enough? The plan does the latter, with the date on every change.
-4. **Place rates.** Should a place's own price (e.g. the office charger) also be versioned in the first cut?
-5. **Currency.** A currency change relabels old amounts instead of converting them. Do you need per-entry currencies for
-   multi-currency trips?
+1. **Rate, not a total.** The per-kWh / per-litre price is right, because it preserves the energy and consumption
+   figures. No extra "what this trip cost" field: an imported trip's `trips.cost` stays the only absolute total.
+2. **One price for the whole trip.** A single blended rate is enough; do not link a trip to the charges recorded during
+   it. So the trip uses the price of its date (or the rate the user enters), not a computed average of sessions.
+3. **Editable date on every change.** No first-run "since when?" prompt.
+4. **Place rates.** Not in the first cut; recorded above as the next iteration.
+5. **One currency.** No per-entry currencies and no conversion; amounts follow the current currency label.
 
 ## 11. Acceptance criteria
 
