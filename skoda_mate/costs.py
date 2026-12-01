@@ -96,7 +96,10 @@ def _priced(place: dict) -> bool:
 
 
 def _place_amount(charge: dict, place: dict) -> float | None:
-    """The place's rate for one charge: energy and minutes at their prices plus the session fee; a free place is zero."""
+    """The place's rate for one charge: energy and minutes at their prices plus the session fee; a free place is zero.
+
+    shortcut: a place has one current rate, not a dated history like the tariff and fuel prices, so editing it
+    re-prices every past charge there; give places price_history kinds when someone needs old rates kept."""
     if place.get("free"):
         return 0.0
     price_kwh, price_minute = place.get("price_kwh") or 0, place.get("price_minute") or 0
