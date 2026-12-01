@@ -289,6 +289,42 @@ def repair_charge_gaps(conn, vid: int | None = None) -> int:
     return n
 
 
+REPAIRED_PETROL_SOC_KEY = "repaired_petrol_soc"
+
+
+def repair_petrol_soc(conn) -> int:
+    """Once per database: undo readings stored before issue #75 was fixed.
+
+    When a hybrid's reading had no charging part, its SoC was taken from the first fuelStatus engine that reported one.
+    On a car whose primary engine burns fuel, that is the fuel level (a Kodiaq iV reported 100 %), and the reading was
+    stored as not charging, so the battery seemed to jump and phantom charges were inferred. Those readings are
+    recognisable: every value the charging part sets is empty. Their SoC and charging state become unknown, as the
+    recorder stores such a reading now, and the inferred charges are worked out again (user-edited ones are kept).
+    Returns how many readings changed."""
+    if conn.execute("SELECT 1 FROM settings WHERE key=?", (REPAIRED_PETROL_SOC_KEY,)).fetchone():
+        return 0
+    n = 0
+    for r in conn.execute("SELECT vehicle_id, json FROM vehicle_state WHERE key='fuel'").fetchall():
+        try:
+            fuel = json.loads(r["json"]) or {}
+        except (TypeError, ValueError):
+            continue
+        engines = [e for e in (fuel.get("primary"), fuel.get("secondary")) if isinstance(e, dict)]
+        first = next((e for e in engines if e.get("soc") is not None), None)
+        if first is None or first.get("engine_type") == "ELECTRIC":
+            continue  # the fallback took a battery level: nothing wrong
+        vid = r["vehicle_id"]
+        changed = conn.execute(
+            "UPDATE snapshots SET soc=NULL, charging=NULL WHERE vehicle_id=? AND soc IS NOT NULL AND charge_state IS NULL "
+            "AND range_km IS NULL AND charge_power_kw IS NULL AND target_soc IS NULL AND plug_connected IS NULL", (vid,)).rowcount
+        if changed:
+            n += changed
+            infer_charges(conn, vid)
+    set_setting(conn, REPAIRED_PETROL_SOC_KEY, "1")
+    conn.commit()
+    return n
+
+
 def _repair_charge(conn, c) -> int:
     vid = c["vehicle_id"]
     snaps = conn.execute("SELECT recorded_at, soc, charging, charge_power_kw, remaining_min FROM snapshots WHERE vehicle_id=? "

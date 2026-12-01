@@ -386,3 +386,51 @@ def test_history_leaves_the_power_of_an_unknown_reading_out():
     recorder.ingest(conn, vid, unknown(t(16, 35), 30))
     rows = stats.soc_history(conn, vid, 48, t(17))
     assert [r["charging"] for r in rows] == [1, None]
+
+
+def _old_petrol_reading(conn, vid, ts, soc=100):
+    """What Mate stored before the fix for issue #75: no charging part, the petrol engine's level as SoC, charging=0."""
+    conn.execute("INSERT INTO snapshots(vehicle_id,recorded_at,soc,charging) VALUES(?,?,?,0)", (vid, ts, soc))
+
+
+def _fuel_section(conn, vid, primary):
+    from skoda_mate import store
+    other = "ELECTRIC" if primary != "ELECTRIC" else "GASOLINE"
+    store.save_sections(conn, vid, {"fuel": {"car_type": "HYBRID",
+                                             "primary": {"engine_type": primary, "soc": 100, "fuel_pct": 100},
+                                             "secondary": {"engine_type": other, "soc": 60, "fuel_pct": 75}}}, t(0))
+
+
+def test_repair_clears_the_petrol_engines_level_and_the_phantom_charges_once():
+    conn, vid = make(kwh=19.7)
+    _fuel_section(conn, vid, "GASOLINE")
+    recorder.ingest(conn, vid, snap(t(15, 56), 63, charge_state="CONNECT_CABLE", range_km=50, plug_connected=True))
+    _old_petrol_reading(conn, vid, t(16, 16))
+    recorder.ingest(conn, vid, snap(t(16, 36), 63, charge_state="CONNECT_CABLE", range_km=50, plug_connected=True))
+    recorder.infer_charges(conn, vid)
+    assert conn.execute("SELECT COUNT(*) FROM charges WHERE source='inferred'").fetchone()[0] == 1  # the phantom
+    assert recorder.repair_petrol_soc(conn) == 1
+    assert tuple(conn.execute("SELECT soc, charging FROM snapshots WHERE recorded_at=?", (t(16, 16),)).fetchone()) == (None, None)
+    assert [r[0] for r in conn.execute("SELECT soc FROM snapshots WHERE soc IS NOT NULL")] == [63, 63]  # real readings kept
+    assert conn.execute("SELECT COUNT(*) FROM charges").fetchone()[0] == 0
+    _old_petrol_reading(conn, vid, t(17))
+    assert recorder.repair_petrol_soc(conn) == 0  # once per database
+
+
+def test_repair_keeps_the_fallback_level_of_an_electric_primary_engine():
+    conn, vid = make()
+    _fuel_section(conn, vid, "ELECTRIC")
+    _old_petrol_reading(conn, vid, t(10), soc=80)
+    assert recorder.repair_petrol_soc(conn) == 0
+    assert conn.execute("SELECT soc FROM snapshots").fetchone()[0] == 80
+
+
+def test_repair_keeps_an_edited_phantom_charge():
+    conn, vid = make(kwh=19.7)
+    _fuel_section(conn, vid, "GASOLINE")
+    recorder.ingest(conn, vid, snap(t(15, 56), 63, charge_state="CONNECT_CABLE", range_km=50))
+    _old_petrol_reading(conn, vid, t(16, 16))
+    recorder.infer_charges(conn, vid)
+    conn.execute("UPDATE charges SET note='checked'")
+    recorder.repair_petrol_soc(conn)
+    assert conn.execute("SELECT COUNT(*) FROM charges").fetchone()[0] == 1  # the user's edit wins, as in infer_charges
