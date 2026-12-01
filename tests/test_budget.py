@@ -55,6 +55,22 @@ def test_header_with_more_room_than_the_ledger_wins():
     assert b.remaining(command=True) == 20 - b.used()
 
 
+def test_wait_follows_the_header_window_while_it_is_trusted():
+    """An old call ageing out of the hour frees nothing while Škoda's header counts: wait for its window."""
+    c = Clock()
+    b = RequestBudget(per_hour=20, reserve=4, clock=c)
+    for _ in range(15):
+        c.t += 240
+        b.spend()
+    b.observe(limit=20, remaining=9, reset_at=c.t + 1500)
+    c.t += 10
+    for _ in range(5):
+        b.spend()  # after the header: no slot left for reading
+    assert not b.can_spend()
+    assert 1480 < b.wait_s() <= 1490  # not the 230 s until the oldest ledger stamp is an hour old
+    assert b.status()["next_free_s"] == round(b.wait_s())
+
+
 def test_header_without_reset_expires_after_an_hour():
     c = Clock()
     b = RequestBudget(per_hour=20, reserve=4, clock=c)

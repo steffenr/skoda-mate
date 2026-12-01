@@ -100,11 +100,12 @@ class RequestBudget:
         now = self.clock()
         waits = [self.limited_until - now]
         hdr_until = self._hdr_until()
-        if hdr_until is not None:
+        if hdr_until is not None:  # Škoda's count rules: an old call of ours ageing out frees nothing
             waits.append(hdr_until - now)
-        self._trim()
-        if self._stamps:  # the oldest of our calls ages out of the hour
-            waits.append(self._stamps[0] + WINDOW_S - now)
+        else:
+            self._trim()
+            if self._stamps:  # the oldest of our calls ages out of the hour
+                waits.append(self._stamps[0] + WINDOW_S - now)
         return max(1.0, min(w for w in waits if w > 0) if any(w > 0 for w in waits) else 60.0)
 
     def status(self) -> dict:
