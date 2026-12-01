@@ -732,3 +732,15 @@ def test_a_trip_prices_one_drive_without_touching_others():
     assert c.put(f"/api/trips/{tid}/price", json={"clear": True}).json() == {"ok": True}
     assert c.get(f"/api/vehicles/{vid}/trips/{tid}").json()["price_basis"]["electric"] == "history"
 
+
+
+def test_patch_sets_and_clears_a_manual_kwh_price():
+    c, conn, api, vid = connected()
+    seed_charge(conn, vid)
+    cid = conn.execute("SELECT id FROM charges WHERE vehicle_id=? ORDER BY id DESC LIMIT 1", (vid,)).fetchone()[0]
+    p = c.patch(f"/api/vehicles/{vid}/charges/{cid}", json={"price_kwh": 0.49}).json()
+    assert p["cost_basis"] == "manual-price"
+    assert p["cost"] == round(p["energy_kwh"] * 0.49, 2)
+    p = c.patch(f"/api/vehicles/{vid}/charges/{cid}", json={"clear_price": True}).json()
+    assert p["cost_basis"] in ("tariff", "tariff-guess", "place", "evcc")
+

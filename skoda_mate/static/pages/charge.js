@@ -43,6 +43,7 @@ export default async function charge(root, ctx) {
     const kind = c.place_kind_resolved;
     let explain;
     if (basis === 'manual') explain = banner('info', t('Cost entered by you. It replaces the calculation.'));
+    else if (basis === 'manual-price') explain = banner('info', t("Energy at the price you entered; a linked place's fee and minute price still apply."));
     else if (basis === 'evcc') {
       const perKwh = c.evcc_kwh ? c.cost / c.evcc_kwh : null;
       explain = banner('info', t('Real price from evcc: {energy} metered at your wallbox, {solar} of it solar (priced at the feed-in tariff you give up), {price} per kWh.', {
@@ -66,13 +67,24 @@ export default async function charge(root, ctx) {
     }, { kind: 'primary', ic: 'check' });
     setCost.disabled = amount.value.trim() === ''; amount.addEventListener('input', () => { setCost.disabled = amount.value.trim() === ''; });  // no amount, nothing to set
     const clearCost = c.cost_manual != null ? asyncButton(t('Clear manual cost'), () => patch({ clear_cost: true }, t('Manual cost removed')), { ic: 'x' }) : null;
+    // A price per kWh for this charge alone. It is independent of the manual total: the total still wins.
+    const priceKwh = h('input', { type: 'number', min: 0, max: 1000, step: '0.001', inputmode: 'decimal', value: c.price_kwh_manual != null ? String(c.price_kwh_manual) : '', placeholder: '0.30' });
+    const setPrice = asyncButton(t('Set price per kWh'), async () => {
+      const v = parseFloat(priceKwh.value);
+      if (!Number.isFinite(v) || v < 0 || v > 1000) { toast(t('Enter a valid price'), 'bad'); return; }
+      await patch({ price_kwh: v }, t('Price saved'));
+    }, { kind: 'primary', ic: 'check' });
+    setPrice.disabled = priceKwh.value.trim() === ''; priceKwh.addEventListener('input', () => { setPrice.disabled = priceKwh.value.trim() === ''; });
+    const clearPrice = c.price_kwh_manual != null ? asyncButton(t('Clear manual price per kWh'), () => patch({ clear_price: true }, t('Manual price removed')), { ic: 'x' }) : null;
+    const pricedAt = c.electric_price_from ? h('div', { class: 'tiny muted' }, t('Using the price that applied from {date}.', { date: f.date(c.electric_price_from) })) : null;
     // The place a charge is linked to, with the same detail link the map uses.
     const placeLink = c.place ? h('div', { class: 'small' }, icon('pin', { size: 14 }), ' ',
       h('a', { href: `#/places/${c.place.id}` }, displayName(c.place) || t('Unknown place'))) : null;
     return card(t('Cost'), h('div', { class: 'stack' },
-      h('div', { class: 'a-bigcost' }, c.cost != null ? `${basis === 'tariff-guess' ? '≈ ' : ''}${f.money(c.cost, ctx.currency)}` : '–'), explain, placeLink,
+      h('div', { class: 'a-bigcost' }, c.cost != null ? `${basis === 'tariff-guess' ? '≈ ' : ''}${f.money(c.cost, ctx.currency)}` : '–'), explain, pricedAt, placeLink,
       h('div', null, h('div', { class: 'a-label' }, t('Where was this charged?')), placeSeg, h('div', { class: 'tiny muted', style: { marginTop: '4px' } }, t('Auto uses your home place from Charge prices.'))),
-      field(`${t('Total cost (manual)')} (${ctx.currency})`, amount), h('div', { class: 'row' }, setCost, clearCost)), { ic: 'coin' });
+      field(`${t('Total cost (manual)')} (${ctx.currency})`, amount), h('div', { class: 'row' }, setCost, clearCost),
+      field(t('Price per kWh'), priceKwh), h('div', { class: 'row' }, setPrice, clearPrice)), { ic: 'coin' });
   }
 
   function homeBlock() {

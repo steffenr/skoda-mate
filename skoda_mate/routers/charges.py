@@ -15,6 +15,8 @@ class ChargePatch(BaseModel):
     place_kind: str | None = None  # home | public | "" (auto)
     cost_manual: float | None = None
     clear_cost: bool = False
+    price_kwh: float | None = None  # the energy price for this one charge; a manual total still wins
+    clear_price: bool = False
     note: str | None = None
 
 
@@ -86,6 +88,13 @@ def patch_charge(vid: int, cid: int, body: ChargePatch, ctx: ContextDep):
             raise messages.UserError(400, messages.COST_OUT_OF_RANGE)
         sets.append("cost_manual=?")
         args.append(body.cost_manual)
+    if body.clear_price:
+        sets.append("price_kwh_manual=NULL")  # the total, if any, stays: they are separate corrections
+    elif body.price_kwh is not None:
+        if not 0 <= body.price_kwh <= 1000:
+            raise messages.UserError(400, messages.PRICE_RANGE(lo=0, hi=1000))
+        sets.append("price_kwh_manual=?")
+        args.append(body.price_kwh)
     if body.note is not None:
         sets.append("note=?")
         args.append(body.note[:500])

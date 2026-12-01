@@ -18,7 +18,8 @@ PACKAGE = Path(__file__).parent.parent / "skoda_mate"
 # values the dashboard itself fills in, and the redirect to the login page.
 ENGLISH_ONLY = {
     "login is not enabled", "too many attempts", "wrong e-mail or password", "not signed in",
-    "no such vehicle", "no such trip", "no such charge", "unknown export", "place_kind must be home, public or empty",
+    "no such vehicle", "no such trip", "no such charge", "no such point", "unknown export",
+    "place_kind must be home, public or empty",
     "The current password is wrong.",
     "Wrong setup code. It is in Mate's log and in setup-code.txt in the data folder (or it is your SETUP_CODE).",
 }
