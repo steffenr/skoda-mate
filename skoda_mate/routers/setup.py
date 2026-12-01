@@ -177,6 +177,8 @@ async def setup_remove_vehicle(vin: str, ctx: ContextDep):
     save_api_login(ctx.conn, ctx.box, creds[0], [v for v in creds[1] if v != vin], None)
     if ctx.poller is not None:
         ctx.poller.remove_vehicle(vin)
+        if ctx.poller.publisher:
+            ctx.poller.publisher.forget(vin)
     return {"ok": True}
 
 

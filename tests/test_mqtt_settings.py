@@ -33,6 +33,7 @@ class FakeClient:
     def tls_set(self, **kw): self.tls = kw
     def tls_insecure_set(self, v): self.insecure = v
     def subscribe(self, t): self.subs.append(t)
+    def unsubscribe(self, t): self.subs = [s for s in self.subs if s != t]
 
     def publish(self, topic, payload=None, retain=False, qos=0):
         self.pub.append((topic, payload))
@@ -161,6 +162,38 @@ def test_commands_are_off_by_default_ignored_and_their_entities_removed():
     assert not [t for t, p in c.pub if p and ("/button/" in t or "/number/" in t)]
     _send(c, "sm/VIN1/cmd/start_charging")
     assert seen == []
+
+
+def test_a_retained_command_is_never_run():
+    """Regression: a command published with retain (an automation with `retain: true`, `mosquitto_pub -r`) comes back
+    from the broker on every subscribe, so each restart, reconnect and settings save started the climate again."""
+    seen = []
+    pub = ha_mqtt.Publisher("ha", 1883, "", "", "sm", commands=True, on_command=lambda *a: seen.append(a))
+    c = FakeClient.instances[-1]
+    pub.announce("VIN1", "Enyaq"); c.broker_accepts()
+    c.on_message(c, None, types.SimpleNamespace(topic="sm/VIN1/cmd/start_climate", payload=b"PRESS", retain=True))
+    assert seen == []
+    _send(c, "sm/VIN1/cmd/start_climate")  # pressed now: runs
+    assert [a[1] for a in seen] == ["start_climate"]
+
+
+def test_a_removed_car_leaves_home_assistant_and_takes_no_commands():
+    seen = []
+    pub = ha_mqtt.Publisher("ha", 1883, "", "", "sm", commands=True, on_command=lambda *a: seen.append(a))
+    c = FakeClient.instances[-1]
+    pub.announce("VIN1", "Enyaq"); pub.announce("VIN2", "Elroq"); c.broker_accepts()
+    pub.publish_state("VIN2", {"soc": 50, "captured_at": "2026-01-01T10:00:00+00:00"})
+    c.pub.clear()
+    pub.forget("VIN2")
+    assert c.subs == ["sm/VIN1/cmd/#"]
+    cleared = {t for t, p in c.pub if p == ""}
+    announced = {t for t, _ in ha_mqtt.discovery("sm", "VIN2", "Elroq", commands=True)}
+    assert announced | set(ha_mqtt.state_discovery_topics("VIN2") + ha_mqtt.command_discovery_topics("VIN2")) <= cleared
+    assert not [t for t, _ in c.pub if "VIN1" in t]
+    c.pub.clear(); c.broker_accepts()  # a reconnect announces and republishes only the car that is left
+    assert [t for t, _ in c.pub if "VIN2" in t] == [] and [t for t, _ in c.pub if "VIN1" in t]
+    _send(c, "sm/VIN2/cmd/start_charging")
+    assert seen == [] and pub.status()["vehicles"] == 1
 
 
 def test_allowed_commands_only_allowlisted_rate_limited_and_never_crash_paho():

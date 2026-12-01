@@ -1,4 +1,5 @@
 import copy
+import types
 
 from skoda_mate import recorder
 from skoda_mate.client import ApiError, RateInfo
@@ -92,8 +93,12 @@ def test_add_and_remove_a_car_with_the_stored_key():
         st = c.get("/api/setup/status").json()
         assert [v["vin"] for v in st["vehicles"]] == [VIN1, VIN2] and st["spin_set"] is False
         assert len(c.get("/api/vehicles").json()) == 2
-        # remove: history stays, reading stops
+        # remove: history stays, reading stops, and Home Assistant forgets it
+        forgotten: list[str] = []
+        a.state.ctx.poller.publisher = types.SimpleNamespace(forget=forgotten.append, announce=lambda *_a, **_k: None,
+                                                               close=lambda: None)
         assert c.delete(f"/api/setup/vehicles/{VIN2}").status_code == 200
+        assert forgotten == [VIN2]
         cars = {x["vin"]: x for x in c.get("/api/vehicles").json()}
         assert cars[VIN2]["active"] is False and cars[VIN1]["active"] is True and cars[VIN2]["soc"] == 55
         assert [v["vin"] for v in c.get("/api/setup/status").json()["vehicles"]] == [VIN1]

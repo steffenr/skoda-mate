@@ -376,6 +376,9 @@ class Publisher:
     def _msg(self, _c, _u, m):
         """Runs on paho's network thread: nothing may escape from here, or the connection dies."""
         try:
+            if getattr(m, "retain", False):  # the broker replays it on every subscribe: a restart is not a button press
+                _LOG.warning("MQTT: ignored a retained command on %s; publish commands without retain", m.topic)
+                return
             self._handle_message(m.topic, m.payload)
         except Exception:
             _LOG.exception("MQTT: could not handle a message on %s", getattr(m, "topic", "?"))
@@ -431,6 +434,24 @@ class Publisher:
             self.entities = 0
         if self.commands_on:
             self.c.subscribe(f"{topics(self.prefix, vin)['cmd']}/#")
+
+    def forget(self, vin: str) -> None:
+        """A car removed in Setup: stop taking its commands, and clear its retained entities so Home Assistant drops
+        them. Without this they came back with their old state on every reconnect until Mate restarted."""
+        with self._lock:
+            if self.vehicles.pop(vin, None) is None:
+                return
+            for d in (self.last, self.fields_sent, self.last_command, self.last_target):
+                d.pop(vin, None)
+            if self.entities and self.discovery_on:
+                self.entities = self.entities // (len(self.vehicles) + 1) * len(self.vehicles)
+            if not self.connected:
+                return  # shortcut: entities retained from earlier runs stay until the car is added and removed again
+            self.c.unsubscribe(f"{topics(self.prefix, vin)['cmd']}/#")
+            if self.discovery_on:
+                tracker = f"{DISCOVERY_PREFIX}/device_tracker/{vin}/location/config"
+                for topic in [*state_discovery_topics(vin), *command_discovery_topics(vin), tracker]:
+                    self.c.publish(topic, "", retain=True)
 
     def announce(self, vin, name, model=None, profile: dict | None = None):
         with self._lock:

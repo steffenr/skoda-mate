@@ -153,6 +153,10 @@ removes these entities from Home Assistant again.
 - Each press is one Škoda request, taken from the same budget as the Control page. Škoda allows about 20 requests per hour per
   car, so Mate accepts **at most one MQTT command per car every 30 seconds** and drops (and logs) the rest. Avoid automations
   that press buttons in a loop.
+- **Publish commands without `retain`.** The broker sends a retained message again to every new subscriber, so it would come
+  back on each restart and reconnect. Mate ignores (and logs) retained command messages; the buttons and the slider never
+  retain.
+- **Removing a car** in Setup also removes its entities from Home Assistant and stops taking commands for it.
 - **What became of a press**: the sensor **Last command** shows e.g. `start_charging: sent`. The possible results are:
   - `sent`: Škoda took the command.
   - `failed`: Škoda or the car refused it.
