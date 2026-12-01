@@ -91,6 +91,7 @@ def ensure(conn, tariff: dict) -> None:
         if conn.execute("SELECT 1 FROM price_history WHERE kind='fuel' AND vehicle_id=?", (row["id"],)).fetchone():
             continue
         record(conn, "fuel", row["fuel_price"], at=EPOCH, vehicle_id=row["id"])
+    ensure_places(conn)
 
 
 class Book:
@@ -100,6 +101,7 @@ class Book:
         self.conn = conn
         self.tariff = dict(tariff)
         self._rows: dict[tuple[str, int | None], list[dict]] = {}
+        self._places: dict[int, list[dict]] = {}
 
     def _series(self, kind: str, vehicle_id: int | None) -> list[dict]:
         key = (kind, vehicle_id)
@@ -127,6 +129,15 @@ class Book:
     def point(self, kind: str, at: str | None = None, vehicle_id: int | None = None) -> dict | None:
         rows = self._series(kind, vehicle_id)
         return dict(_pick(rows, at)) if rows else None
+
+    def place_at(self, place: dict | None, at: str | None) -> dict | None:
+        """The place with the rate in effect at `at`; a place without points keeps its stored rate."""
+        if place is None:
+            return None
+        if place["id"] not in self._places:
+            self._places[place["id"]] = place_history(self.conn, place["id"])
+        rows = self._places[place["id"]]
+        return {**place, **place_rate(_pick(rows, at))} if rows else place
 
     def tariff_at(self, at: str | None) -> dict:
         out = dict(self.tariff)
@@ -183,6 +194,7 @@ def catch_up(conn) -> None:
                             "JOIN vehicles v ON v.id = p.vehicle_id WHERE p.kind='fuel'").fetchall():
         if effective(conn, "fuel", vehicle_id=row["vehicle_id"])[0] != row["fuel_price"]:
             sync_current(conn, "fuel", row["vehicle_id"])
+    catch_up_places(conn)
 
 
 def add_point(conn, kind: str, price: float | None, valid_from: str, vehicle_id: int | None = None) -> dict:
@@ -242,3 +254,111 @@ def set_fuel_price(conn, vid: int, price: float | None, at: str | None = None) -
     record(conn, "fuel", price, at=at, vehicle_id=vid)
     sync_current(conn, "fuel", vid)
 
+
+
+# ---- a place's own rate (Places: price per kWh, per minute, session fee, free) -------------------------------------
+# One point holds the whole rate, so a fee and its kWh price always change together. Same rules as the tariff: before
+# the first point the first point applies, and the geofences columns hold the rate in effect now.
+
+PLACE_RATE_FIELDS = ("price_kwh", "price_minute", "session_fee", "free")
+
+
+def place_rate(row) -> dict:
+    """The rate fields of a place or a point, `free` as 0/1."""
+    return {"price_kwh": row["price_kwh"], "price_minute": row["price_minute"], "session_fee": row["session_fee"],
+            "free": int(bool(row["free"]))}
+
+
+def place_history(conn, place_id: int) -> list[dict]:
+    """Every point of one place, oldest first."""
+    return [dict(r) for r in conn.execute(
+        "SELECT * FROM place_price_history WHERE geofence_id=? ORDER BY valid_from", (place_id,))]
+
+
+def place_rate_at(conn, place_id: int, at: str | None = None) -> dict | None:
+    """The place's rate in effect at `at` (default now), or None while it has no points."""
+    rows = place_history(conn, place_id)
+    return place_rate(_pick(rows, at)) if rows else None
+
+
+def record_place(conn, place_id: int, rate: dict, at: str | None = None) -> int:
+    """Write one point. The same instant twice (in any spelling) updates the point instead of duplicating it."""
+    at = canonical(at or _now())
+    values = place_rate(rate)
+    row = conn.execute("SELECT id FROM place_price_history WHERE geofence_id=? AND valid_from=?",
+                       (place_id, at)).fetchone()
+    if row is not None:
+        conn.execute("UPDATE place_price_history SET price_kwh=?, price_minute=?, session_fee=?, free=? WHERE id=?",
+                     (*values.values(), row["id"]))
+        conn.commit()
+        return row["id"]
+    cur = conn.execute("INSERT INTO place_price_history(geofence_id, price_kwh, price_minute, session_fee, free, "
+                       "valid_from) VALUES(?,?,?,?,?,?)", (place_id, *values.values(), at))
+    conn.commit()
+    return cur.lastrowid
+
+
+def ensure_places(conn) -> None:
+    """Seed one point at EPOCH, from the current rate, for every place that has none: an upgrade changes no figure."""
+    for row in conn.execute("SELECT * FROM geofences g WHERE NOT EXISTS "
+                            "(SELECT 1 FROM place_price_history p WHERE p.geofence_id = g.id)").fetchall():
+        record_place(conn, row["id"], row, at=EPOCH)
+
+
+def sync_place(conn, place_id: int) -> dict | None:
+    """Write the place's rate in effect now into its geofences columns; returns it."""
+    rate = place_rate_at(conn, place_id)
+    if rate is not None:
+        conn.execute("UPDATE geofences SET price_kwh=?, price_minute=?, session_fee=?, free=? WHERE id=?",
+                     (*rate.values(), place_id))
+        conn.commit()
+    return rate
+
+
+def set_place_rate(conn, place_id: int, rate: dict, at: str | None = None) -> int:
+    """Record that the place charges `rate` from `at` (default now); returns the point's id. A place without points
+    first gets its stored rate at EPOCH, so the change never reaches back before `at`."""
+    if not conn.execute("SELECT 1 FROM place_price_history WHERE geofence_id=?", (place_id,)).fetchone():
+        row = conn.execute("SELECT * FROM geofences WHERE id=?", (place_id,)).fetchone()
+        if row is not None:
+            record_place(conn, place_id, row, at=EPOCH)
+    point_id = record_place(conn, place_id, rate, at=at)
+    sync_place(conn, place_id)
+    return point_id
+
+
+def place_point(conn, point_id: int) -> dict | None:
+    row = conn.execute("SELECT * FROM place_price_history WHERE id=?", (point_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def edit_place_point(conn, point_id: int, rate: dict, valid_from: str) -> dict:
+    row = place_point(conn, point_id)
+    if row is None:
+        raise ValueError("no such point")
+    conn.execute("UPDATE place_price_history SET price_kwh=?, price_minute=?, session_fee=?, free=?, valid_from=? "
+                 "WHERE id=?", (*place_rate(rate).values(), canonical(valid_from), point_id))
+    conn.commit()
+    sync_place(conn, row["geofence_id"])
+    return place_point(conn, point_id) or {}
+
+
+def delete_place_point(conn, point_id: int) -> None:
+    row = place_point(conn, point_id)
+    if row is None:
+        return
+    count = conn.execute("SELECT COUNT(*) FROM place_price_history WHERE geofence_id=?",
+                         (row["geofence_id"],)).fetchone()[0]
+    if count <= 1:
+        raise ValueError("last point")
+    conn.execute("DELETE FROM place_price_history WHERE id=?", (point_id,))
+    conn.commit()
+    sync_place(conn, row["geofence_id"])
+
+
+def catch_up_places(conn) -> None:
+    """Move a place's stored rate to a dated point whose day has come. Writes only what differs."""
+    for row in conn.execute("SELECT g.* FROM geofences g WHERE EXISTS "
+                            "(SELECT 1 FROM place_price_history p WHERE p.geofence_id = g.id)").fetchall():
+        if place_rate_at(conn, row["id"]) != place_rate(row):
+            sync_place(conn, row["id"])
