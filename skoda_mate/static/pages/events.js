@@ -130,7 +130,8 @@ async function listTab(root, ctx) {
   listBox, moreBox);
   clearBtn.hidden = true;
   await load(true);
-  return () => { if (loadedOnce && items.length <= PAGE) load(true, true); };
+  // only when the car reported something new: a reload rebuilds the list
+  return (changed) => { if (changed && loadedOnce && items.length <= PAGE) load(true, true); };
 }
 
 // ---------------------------------------------------------------- timeline
@@ -238,10 +239,13 @@ async function timelineTab(root, ctx) {
   mount(root, h('div', { class: 'row between tl-toolbar' }, h('div', { class: 'row tight' }, prev, todayBtn, next), range), legend,
     h('p', { class: 'small muted tl-precision' }, t('Times are accurate to the poll interval.')), body);
   await load();
-  // Past midnight "today" moves on: a view that follows today follows it, a past week stays where it is.
-  return () => {
+  // Past midnight "today" moves on: a view that follows today follows it, a past week stays where it is. Otherwise it
+  // reloads only when the car reported something new, since a reload rebuilds the days (an open "Text list" closes).
+  return (changed) => {
     if (!loadedOnce || !following) return;
-    to = todayNoon();
+    const today = todayNoon();
+    if (!changed && today.getTime() === to.getTime()) return;
+    to = today;
     load(true);
   };
 }
@@ -257,6 +261,6 @@ export default async function activity(root, ctx) {
     if (mine === token) refresh = tick;
   }
   mount(root, h('div', null, seg([['timeline', t('Timeline')], ['list', t('List')]], mode, (m) => { mode = m; show(); }, t('Activity'))), panel);
-  ctx.onTick(() => refresh?.());
+  ctx.onTick((changed) => refresh?.(changed));
   await show();
 }
