@@ -128,17 +128,19 @@ def charge_cost(charge: dict, tariff: dict, place: dict | None = None) -> dict:
     return _tariff_cost(charge, tariff, kind)
 
 
+def tariff_key(kind: str, charge: dict) -> str:
+    """The tariff field a charge of this place kind is priced from; an unknown place assumes the home price."""
+    if kind == "public":
+        return "public_dc_kwh" if charge.get("charge_type") == "DC" else "public_ac_kwh"
+    return "home_kwh"
+
+
 def _tariff_cost(charge: dict, tariff: dict, kind: str) -> dict:
     """The tariff's price per kWh for the place kind; no energy is an unknown amount, never zero."""
     kwh = charge.get("energy_kwh")
     if not kwh:
         return {"amount": None, "kind": kind, "basis": "none"}
-    if kind == "home":
-        price = tariff["home_kwh"]
-    elif kind == "public":
-        price = tariff["public_dc_kwh"] if charge.get("charge_type") == "DC" else tariff["public_ac_kwh"]
-    else:  # unknown place: assume the home price, flagged in `basis`
-        price = tariff["home_kwh"]
+    price = tariff[tariff_key(kind, charge)]
     return {"amount": round(kwh * price, 2), "kind": kind, "basis": "tariff" if kind != "unknown" else "tariff-guess"}
 
 

@@ -146,13 +146,6 @@ def trip_out(t: dict, tariff: dict, fuel_price: float | None = None, detail: boo
     return t
 
 
-def _tariff_key(kind: str, charge: dict) -> str:
-    """The tariff field a charge of this place kind is priced from."""
-    if kind == "public":
-        return "public_dc_kwh" if charge.get("charge_type") == "DC" else "public_ac_kwh"
-    return "home_kwh"
-
-
 def _price_used(c: dict, tariff: dict, place: dict | None, basis: str, book=None) -> tuple[float | None, str | None]:
     """The rate behind one charge and, when it came from the timeline, the point's date."""
     if basis == "manual-price":
@@ -160,7 +153,7 @@ def _price_used(c: dict, tariff: dict, place: dict | None, basis: str, book=None
     if basis == "place" and place is not None:
         return (0.0 if place.get("free") else place.get("price_kwh")), None
     if basis in ("tariff", "tariff-guess"):
-        key = _tariff_key(costs.place_kind(c, tariff, place), c)
+        key = costs.tariff_key(costs.place_kind(c, tariff, place), c)  # the same field the cost was computed from
         point = book.point(key, c.get("started_at")) if book is not None else None
         return tariff.get(key), (point["valid_from"] if point else None)
     return None, None
