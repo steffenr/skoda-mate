@@ -25,6 +25,15 @@ CREATE TABLE IF NOT EXISTS geofences (
 );
 -- One home place at most: a home is matched by kind, so the database enforces the single row.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_geofences_one_home ON geofences(kind) WHERE kind='home';
+-- What a price was, and from when. Costs stay computed on read; this table only answers "which price applied then".
+CREATE TABLE IF NOT EXISTS price_history (
+    id INTEGER PRIMARY KEY,
+    vehicle_id INTEGER,          -- NULL = the global electricity tariff; a vehicle = its fuel price
+    kind TEXT NOT NULL,          -- home_kwh | public_ac_kwh | public_dc_kwh | fuel
+    price REAL,                  -- NULL only for fuel: 'no price from here on'
+    valid_from TEXT NOT NULL,    -- UTC ISO, seconds, +00:00
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now'))
+);
 CREATE TABLE IF NOT EXISTS vehicles (
     id INTEGER PRIMARY KEY, vin TEXT UNIQUE NOT NULL, name TEXT, model TEXT,
     battery_kwh REAL, created_at TEXT DEFAULT (datetime('now'))
@@ -131,6 +140,7 @@ EXTRA_COLUMNS: dict[str, dict[str, str]] = {
         "source": "TEXT", "driving_min": "INTEGER", "public_stops": "INTEGER", "public_soc_gained": "REAL",
         "merged_json": "TEXT",  # the trips this one was merged from (kept so a merge can be undone and a re-import does not re-add them)
         "start_geofence_id": "INTEGER", "end_geofence_id": "INTEGER",  # the named place a trip started/ended in
+        "electric_price_manual": "REAL", "fuel_price_manual": "REAL",  # a price typed for this trip only (pricing.py)
     },
     "commands": {"params": "TEXT", "http_status": "INTEGER", "kind": "TEXT", "source": "TEXT"},
     "charges": {
@@ -141,6 +151,7 @@ EXTRA_COLUMNS: dict[str, dict[str, str]] = {
         "geofence_id": "INTEGER",  # the named place the charge happened in
         # From evcc (evcc.py): metered wallbox energy, its real price (solar priced at the feed-in tariff) and solar share
         "evcc_kwh": "REAL", "evcc_cost": "REAL", "evcc_solar_pct": "REAL", "evcc_sessions": "INTEGER",
+        "price_kwh_manual": "REAL",  # a price per kWh typed for this charge only (pricing.py)
     },
 }
 
@@ -151,6 +162,7 @@ CREATE INDEX IF NOT EXISTS idx_snapshots_place ON snapshots(vehicle_id, lat, lon
 CREATE INDEX IF NOT EXISTS idx_trips_start_geofence ON trips(start_geofence_id);
 CREATE INDEX IF NOT EXISTS idx_trips_end_geofence ON trips(end_geofence_id);
 CREATE INDEX IF NOT EXISTS idx_charges_geofence ON charges(geofence_id);
+CREATE INDEX IF NOT EXISTS idx_price_history_kind ON price_history(kind, vehicle_id, valid_from);
 """
 
 
