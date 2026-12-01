@@ -7,6 +7,13 @@ export function isoDay(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** A price point's date input (a local calendar day) as the instant it takes effect: the start of that day locally,
+ * since noon would miss that morning's trips. `new Date(y, m - 1, d)` normalizes a midnight a DST jump skips. */
+export function utcOfLocalDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toISOString();
+}
+
 /** The instant a local day starts, as the server defines it: that date's midnight shifted by the browser's
  * `getTimezoneOffset()` (minutes, UTC minus local), the same value the request sent as `tz_offset`. Unlike the
  * browser's own local midnight this never moves across a DST change, so bars line up with the server's day bounds. */
