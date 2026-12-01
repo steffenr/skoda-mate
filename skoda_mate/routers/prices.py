@@ -42,6 +42,12 @@ def _validated(kind: str, price: float | None, valid_from: str | None, vehicle_i
             raise messages.UserError(400, messages.PRICE_RANGE(lo=lo, hi=hi))
     elif not lo <= price <= hi:
         raise messages.UserError(400, messages.PRICE_RANGE(lo=lo, hi=hi))
+    return price, checked_date(valid_from, keep)
+
+
+def checked_date(valid_from: str | None, keep: str | None = None) -> str:
+    """A point's date as a canonical instant (default now), from 2000 up to two years ahead. `keep` is an edited
+    point's stored date: keeping it skips the range check, so the EPOCH seed stays editable."""
     raw = valid_from or datetime.now(UTC).replace(microsecond=0).isoformat()
     try:
         at = pricing.canonical(raw)
@@ -50,7 +56,7 @@ def _validated(kind: str, price: float | None, valid_from: str | None, vehicle_i
         raise messages.UserError(400, messages.PRICE_DATE) from None
     if at != keep and not FIRST_DAY <= stamp <= datetime.now(UTC) + LOOKAHEAD:
         raise messages.UserError(400, messages.PRICE_DATE)
-    return price, at
+    return at
 
 
 def _vehicle(ctx, vid: int | None):
