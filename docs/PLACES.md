@@ -110,20 +110,22 @@ So a charge at a place with 0.50 per kWh, 0.02 per minute and a 1.00 session fee
 20 × 0.50 + 60 × 0.02 + 1.00 = 12.20. If a needed value is missing, the cost is unknown, not zero: a per-kWh price
 with no energy, or a per-minute price with no duration, gives no number. A session fee alone still costs the fee.
 
-A place's rate applies to charges at that place. Trip costs continue to use the home price from **Prices**.
+A place's rate applies to charges at that place; a charge's own price per kWh wins over it. Trip costs use the home
+price from **Prices** that was in effect when the trip started, unless the trip carries its own price.
 
 ## How Mate prices a charge
 
 One order, explicit choices first:
 
 1. **A manual total on the charge** wins over everything ("Cost entered by you. It replaces the calculation.").
-2. **The rate of the matched place**, if it sets one (any price field or Free).
-3. **Your home or public prices** from the **Prices** page:
+2. **A price per kWh set on the charge**; a linked place's minute price and session fee still apply.
+3. **The rate of the matched place**, if it sets one (any price field or Free).
+4. **Your home or public prices** from the **Prices** page, at the date the charge started:
    - a **Home** or **Public** choice on the charge decides which one applies;
    - otherwise the kind of the matched place decides: Home uses the home price, Work and Place use public AC or DC;
    - without a place, DC uses the public DC price; AC uses the home price near the saved home position and the public
      AC price otherwise, and with no saved home position it uses the home price as a flagged guess.
-4. **A missing value** makes the result unknown rather than zero: no energy under a per-kWh price, no duration under
+5. **A missing value** makes the result unknown rather than zero: no energy under a per-kWh price, no duration under
    a per-minute price, or no energy for a tariff ("No cost: the delivered energy is unknown."). A free place or a
    session fee alone still gives a number.
 

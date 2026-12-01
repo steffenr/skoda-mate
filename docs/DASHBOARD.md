@@ -7,7 +7,11 @@ The data source is the **official MyŠkoda Public API** (see `docs/superpowers/s
 It gives one live reading per request (20 requests/hour/car), **no history**. Therefore:
 - **Trips and charges are derived by Mate** from snapshots (odometer, parked/driving state, charging power). Label them
   honestly: trip times are accurate to the poll interval, `approx=1` trips were found only through an odometer jump, energy
-  needs the battery capacity the user enters in Settings (`overview.needs_capacity`), costs come from the user's tariff.
+  needs the battery capacity the user enters in Settings (`overview.needs_capacity`). Costs use a price in effect at the
+  event: a manual price on the trip or charge (`trips.electric_price_manual`, `trips.fuel_price_manual`,
+  `charges.price_kwh_manual`, `charges.cost_manual`) first, then a place's rate or evcc's metered cost, then the
+  `price_history` point in effect (newest `valid_from` at or before the event, one series per kind; before the first
+  point the first point is used), otherwise unknown, never zero.
 - **Not available** (never offer, never fake): lock/unlock, honk, wake-up, route/speed traces, outside temperature,
   maintenance/warnings, battery health (only an *estimate*), push updates. `overview.unavailable` lists them with reasons.
 - A missing field means *unknown*, not false/zero. `null` booleans must render as "unknown"/"–", never as "closed"/"off".

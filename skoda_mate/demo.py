@@ -10,7 +10,7 @@ import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import places, profile, recorder, store, webhooks
+from . import costs, places, pricing, profile, recorder, store, webhooks
 from .client import ApiResult, RateInfo
 from .secrets_store import SecretBox
 
@@ -220,7 +220,8 @@ def seed_phev(conn, days: int = 60, now: datetime | None = None, rng_seed: int =
     rng = random.Random(rng_seed)
     now = now or datetime.now(UTC)
     vid = recorder.upsert_vehicle(conn, DEMO_VIN3, PHEV["name"], PHEV["model"], 13.0)
-    conn.execute("UPDATE vehicles SET tank_capacity=45, fuel_price=1.80 WHERE id=?", (vid,))
+    conn.execute("UPDATE vehicles SET tank_capacity=45 WHERE id=?", (vid,))
+    pricing.set_fuel_price(conn, vid, 1.80)
     _save_demo_car(conn, vid, DEMO_VIN3, PHEV["name"], PHEV["plate"], PHEV["model"], None,
                    {"fuel": {"car_type": "HYBRID"}}, now)
     profile.refresh(conn, vid, {"fuel": {"car_type": "HYBRID", "primary": {"engine_type": "ELECTRIC"},
@@ -228,6 +229,7 @@ def seed_phev(conn, days: int = 60, now: datetime | None = None, rng_seed: int =
                     {"charging": "present", "fuelStatus": "present"}, {}, now.isoformat())
     soc, fuel, odo = PHEV["soc"], PHEV["fuel_pct"], 2400.0
     start = (now - timedelta(days=days)).replace(hour=6, minute=0, second=0, microsecond=0)
+    pricing.record(conn, "fuel", 1.95, at=start.isoformat(), vehicle_id=vid)
     here, dest = HOME, WORK
     day = start
     while day < now:
@@ -282,13 +284,15 @@ def seed_diesel(conn, days: int = 60, now: datetime | None = None, rng_seed: int
     rng = random.Random(rng_seed)
     now = now or datetime.now(UTC)
     vid = recorder.upsert_vehicle(conn, DEMO_VIN4, DIESEL["name"], DIESEL["model"], None)
-    conn.execute("UPDATE vehicles SET tank_capacity=55, fuel_price=1.75, fuel_unit='l' WHERE id=?", (vid,))
+    conn.execute("UPDATE vehicles SET tank_capacity=55, fuel_unit='l' WHERE id=?", (vid,))
+    pricing.set_fuel_price(conn, vid, 1.75)
     _save_demo_car(conn, vid, DEMO_VIN4, DIESEL["name"], DIESEL["plate"], DIESEL["model"], None,
                    {"fuel": {"car_type": "DIESEL"}}, now)
     profile.refresh(conn, vid, {"fuel": {"car_type": "DIESEL"}},
                     {"charging": "unsupported", "fuelStatus": "present"}, {}, now.isoformat())
     fuel, odo = DIESEL["fuel_pct"], 68400.0
     start = (now - timedelta(days=days)).replace(hour=6, minute=0, second=0, microsecond=0)
+    pricing.record(conn, "fuel", 1.95, at=start.isoformat(), vehicle_id=vid)
     here, dest = HOME, WORK
     day = start
     while day < now:
@@ -364,14 +368,16 @@ def seed(conn, days: int = 75, now: datetime | None = None, rng_seed: int = 7, v
     store.save_sections(conn, vid, {"info": {"vin": vin, "name": name, "license_plate": plate, "render_url": render_url}},
                         now.isoformat())
     profile.refresh(conn, vid, {}, {"charging": "present", "fuelStatus": "unsupported"}, {}, now.isoformat())
-    import json
-
-    conn.execute("INSERT INTO settings(key,value) VALUES('tariff',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                 (json.dumps({"home_lat": HOME[0], "home_lon": HOME[1], "home_kwh": 0.28, "public_ac_kwh": 0.52,
-                              "public_dc_kwh": 0.74, "currency": "EUR"}),))
+    costs.save_tariff(conn, {"home_lat": HOME[0], "home_lon": HOME[1], "home_kwh": 0.28, "public_ac_kwh": 0.52,
+                             "public_dc_kwh": 0.74, "currency": "EUR"})
     _seed_places(conn)
     soc, odo = 70.0, 9800.0
     start = (now - timedelta(days=days)).replace(hour=6, minute=0, second=0, microsecond=0)
+    # An older price for the same kinds: the demo's past trips then show which price they really used. The startup
+    # ensure() already put the defaults at EPOCH (before the demo existed); a 1970 row would only confuse the demo.
+    for kind, old in (("home_kwh", 0.32), ("public_ac_kwh", 0.58), ("public_dc_kwh", 0.82)):
+        conn.execute("DELETE FROM price_history WHERE kind=? AND vehicle_id IS NULL AND valid_from=?", (kind, pricing.EPOCH))
+        pricing.record(conn, kind, old, at=start.isoformat())
 
     last: dict = {}  # the newest reading written: its time, its fields and the unrounded level behind its soc
     drain = random.Random(rng_seed + 1)  # its own stream, so trips and charges stay the same for a given seed

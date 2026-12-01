@@ -38,6 +38,16 @@ def test_demo_mode_needs_no_login_or_account_and_has_history():
         assert c.get(f"/api/vehicles/{vid}/battery").json()["samples"] >= 1
 
 
+def test_the_demo_shows_a_price_history():
+    with demo_client() as c:
+        vid = c.get("/api/vehicles").json()[0]["id"]
+        history = c.get(f"/api/prices?vid={vid}").json()["history"]
+        assert len([p for p in history if p["kind"] == "home_kwh"]) >= 2
+        assert all(p["valid_from"] > "2000" for p in history)  # the demo has no 1970 seed row on show
+        trip = c.get(f"/api/vehicles/{vid}/trips?limit=1").json()["items"][0]
+        assert trip["price_basis"]["electric"] == "history"
+
+
 def test_demo_three_cars_cover_bev_phev_and_diesel():
     cfg = Config(db_path=":memory:", demo=True, demo_cars=3)
     with client_for(create_app(cfg, schema.connect(":memory:"))) as c:
