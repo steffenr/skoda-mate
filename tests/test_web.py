@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 import pytest
 
 from skoda_mate import costs, pricing, recorder, stats, store
-from skoda_mate.routers.settings import SettingsBody, put_settings
 
 from .fixtures import VIN, bev
 from .helpers import FakeApi, client_for, make_app, sign_up
@@ -217,15 +216,30 @@ def test_home_here_needs_both_coordinates():
     assert conn.execute("SELECT COUNT(*) FROM geofences WHERE kind='home'").fetchone()[0] == 0
 
 
-def test_non_finite_settings_coordinates_keep_the_home_place():
-    """NaN/Infinity pass clean_tariff; SQLite stores NaN as NULL against the NOT NULL coordinates."""
+def test_bad_settings_coordinates_are_refused_and_keep_the_home_place():
+    """Regression: "nan", "inf" or 1e999 were stored in the tariff, and every later answer carrying it (Settings,
+    Overview, Map) failed with a 500 because JSON has no NaN, so the Settings page could not even load to fix it."""
     c, conn, api, vid = connected()
     c.put("/api/settings", json={"tariff": {"home_lat": 50.0, "home_lon": 8.0, "home_radius_m": 200}})
-    ctx = c.app.state.ctx
-    for bad in (float("nan"), float("inf")):
-        put_settings(SettingsBody(tariff={"home_lat": bad, "home_lon": 8.0}), ctx)
-        home = conn.execute("SELECT * FROM geofences WHERE kind='home'").fetchone()
-        assert (home["lat"], home["lon"], home["radius_m"]) == (50.0, 8.0, 200)
+    for bad in ({"home_lat": "nan", "home_lon": 8}, {"home_lat": 50, "home_lon": "inf"}, {"home_lat": 91, "home_lon": 8},
+                {"home_lat": 50, "home_lon": -180.5}):
+        r = c.put("/api/settings", json={"tariff": bad})
+        assert r.status_code == 400, bad
+        assert r.json()["detail"] in ("Latitude must be between -90 and 90.", "Longitude must be between -180 and 180.")
+    r = c.put("/api/settings", content=b'{"tariff": {"home_lat": 1e999, "home_lon": 8}}',
+              headers={"content-type": "application/json"})
+    assert r.status_code in (400, 422)
+    home = conn.execute("SELECT * FROM geofences WHERE kind='home'").fetchone()
+    assert (home["lat"], home["lon"], home["radius_m"]) == (50.0, 8.0, 200)
+    assert c.get("/api/settings").status_code == 200 and c.get(f"/api/vehicles/{vid}/overview").status_code == 200
+
+
+def test_a_non_finite_coordinate_stored_earlier_no_longer_breaks_the_dashboard():
+    c, conn, api, vid = connected()
+    store.set_setting(conn, "tariff", '{"home_kwh": 0.3, "home_lat": NaN, "home_lon": Infinity}')  # from an older version
+    r = c.get("/api/settings")
+    assert r.status_code == 200 and (r.json()["tariff"]["home_lat"], r.json()["tariff"]["home_lon"]) == (None, None)
+    assert c.get(f"/api/vehicles/{vid}/overview").status_code == 200 and c.get(f"/api/vehicles/{vid}/map").status_code == 200
 
 
 def test_statistics_and_battery_estimate():

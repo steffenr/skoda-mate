@@ -1,7 +1,6 @@
 """Settings: tariff, poll intervals, units, language, theme and the battery capacity per car."""
 from __future__ import annotations
 
-import math
 from dataclasses import asdict
 
 from fastapi import APIRouter
@@ -56,10 +55,10 @@ def put_settings(body: SettingsBody, ctx: ContextDep):
         except (ValueError, TypeError) as e:
             raise messages.UserError(400, e) from e
         costs.save_tariff(conn, {**ctx.tariff(), **new})
-        # Legacy clients still send the home coordinates with the tariff; keep the home place in step. An omitted,
-        # cleared or non-finite coordinate is not a home: it leaves the place alone (SQLite stores NaN as NULL).
+        # Legacy clients still send the home coordinates with the tariff; keep the home place in step. An omitted or
+        # cleared coordinate is not a home: it leaves the place alone (clean_tariff refuses non-finite ones).
         lat, lon = new.get("home_lat"), new.get("home_lon")
-        if lat is not None and lon is not None and math.isfinite(lat) and math.isfinite(lon):
+        if lat is not None and lon is not None:
             places.upsert_home(conn, lat, lon, new.get("home_radius_m"))
     for key, val, lo, hi in (("poll_idle_s", body.poll_idle_s, 180, 6 * 3600), ("poll_active_s", body.poll_active_s, 180, 3600),
                              ("command_reserve", body.command_reserve, 0, 10)):

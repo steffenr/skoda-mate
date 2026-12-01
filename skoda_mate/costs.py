@@ -25,6 +25,9 @@ def load_tariff(conn) -> dict:
     t: dict = dict(DEFAULT_TARIFF)
     with suppress(ValueError, TypeError):
         t.update({k: v for k, v in json.loads(get_setting(conn, "tariff", "{}")).items() if k in DEFAULT_TARIFF})
+    for k in ("home_lat", "home_lon"):  # older versions stored NaN/Infinity, which no JSON answer can carry
+        if isinstance(t[k], float) and not math.isfinite(t[k]):
+            t[k] = None
     t["evcc"] = evcc.pricing(conn)
     return t
 
@@ -51,9 +54,12 @@ def clean_tariff(raw: dict) -> dict:
         if not 1 <= len(cur) <= 4:
             raise ValueError(messages.TARIFF_CURRENCY)
         out["currency"] = cur
-    for k in ("home_lat", "home_lon"):
+    for k, limit, why in (("home_lat", 90, messages.PLACE_LATITUDE), ("home_lon", 180, messages.PLACE_LONGITUDE)):
         if k in raw:
-            out[k] = None if raw[k] in (None, "") else float(raw[k])
+            pos = None if raw[k] in (None, "") else float(raw[k])
+            if pos is not None and not (math.isfinite(pos) and -limit <= pos <= limit):
+                raise ValueError(why)
+            out[k] = pos
     if "home_radius_m" in raw and raw["home_radius_m"] not in (None, ""):
         r = int(raw["home_radius_m"])
         if not 20 <= r <= 5000:
