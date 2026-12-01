@@ -327,9 +327,17 @@ def seed_diesel(conn, days: int = 60, now: datetime | None = None, rng_seed: int
 def seed_webhook(conn, box: SecretBox) -> None:
     """A webhook to look at on the Automation card. Disabled, so the demo sends nothing anywhere."""
     if not webhooks.listing(conn, box):
-        webhooks.create(conn, box, {"name": "Home Assistant (example)", "enabled": False,
-                                    "url": "http://homeassistant.local:8123/api/webhook/skoda-mate",
-                                    "events": ["charge.completed", "soc.low", "geofence.entered"]})
+        hook, _secret = webhooks.create(conn, box, {"name": "Home Assistant (example)", "enabled": False,
+                                           "url": "http://homeassistant.local:8123/api/webhook/skoda-mate",
+                                           "events": ["charge.completed", "soc.low", "geofence.entered"]})
+        # One failed test in its log, so the delivery log has something to show: the demo itself never sends one.
+        at = datetime.now(UTC) - timedelta(hours=2)
+        event = {"event": webhooks.TEST_EVENT, "at": at.isoformat(timespec="seconds"), "vehicle": None,
+                 "data": {"message": "Test delivery from Škoda Mate"}}
+        conn.execute("INSERT INTO webhook_deliveries(webhook_id,event,payload,status,attempts,next_at,last_error,created_at) "
+                     "VALUES(?,?,?,?,?,?,?,?)", (hook["id"], event["event"], webhooks.body_of(event), "failed", 1,
+                                                 at.timestamp(), str(webhooks.NO_CONNECTION), at.timestamp()))
+        conn.commit()
 
 
 def _seed_places(conn) -> None:

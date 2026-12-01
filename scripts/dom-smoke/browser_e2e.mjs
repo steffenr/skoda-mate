@@ -1169,10 +1169,17 @@ await auClick('Done', '.modal');
 const leaked = await au.evaluate((s) => fetch('/api/webhooks').then((r) => r.text()).then((x) => x.includes(s) || document.body.innerHTML.includes(s)), auSecret.secret);
 const au1 = await auProbe();
 check('Automation: the webhook is listed and its secret is nowhere any more', au1.hooks === au0.hooks + 1 && /Browser check/.test(au1.card) && !leaked && au1.sw <= au1.iw, `hooks=${au1.hooks} leaked=${leaked}`);
-const lastHook = (label) => au.evaluate((l) => [...[...document.querySelectorAll('#main .au-hook')].pop().querySelectorAll('button')].find((b) => b.textContent.trim() === l).click(), label);
+const hookButton = (label, pick) => au.evaluate((l, p) => {
+  const hooks = [...document.querySelectorAll('#main .au-hook')];
+  [...(p === 'first' ? hooks[0] : hooks.pop()).querySelectorAll('button')].find((b) => b.textContent.trim() === l).click();
+}, label, pick);
+const lastHook = (label) => hookButton(label, 'last');
+await au.evaluate(() => document.querySelector('.toasts')?.replaceChildren());
 await lastHook('Send test');
 await sleep(1500);
-await lastHook('Deliveries');
+const auToast = await au.evaluate(() => document.querySelector('.toasts')?.textContent || '');
+check('Automation: the demo refuses to send a test and says why', /Demo mode sends nothing over the network\./.test(auToast), auToast);
+await hookButton('Deliveries', 'first');  // the demo's example webhook comes with one failed test in its log
 await sleep(900);
 const auLog = await auProbe();
 check('Automation: a failed test is in the delivery log with its reason and a retry', /Test/.test(auLog.dialog) && /Failed/.test(auLog.dialog) && /Could not connect to the receiver\./.test(auLog.dialog) && /Retry/.test(auLog.dialog) && !auLog.dialogScrolls && auLog.outside === 0, auLog.dialog.slice(0, 160));

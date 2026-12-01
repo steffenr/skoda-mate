@@ -42,6 +42,8 @@ def test_demo_reaches_no_other_machine_and_takes_no_login():
         assert r.status_code == 400 and "no account needed" in r.json()["detail"]
         assert c.get("/api/vehicles").status_code == 200  # nobody was locked out
         assert c.app.state.ctx.cloud.webhooks._task is None  # no delivery worker either
+        log = c.get(f"/api/webhooks/{hook}/deliveries").json()["deliveries"]  # a seeded failure, so the log has a row
+        assert [(d["event"], d["status"], d["last_error"]) for d in log] == [("test", "failed", "Could not connect to the receiver.")]
         form = {"name": seeded["name"], "url": seeded["url"], "events": seeded["events"], "enabled": True}
         assert c.put(f"/api/webhooks/{hook}", json=form).status_code == 200  # trying the forms still works
 
