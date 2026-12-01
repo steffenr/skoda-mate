@@ -975,15 +975,16 @@ if (datedCharge) {
 }
 
 // ---------------------------------------------------------------- 4. a place's own rate explains a charge's cost
-// Give the place of a charge a price for the duration of the check, then read the real charge page and put the price back.
+// Give the place of a charge a price from that charge's start for the duration of the check (a place's rate is dated:
+// a price from today would leave the older charge alone), then read the real charge page and remove that point again.
 const pricedCharge = await d.evaluate(async () => {
   const list = await fetch('/api/vehicles/1/charges?limit=20').then((r) => r.json());
   const charge = (list.items || []).find((x) => x.place?.id && x.cost_basis === 'tariff');
   if (!charge) return null;
-  const previous = await fetch(`/api/places/${charge.place.id}`).then((r) => r.json());
-  await fetch(`/api/places/${charge.place.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...previous, price_kwh: 0.42 }) });
-  return { charge: charge.id, place: charge.place.id, name: charge.place.name, before: previous };
+  const point = await fetch(`/api/places/${charge.place.id}/prices`, { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ price_kwh: 0.42, valid_from: charge.started_at }) }).then((r) => r.json());
+  return { charge: charge.id, place: charge.place.id, name: charge.place.name, point: point.id };
 });
 if (pricedCharge) {
   // A query makes this a real document load even when the dated-price check above already sits on this charge:
@@ -997,10 +998,9 @@ if (pricedCharge) {
   }), pricedCharge.place, pricedCharge.name);
   check('a place rate explains the charge cost and links the place',
     /Cost uses the price of this place\./.test(placeCost.text) && placeCost.link, `place ${pricedCharge.name}`);
-  await d.evaluate(async (id, before) => {
-    await fetch(`/api/places/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(before) });
-  }, pricedCharge.place, pricedCharge.before);
+  await d.evaluate(async (id, point) => {
+    await fetch(`/api/places/${id}/prices/${point}`, { method: 'DELETE' });
+  }, pricedCharge.place, pricedCharge.point);
 } else {
   check('a place rate explains the charge cost and links the place', false, 'no place-linked charge found');
 }
