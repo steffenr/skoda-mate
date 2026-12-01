@@ -75,3 +75,23 @@ def test_totals_without_any_reading_do_not_crash():
     vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq")
     t = stats.totals(conn, vid, costs.DEFAULT_TARIFF)
     assert t["odometer_km"] is None and t["odometer_tracked_km"] is None and t["km"] == 0
+
+
+def test_battery_page_counts_only_measured_charges():
+    """Regression: inferred charges (and those read off a trip export) get their wall energy from the default 90 %
+    efficiency, so counting them showed "Charging efficiency 90.0 %" as if measured, and filled the capacity estimate
+    with exactly 77 / 0.9 = 85.6 kWh per 100 %."""
+    conn = schema.connect(":memory:")
+    vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq", None, 77.0)
+    for day, source in (("2027-01-05", "inferred"), ("2027-01-12", "import-trip")):
+        conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,start_soc,end_soc,energy_kwh,energy_battery_kwh,"
+                     "charge_type,source) VALUES(?,?,?,?,?,?,?,?,?)",
+                     (vid, f"{day}T18:00:00+00:00", f"{day}T23:00:00+00:00", 20, 80, round(46.2 / 0.9, 2), 46.2, "AC", source))
+    b = stats.battery(conn, vid)
+    assert (b["charging_efficiency"], b["estimate_kwh_at_wall"], b["samples"]) == (None, None, 0)
+    assert recorder.measured_efficiency(conn, vid) is None
+    conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,start_soc,end_soc,energy_kwh,energy_battery_kwh,"
+                 "charge_type) VALUES(?,?,?,?,?,?,?,?)",
+                 (vid, "2027-01-20T18:00:00+00:00", "2027-01-20T23:00:00+00:00", 20, 80, 50.0, 46.2, "AC"))
+    b = stats.battery(conn, vid)
+    assert (b["charging_efficiency"], b["estimate_kwh_at_wall"], b["samples"]) == (0.924, 83.3, 1)

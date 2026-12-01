@@ -136,29 +136,24 @@ def battery(conn, vid: int) -> dict:
     battery health. It is useful as a trend, and as a health indicator only when compared with itself.
     """
     nominal = recorder.battery_kwh(conn, vid)
+    marks = ",".join("?" * len(costs.INFERRED_SOURCES))  # their wall energy was computed, not measured
     rows = _rows(conn.execute(
         "SELECT started_at,start_soc,end_soc,energy_kwh,charge_type FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL "
         "AND start_soc IS NOT NULL AND end_soc IS NOT NULL AND energy_kwh>0 AND (charge_type IS NULL OR charge_type!='DC') "
-        "AND end_soc-start_soc>=30 ORDER BY started_at", (vid,)))
+        f"AND end_soc-start_soc>=30 AND COALESCE(source,'detected') NOT IN ({marks}) ORDER BY started_at",
+        (vid, *costs.INFERRED_SOURCES)))
     points = [{"at": r["started_at"], "kwh_per_100": round(r["energy_kwh"] / (r["end_soc"] - r["start_soc"]) * 100, 1),
                "delta_soc": r["end_soc"] - r["start_soc"]} for r in rows]
     recent = [p["kwh_per_100"] for p in points[-10:]]
     est = round(statistics.median(recent), 1) if recent else None
-    eff = _efficiency(conn, vid)
+    eff = recorder.measured_efficiency(conn, vid)
     return {"nominal_kwh": nominal, "estimate_kwh_at_wall": est, "samples": len(points), "points": points,
-            "charging_efficiency": eff,
+            "charging_efficiency": None if eff is None else round(eff, 3),
             "note": CAPACITY_NOTE}
 
 
 CAPACITY_NOTE = ("Wall energy per 100 % SoC from AC charges of 30 %+ (includes charging losses). "
                  "MyŠkoda does not report battery health.")
-
-
-def _efficiency(conn, vid) -> float | None:
-    """Pack energy / wall energy over charges where both are known (needs the battery capacity setting)."""
-    r = conn.execute("SELECT SUM(energy_battery_kwh) b, SUM(energy_kwh) w FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL "
-                     "AND energy_battery_kwh>0 AND energy_kwh>0 AND end_soc-start_soc>=20", (vid,)).fetchone()
-    return round(r["b"] / r["w"], 3) if r and r["w"] else None
 
 
 def soc_history(conn, vid: int, hours: int, now_iso: str, max_points: int = 600) -> list[dict]:

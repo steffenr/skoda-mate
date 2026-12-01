@@ -13,7 +13,7 @@ import json
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import automation, places, profile
+from . import automation, costs, places, profile
 from .store import set_setting
 
 MAX_GAP_H = 1.0  # never integrate power over a longer hole than this
@@ -223,7 +223,7 @@ def _charge(conn, vid, prev, s):
 
 
 def _efficiency(conn, vid) -> float:
-    return _measured_efficiency(conn, vid) or DEFAULT_EFFICIENCY
+    return measured_efficiency(conn, vid) or DEFAULT_EFFICIENCY
 
 
 def _step_energy(prev, cur, kwh, eff) -> float:
@@ -371,7 +371,7 @@ def infer_charges(conn, vid: int, days: int = INFER_WINDOW_DAYS) -> int:
     real = [(r["started_at"], r["ended_at"] or "9999") for r in conn.execute(
         "SELECT started_at, ended_at FROM charges WHERE vehicle_id=? AND COALESCE(source,'detected')!='inferred'", (vid,))]
     kwh = battery_kwh(conn, vid)
-    eff = _measured_efficiency(conn, vid) or DEFAULT_EFFICIENCY
+    eff = _efficiency(conn, vid)
     keep, n = set(), 0
     for c in cands:
         t0, t1 = c["a"]["t"], c["b"]["t"]
@@ -408,7 +408,7 @@ def rerate_energy(conn, vid: int) -> int:
     kwh = battery_kwh(conn, vid)
     if not kwh:
         return 0
-    eff = _measured_efficiency(conn, vid) or DEFAULT_EFFICIENCY
+    eff = _efficiency(conn, vid)
     n = 0
     for r in conn.execute("SELECT id, start_soc, end_soc FROM charges WHERE vehicle_id=? AND source='inferred' "
                           "AND start_soc IS NOT NULL AND end_soc IS NOT NULL AND end_soc > start_soc", (vid,)).fetchall():
@@ -424,9 +424,13 @@ def rerate_energy(conn, vid: int) -> int:
     return n
 
 
-def _measured_efficiency(conn, vid) -> float | None:
+def measured_efficiency(conn, vid) -> float | None:
+    """Pack energy / wall energy over charges that were really measured. Inferred charges and those read off a trip
+    export got their wall energy from DEFAULT_EFFICIENCY, so counting them would only report the default back."""
+    marks = ",".join("?" * len(costs.INFERRED_SOURCES))
     r = conn.execute("SELECT SUM(energy_battery_kwh) b, SUM(energy_kwh) w FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL "
-                     "AND COALESCE(source,'detected')!='inferred' AND energy_battery_kwh>0 AND energy_kwh>0 AND end_soc-start_soc>=20", (vid,)).fetchone()
+                     f"AND COALESCE(source,'detected') NOT IN ({marks}) AND energy_battery_kwh>0 AND energy_kwh>0 "
+                     "AND end_soc-start_soc>=20", (vid, *costs.INFERRED_SOURCES)).fetchone()
     if r and r["w"]:
         e = r["b"] / r["w"]
         return e if 0.6 <= e <= 1.0 else None  # a sparse-poll artefact must not distort the estimate
