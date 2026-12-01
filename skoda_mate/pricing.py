@@ -83,3 +83,78 @@ def ensure(conn, tariff: dict) -> None:
         if conn.execute("SELECT 1 FROM price_history WHERE kind='fuel' AND vehicle_id=?", (row["id"],)).fetchone():
             continue
         record(conn, "fuel", row["fuel_price"], at=EPOCH, vehicle_id=row["id"])
+
+
+class Book:
+    """The prices for one request. Each event is priced at its own timestamp; series are read once and cached."""
+
+    def __init__(self, conn, tariff: dict):
+        self.conn = conn
+        self.tariff = dict(tariff)
+        self._rows: dict[tuple[str, int | None], list[dict]] = {}
+
+    def _series(self, kind: str, vehicle_id: int | None) -> list[dict]:
+        key = (kind, vehicle_id)
+        if key not in self._rows:
+            self._rows[key] = [dict(r) for r in self.conn.execute(
+                "SELECT valid_from, price FROM price_history WHERE kind=? AND vehicle_id IS ? ORDER BY valid_from",
+                (kind, vehicle_id))]
+        return self._rows[key]
+
+    def _current(self, kind: str, vehicle_id: int | None) -> float | None:
+        if kind == "fuel":
+            if vehicle_id is None:
+                return None
+            row = self.conn.execute("SELECT fuel_price FROM vehicles WHERE id=?", (vehicle_id,)).fetchone()
+            return row["fuel_price"] if row is not None else None
+        return self.tariff.get(kind)
+
+    def _pick(self, rows: list[dict], at: str | None) -> dict:
+        stamp = canonical(at or _now())
+        chosen = rows[0]
+        for row in rows:
+            if row["valid_from"] <= stamp:
+                chosen = row
+            else:
+                break
+        return chosen
+
+    def effective(self, kind: str, at: str | None = None, vehicle_id: int | None = None) -> tuple[float | None, str]:
+        rows = self._series(kind, vehicle_id)
+        if not rows:
+            current = self._current(kind, vehicle_id)
+            return (current, "current") if current is not None else (None, "none")
+        return self._pick(rows, at)["price"], "history"
+
+    def point(self, kind: str, at: str | None = None, vehicle_id: int | None = None) -> dict | None:
+        rows = self._series(kind, vehicle_id)
+        return dict(self._pick(rows, at)) if rows else None
+
+    def tariff_at(self, at: str | None) -> dict:
+        out = dict(self.tariff)
+        for kind in ELECTRIC_KINDS:
+            value, _ = self.effective(kind, at)
+            if value is not None:
+                out[kind] = value
+        return out
+
+    def fuel_at(self, vid: int, at: str | None) -> float | None:
+        return self.effective("fuel", at, vehicle_id=vid)[0]
+
+    def trip(self, vid: int, trip: dict) -> tuple[dict, float | None, dict]:
+        """The tariff and fuel price for one trip, plus where each part came from."""
+        at = trip.get("started_at") or trip.get("ended_at")
+        tariff = self.tariff_at(at)
+        electric, electric_from = self.effective("home_kwh", at)
+        if trip.get("electric_price_manual") is not None:
+            tariff["home_kwh"], electric_from = trip["electric_price_manual"], "manual"
+        elif electric is not None:
+            tariff["home_kwh"] = electric
+        fuel, fuel_from = self.effective("fuel", at, vehicle_id=vid)
+        if trip.get("fuel_price_manual") is not None:
+            fuel, fuel_from = trip["fuel_price_manual"], "manual"
+        basis = {"electric": electric_from, "fuel": fuel_from}
+        if trip.get("cost") is not None:
+            basis["total"] = "manual"
+        return tariff, fuel, basis
+

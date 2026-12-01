@@ -1,6 +1,6 @@
 import pytest
 
-from skoda_mate import pricing, schema
+from skoda_mate import costs, pricing, schema
 
 
 @pytest.fixture
@@ -65,3 +65,41 @@ def test_schema_adds_the_table_and_the_manual_price_columns(conn):
     trip_cols = {r["name"] for r in conn.execute("PRAGMA table_info(trips)")}
     assert {"electric_price_manual", "fuel_price_manual"} <= trip_cols
     assert "price_kwh_manual" in {r["name"] for r in conn.execute("PRAGMA table_info(charges)")}
+
+
+def test_book_prices_a_trip_at_its_start(conn):
+    vid = _vehicle(conn, "VIN")
+    pricing.record(conn, "home_kwh", 0.30, at="2026-01-01T00:00:00+00:00")
+    pricing.record(conn, "home_kwh", 0.42, at="2026-06-01T00:00:00+00:00")
+    pricing.record(conn, "fuel", 1.80, at="2026-01-01T00:00:00+00:00", vehicle_id=vid)
+    book = pricing.Book(conn, {**costs.DEFAULT_TARIFF, "home_kwh": 0.42})
+    t = {"vehicle_id": vid, "started_at": "2026-05-31T22:00:00Z", "energy_kwh": 10.0, "fuel_l": 2.0}
+    tariff, fuel, basis = book.trip(vid, t)
+    assert (tariff["home_kwh"], fuel) == (0.30, 1.80)
+    assert basis == {"electric": "history", "fuel": "history"}
+    assert costs.trip_cost(t, tariff, fuel) == {"electric_cost": 3.0, "fuel_cost": 3.6, "cost": 6.6, "cost_partial": False}
+
+
+def test_book_prefers_a_manual_trip_price_for_its_own_kind(conn):
+    vid = _vehicle(conn, "VIN")
+    book = pricing.Book(conn, {**costs.DEFAULT_TARIFF, "home_kwh": 0.30})
+    t = {"vehicle_id": vid, "started_at": "2026-06-03T10:00:00+00:00", "energy_kwh": 10.0, "fuel_l": 2.0,
+         "electric_price_manual": 0.20, "fuel_price_manual": 1.60}
+    tariff, fuel, basis = book.trip(vid, t)
+    assert (tariff["home_kwh"], fuel, basis) == (0.20, 1.60, {"electric": "manual", "fuel": "manual"})
+
+
+def test_book_uses_the_tariff_of_the_date(conn):
+    pricing.record(conn, "public_dc_kwh", 0.69, at="2026-01-01T00:00:00+00:00")
+    pricing.record(conn, "public_dc_kwh", 0.89, at="2026-06-01T00:00:00+00:00")
+    book = pricing.Book(conn, {**costs.DEFAULT_TARIFF, "public_dc_kwh": 0.89})
+    assert book.tariff_at("2026-03-01T00:00:00+00:00")["public_dc_kwh"] == 0.69
+    assert book.tariff_at("2026-07-01T00:00:00+00:00")["public_dc_kwh"] == 0.89
+
+
+def test_point_is_the_row_behind_the_value(conn):
+    pricing.record(conn, "home_kwh", 0.30, at="2026-01-01T00:00:00+00:00")
+    book = pricing.Book(conn, {**costs.DEFAULT_TARIFF, "home_kwh": 0.30})
+    assert book.point("home_kwh", "2026-02-01T00:00:00+00:00")["valid_from"] == "2026-01-01T00:00:00+00:00"
+    assert book.point("fuel", "2026-02-01T00:00:00+00:00", vehicle_id=99) is None
+
