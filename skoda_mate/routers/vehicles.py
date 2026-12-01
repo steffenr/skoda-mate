@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from .. import commands, features, messages, profile, recorder, store
+from .. import commands, features, messages, pricing, profile, recorder, store
 from ..deps import ContextDep
 from ..presenters import HIDDEN_SECTIONS, charge_out, rows, snap_out, trip_out, vehicle
 
@@ -53,7 +53,7 @@ def update_vehicle(vid: int, body: dict, ctx: ContextDep):
     if tank is not None or "tank_capacity" in body:
         ctx.conn.execute("UPDATE vehicles SET tank_capacity=? WHERE id=?", (tank, vid))
     if price is not None or "fuel_price" in body:
-        ctx.conn.execute("UPDATE vehicles SET fuel_price=? WHERE id=?", (price, vid))
+        pricing.set_fuel_price(ctx.conn, vid, price)
     if "fuel_unit" in body:
         unit = body.get("fuel_unit") or None
         if unit not in (None, "l", "kg", "m3"):

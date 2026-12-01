@@ -1,6 +1,7 @@
 import pytest
 
 from skoda_mate import costs, pricing, schema
+from tests.helpers import make_app
 
 
 @pytest.fixture
@@ -102,4 +103,54 @@ def test_point_is_the_row_behind_the_value(conn):
     book = pricing.Book(conn, {**costs.DEFAULT_TARIFF, "home_kwh": 0.30})
     assert book.point("home_kwh", "2026-02-01T00:00:00+00:00")["valid_from"] == "2026-01-01T00:00:00+00:00"
     assert book.point("fuel", "2026-02-01T00:00:00+00:00", vehicle_id=99) is None
+
+
+
+def test_saving_a_changed_tariff_appends_one_point_and_an_unchanged_save_none(conn):
+    pricing.ensure(conn, costs.load_tariff(conn))
+    costs.save_tariff(conn, {**costs.load_tariff(conn), "home_kwh": 0.34})
+    assert [p["price"] for p in pricing.history(conn, "home_kwh")] == [0.30, 0.34]
+    costs.save_tariff(conn, {**costs.load_tariff(conn), "home_kwh": 0.34})
+    assert len(pricing.history(conn, "home_kwh")) == 2
+
+
+def test_set_fuel_price_records_the_change_and_a_clearing_null(conn):
+    vid = _vehicle(conn, "VIN")
+    pricing.set_fuel_price(conn, vid, 1.95)
+    assert pricing.effective(conn, "fuel", vehicle_id=vid) == (1.95, "history")
+    assert conn.execute("SELECT fuel_price FROM vehicles WHERE id=?", (vid,)).fetchone()[0] == 1.95
+    pricing.set_fuel_price(conn, vid, None)
+    assert pricing.effective(conn, "fuel", vehicle_id=vid) == (None, "history")
+    assert conn.execute("SELECT fuel_price FROM vehicles WHERE id=?", (vid,)).fetchone()[0] is None
+
+
+def test_sync_current_ignores_a_future_point(conn):
+    pricing.record(conn, "home_kwh", 0.30, at="2026-01-01T00:00:00+00:00")
+    future = pricing.add_point(conn, "home_kwh", 0.60, "2099-01-01T00:00:00+00:00")
+    assert pricing.sync_current(conn, "home_kwh") == 0.30
+    assert costs.load_tariff(conn)["home_kwh"] == 0.30
+    pricing.delete_point(conn, future["id"])
+    assert pricing.sync_current(conn, "home_kwh") == 0.30
+
+
+def test_editing_the_newest_point_moves_the_current_price(conn):
+    pricing.add_point(conn, "home_kwh", 0.30, "2026-01-01T00:00:00+00:00")
+    second = pricing.add_point(conn, "home_kwh", 0.42, "2026-06-01T00:00:00+00:00")
+    assert costs.load_tariff(conn)["home_kwh"] == 0.42
+    pricing.edit_point(conn, second["id"], 0.50, "2026-06-01T00:00:00+00:00")
+    assert costs.load_tariff(conn)["home_kwh"] == 0.50
+    pricing.edit_point(conn, second["id"], 0.42, "2099-01-01T00:00:00+00:00")
+    assert costs.load_tariff(conn)["home_kwh"] == 0.30
+
+
+def test_the_last_point_of_a_kind_cannot_be_deleted(conn):
+    point = pricing.add_point(conn, "home_kwh", 0.30, "2026-01-01T00:00:00+00:00")
+    with pytest.raises(ValueError):
+        pricing.delete_point(conn, point["id"])
+
+
+def test_start_up_seeds_the_timeline(tmp_path):
+    app, conn = make_app(db_path=str(tmp_path / "t.db"))
+    assert len(pricing.history(conn, "home_kwh")) == 1
+    assert pricing.history(conn, "home_kwh")[0]["price"] == 0.30
 

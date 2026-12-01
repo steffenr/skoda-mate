@@ -1,7 +1,10 @@
 """Which price applied when. Costs are still computed on read; this module only answers the price part."""
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+
+from .store import get_setting, set_setting
 
 ELECTRIC_KINDS = ("home_kwh", "public_ac_kwh", "public_dc_kwh")
 KINDS = (*ELECTRIC_KINDS, "fuel")
@@ -157,4 +160,75 @@ class Book:
         if trip.get("cost") is not None:
             basis["total"] = "manual"
         return tariff, fuel, basis
+
+
+
+def sync_current(conn, kind: str, vehicle_id: int | None = None) -> float | None:
+    """Write the flat current price from the newest point at or before now; returns it."""
+    value, _ = effective(conn, kind, None, vehicle_id)
+    if kind == "fuel":
+        # no guard on None: a NULL point means "no fuel price from here on", and the column must say the same
+        conn.execute("UPDATE vehicles SET fuel_price=? WHERE id=?", (value, vehicle_id))
+    elif value is None:
+        return None  # never write NULL into the tariff: load_tariff would fall back to a default and change figures
+    else:
+        raw = json.loads(get_setting(conn, "tariff", "{}") or "{}")
+        raw[kind] = value
+        set_setting(conn, "tariff", json.dumps(raw))
+    conn.commit()
+    return value
+
+
+def add_point(conn, kind: str, price: float | None, valid_from: str, vehicle_id: int | None = None) -> dict:
+    point_id = record(conn, kind, price, at=valid_from, vehicle_id=vehicle_id)
+    sync_current(conn, kind, vehicle_id)
+    return point(conn, point_id)
+
+
+def point(conn, point_id: int) -> dict:
+    return dict(conn.execute("SELECT * FROM price_history WHERE id=?", (point_id,)).fetchone())
+
+
+def edit_point(conn, point_id: int, price: float | None, valid_from: str) -> dict:
+    row = conn.execute("SELECT id, kind, vehicle_id FROM price_history WHERE id=?", (point_id,)).fetchone()
+    if row is None:
+        raise ValueError("no such point")
+    conn.execute("UPDATE price_history SET price=?, valid_from=? WHERE id=?",
+                 (price, canonical(valid_from), point_id))
+    conn.commit()
+    sync_current(conn, row["kind"], row["vehicle_id"])
+    return point(conn, point_id)
+
+
+def delete_point(conn, point_id: int) -> None:
+    row = conn.execute("SELECT kind, vehicle_id FROM price_history WHERE id=?", (point_id,)).fetchone()
+    if row is None:
+        return
+    count = conn.execute("SELECT COUNT(*) FROM price_history WHERE kind=? AND vehicle_id IS ?",
+                         (row["kind"], row["vehicle_id"])).fetchone()[0]
+    if count <= 1:
+        raise ValueError("last point")
+    conn.execute("DELETE FROM price_history WHERE id=?", (point_id,))
+    conn.commit()
+    sync_current(conn, row["kind"], row["vehicle_id"])
+
+
+def record_tariff_changes(conn, old: dict, new: dict, at: str | None = None) -> list[str]:
+    """Append a point for each electricity price that really changed; return the kinds that did."""
+    changed = []
+    for kind in ELECTRIC_KINDS:
+        value = new.get(kind)
+        if value is None or old.get(kind) == value:
+            continue
+        seeded = conn.execute("SELECT 1 FROM price_history WHERE kind=? AND vehicle_id IS NULL", (kind,)).fetchone()
+        if not seeded and old.get(kind) is not None:
+            record(conn, kind, old[kind], at=EPOCH)
+        record(conn, kind, value, at=at)
+        changed.append(kind)
+    return changed
+
+
+def set_fuel_price(conn, vid: int, price: float | None, at: str | None = None) -> None:
+    record(conn, "fuel", price, at=at, vehicle_id=vid)
+    sync_current(conn, "fuel", vid)
 

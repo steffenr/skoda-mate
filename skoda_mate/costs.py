@@ -7,7 +7,7 @@ import json
 import math
 from contextlib import suppress
 
-from . import evcc, messages
+from . import evcc, messages, pricing
 from .store import get_setting, set_setting
 
 DEFAULT_TARIFF = {"currency": "EUR", "home_kwh": 0.30, "public_ac_kwh": 0.55, "public_dc_kwh": 0.79,
@@ -30,7 +30,11 @@ def load_tariff(conn) -> dict:
 
 
 def save_tariff(conn, tariff: dict) -> None:
-    set_setting(conn, "tariff", json.dumps({k: v for k, v in tariff.items() if k in DEFAULT_TARIFF}))
+    """Store the current prices and append a history point for every electricity price that changed."""
+    old = load_tariff(conn)
+    clean = {k: v for k, v in tariff.items() if k in DEFAULT_TARIFF}
+    set_setting(conn, "tariff", json.dumps(clean))
+    pricing.record_tariff_changes(conn, old, {**old, **clean})
 
 
 def clean_tariff(raw: dict) -> dict:

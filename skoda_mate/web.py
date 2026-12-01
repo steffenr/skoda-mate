@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from . import demo, messages, places, recorder, schema
+from . import costs, demo, messages, places, pricing, recorder, schema
 from .auth import Auth
 from .client import SkodaApi
 from .cloud import Cloud
@@ -45,6 +45,7 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
         recorder.infer_charges(conn, v["id"])
     places.assign_all(conn)  # once per start: link rows stored before places existed (or before a place was moved)
     clear_when_off(conn)  # the evcc module's data exists only while evcc is set up
+    pricing.ensure(conn, costs.load_tariff(conn))  # seed the timeline once, at EPOCH, from the current prices
 
     ctx = AppContext(
         conn=conn, cfg=cfg, auth=login, box=box, cloud=Cloud(conn, box, cfg, poller), api_factory=api_factory,
@@ -105,6 +106,7 @@ def _start_demo(ctx: AppContext) -> None:
         row = conn.execute("SELECT id FROM vehicles WHERE vin=?", (vin,)).fetchone()
         return recorder.last_snapshot(conn, row["id"]) if row else None
 
+    pricing.ensure(conn, costs.load_tariff(conn))  # the demo cars exist only now, so seed their fuel points here
     last, phev, diesel = latest(demo.DEMO_VIN), latest(demo.DEMO_VIN3), latest(demo.DEMO_VIN4)
     ctx.cloud.start(demo.DemoApi(odo=(last["mileage_km"] if last and last["mileage_km"] else 14820),
                                  soc=(last["soc"] if last and last["soc"] is not None else 64.0), vins=vins,
