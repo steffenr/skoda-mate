@@ -1,11 +1,13 @@
 import csv
 import io
+import itertools
 import json
 import sqlite3
+from datetime import UTC, datetime
 
 import pytest
 
-from skoda_mate import recorder, store
+from skoda_mate import costs, pricing, recorder, stats, store
 from skoda_mate.routers.settings import SettingsBody, put_settings
 
 from .fixtures import VIN, bev
@@ -669,3 +671,50 @@ def test_local_bound_accepts_the_space_separated_datetime():
     assert local_bound("2027-03-01", 0, end=True) == "2027-03-02T00:00:00+00:00"
     with pytest.raises(Exception, match="bad date"):
         local_bound("nonsense")
+
+
+_ids = itertools.count(1)
+
+
+def now_iso():
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+
+
+def add_trip(conn, vid, **cols):
+    cols = {"vehicle_id": vid, "cloud_id": f"test-{next(_ids)}", "cost": None, **cols}
+    names = ",".join(cols)
+    return conn.execute(f"INSERT INTO trips({names}) VALUES({','.join('?' * len(cols))})", list(cols.values())).lastrowid
+
+
+def add_charge(conn, vid, **cols):
+    cols = {"vehicle_id": vid, **cols}
+    names = ",".join(cols)
+    return conn.execute(f"INSERT INTO charges({names}) VALUES({','.join('?' * len(cols))})", list(cols.values())).lastrowid
+
+
+def test_a_price_change_leaves_an_old_trip_alone():
+    c, conn, api, vid = connected()
+    tid = add_trip(conn, vid, started_at="2026-01-10T08:00:00+00:00", energy_kwh=10.0)
+    c.put("/api/settings", json={"tariff": {"home_kwh": 0.60}})
+    t = c.get(f"/api/vehicles/{vid}/trips/{tid}").json()
+    assert (t["cost"], t["electric_price"]) == (3.0, 0.30)
+
+
+def test_a_price_change_leaves_an_old_charge_alone_and_prices_a_new_one():
+    c, conn, api, vid = connected()
+    old = add_charge(conn, vid, started_at="2026-01-10T08:00:00+00:00", energy_kwh=20.0, charge_type="DC")
+    c.put("/api/settings", json={"tariff": {"public_dc_kwh": 0.99}})
+    assert c.get(f"/api/vehicles/{vid}/charges/{old}").json()["cost"] == round(20 * 0.79, 2)
+    new = add_charge(conn, vid, started_at=now_iso(), energy_kwh=20.0, charge_type="DC")
+    assert c.get(f"/api/vehicles/{vid}/charges/{new}").json()["cost"] == round(20 * 0.99, 2)
+
+
+def test_monthly_fuel_cost_uses_each_trips_price():
+    c, conn, api, vid = connected()
+    pricing.set_fuel_price(conn, vid, 1.80, at="2026-01-01T00:00:00+00:00")
+    pricing.set_fuel_price(conn, vid, 2.20, at="2026-02-01T00:00:00+00:00")
+    add_trip(conn, vid, started_at="2026-01-05T08:00:00+00:00", ended_at="2026-01-05T09:00:00+00:00", distance_km=100.0, fuel_l=10.0)
+    add_trip(conn, vid, started_at="2026-02-05T08:00:00+00:00", ended_at="2026-02-05T09:00:00+00:00", distance_km=100.0, fuel_l=10.0)
+    months = {m["month"]: m for m in stats.monthly(conn, vid, costs.load_tariff(conn))}
+    assert months["2026-01"]["fuel_cost"] == 18.0 and months["2026-02"]["fuel_cost"] == 22.0
+

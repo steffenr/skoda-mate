@@ -5,7 +5,7 @@ from __future__ import annotations
 import statistics
 from datetime import datetime, timedelta
 
-from . import costs, places, recorder
+from . import costs, places, pricing, recorder
 
 
 def _rows(cur):
@@ -13,7 +13,10 @@ def _rows(cur):
 
 
 def monthly(conn, vid: int, tariff: dict) -> list[dict]:
-    """One row per month: distance, trip energy, charged energy, cost, consumption, charge counts."""
+    """One row per month: distance, trip energy, charged energy, cost, consumption, charge counts.
+
+    Fuel is priced per trip at its own date (a manual trip price wins); electricity comes from the charges, not from a
+    trip's electric figure, so a trip's own electric price never enters the monthly electricity cost."""
     months: dict[str, dict] = {}
 
     def m(key):
@@ -25,7 +28,7 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
                                        "fuel_cost": 0.0, "cost": 0.0, "cost_known": True, "cost_partial": False,
                                        "fuel_unpriced": False})
 
-    price = recorder.fuel_price(conn, vid)
+    book = pricing.Book(conn, tariff)
     for t in _rows(conn.execute("SELECT * FROM trips WHERE vehicle_id=? AND ended_at IS NOT NULL", (vid,))):
         r = m((t["started_at"] or t["ended_at"])[:7])
         r["trips"] += 1
@@ -36,6 +39,9 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
         if t.get("fuel_l") is not None and t["distance_km"]:
             r["trip_fuel_l"] += t["fuel_l"]
             r["trip_fuel_km"] += t["distance_km"]
+            price = t.get("fuel_price_manual")
+            if price is None:
+                price = book.fuel_at(vid, t["started_at"] or t["ended_at"])
             if price is None:
                 r["cost_partial"] = r["fuel_unpriced"] = True
             else:
@@ -51,7 +57,7 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
             r["inferred_charges"] += 1
         else:
             r["dc_kwh" if c["charge_type"] == "DC" else "ac_kwh"] += k
-        cc = costs.charge_cost(c, tariff, places_by_id.get(c.get("geofence_id")))
+        cc = costs.charge_cost(c, book.tariff_at(c["started_at"]), places_by_id.get(c.get("geofence_id")))
         # a place that is neither known home nor known public (no home position set yet) is its own bucket, never "public"
         r[{"home": "home_kwh", "public": "public_kwh"}.get(cc["kind"], "unknown_place_kwh")] += k
         if cc["amount"] is None:

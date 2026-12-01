@@ -10,7 +10,7 @@ import sqlite3
 from bisect import bisect_right
 from datetime import datetime
 
-from . import costs, messages
+from . import costs, messages, pricing
 
 KINDS = ("home", "work", "place")
 MIN_RADIUS_M = 20
@@ -315,13 +315,14 @@ def detail(conn, place_id: int, now_iso: str, tz_offset: int = 0) -> dict | None
                        "open": open_visit, "trip_id": trip["id"]})
     visits.reverse()
     tariff = costs.load_tariff(conn)
+    book = pricing.Book(conn, tariff)
     charges = [dict(r) for r in conn.execute(
         "SELECT * FROM charges WHERE geofence_id=? ORDER BY started_at DESC, id DESC", (place_id,))]
     recent: list[dict] = []
     amounts: list = []
     energies: list = []
     for charge in charges:
-        cc = costs.charge_cost(charge, tariff, place)
+        cc = costs.charge_cost(charge, book.tariff_at(charge.get("started_at")), place)
         amounts.append(cc["amount"])
         energies.append(charge["energy_kwh"])
         if len(recent) < DETAIL_CHARGE_LIMIT:

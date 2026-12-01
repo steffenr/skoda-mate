@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from . import activity, analytics, costs, places, profile, quality, recorder, stats
+from . import activity, analytics, costs, places, pricing, profile, quality, recorder, stats
 
 _LOG = logging.getLogger(__name__)
 CACHE_S = 900  # also dropped as soon as the car has a new event (a trip or charge ended, a plug moved, ...)
@@ -37,7 +37,8 @@ class Values:
         vid = row["id"]
         p = profile.load(self.conn, vid)
         battery, charge, fuel = _capabilities(p)
-        return {**self._last_trip(vid, battery, fuel), **self._last_charge(vid, charge),
+        book = pricing.Book(self.conn, costs.load_tariff(self.conn))
+        return {**self._last_trip(vid, battery, fuel, book), **self._last_charge(vid, charge, book),
                 "place": self._place(vid), **self._history(vid, battery)}
 
     def _last(self, table: str, vid: int) -> dict | None:
@@ -45,22 +46,23 @@ class Values:
                                 "ORDER BY started_at DESC LIMIT 1", (vid,)).fetchone()
         return dict(row) if row else None
 
-    def _last_trip(self, vid: int, battery: bool, fuel: bool) -> dict:
+    def _last_trip(self, vid: int, battery: bool, fuel: bool, book: pricing.Book) -> dict:
         t = self._last("trips", vid) or {}
         km = t.get("distance_km")
-        cost = costs.trip_cost(t, costs.load_tariff(self.conn), recorder.fuel_price(self.conn, vid))["cost"] if t else None
+        tariff, fuel_price, _ = book.trip(vid, t) if t else ({}, None, {})
+        cost = costs.trip_cost(t, tariff, fuel_price)["cost"] if t else None
         return {"last_trip_km": None if km is None else round(km, 1), "last_trip_cost": cost,
                 "last_trip_kwh": t.get("energy_kwh") if battery else None,
                 "last_trip_consumption": t.get("avg_kwh_100km") if battery else None,
                 "last_trip_fuel_l": t.get("fuel_l") if fuel else None,
                 "last_trip_fuel_consumption": t.get("fuel_l_100km") if fuel else None}
 
-    def _last_charge(self, vid: int, can_charge: bool) -> dict:
+    def _last_charge(self, vid: int, can_charge: bool, book: pricing.Book) -> dict:
         c = self._last("charges", vid) if can_charge else None
         if c is None:
             return {"last_charge_kwh": None, "last_charge_cost": None, "last_charge_place": None}
         place = places.get(self.conn, c["geofence_id"]) if c.get("geofence_id") else None
-        cost = costs.charge_cost(c, costs.load_tariff(self.conn), place) or {}
+        cost = costs.charge_cost(c, book.tariff_at(c.get("started_at")), place) or {}
         return {"last_charge_kwh": c.get("energy_kwh"), "last_charge_cost": cost.get("amount"),
                 "last_charge_place": place["name"] if place else None}
 

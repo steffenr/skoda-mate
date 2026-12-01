@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from weakref import WeakKeyDictionary
 
-from . import costs, places, profile
+from . import costs, places, pricing, profile
 
 CURVE_BIN = 5  # percentage points of SoC per charge-curve bin
 CURVE_MIN_SAMPLES = 3  # a thinner bin would draw one reading as if it were the car's behaviour
@@ -88,9 +88,10 @@ def charging(conn, vid: int, tariff: dict, from_iso: str | None = None, to_iso: 
     measured: list[dict] = []
     inferred_kwh = priced_kwh = priced_amount = fees = 0.0
     unknown_energy = 0
+    book = pricing.Book(conn, tariff)
     for c in rows:
         place = by_id.get(c.get("geofence_id"))
-        cost = costs.charge_cost(c, tariff, place)
+        cost = costs.charge_cost(c, book.tariff_at(c.get("started_at")), place)
         energy, amount = c["energy_kwh"], cost["amount"]
         total.add(energy, amount)
         split[cost["kind"] if cost["kind"] in ("home", "public") else "other"].add(energy, amount)

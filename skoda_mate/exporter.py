@@ -21,7 +21,7 @@ import csv
 import io
 from datetime import UTC, datetime
 
-from . import profile, recorder
+from . import pricing, profile
 from .costs import load_tariff, trip_cost
 from .importer import get_tz
 from .presenters import csv_cell
@@ -159,16 +159,17 @@ def trip_csv(conn, vid: int, tz_name: str = "UTC") -> str:
     tz = get_tz(tz_name)
     phev = is_hybrid(conn, vid)
     tariff = load_tariff(conn)
-    fuel_price = recorder.fuel_price(conn, vid) if phev else None
+    book = pricing.Book(conn, tariff)
     currency = tariff.get("currency", "EUR") if phev else ""
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(PHEV_HEADER if phev else HEADER)
     for row in _trips(conn, vid):
         t = dict(row)
-        c = trip_cost(t, tariff, fuel_price)  # the dashboard's figure, not only an imported one
+        t_tariff, fuel_price, _ = book.trip(vid, t)  # each trip at its own date, like the dashboard
+        c = trip_cost(t, t_tariff, fuel_price)  # the dashboard's figure, not only an imported one
         t.update(cost=c["cost"], electric_cost=c["electric_cost"], fuel_cost=c["fuel_cost"],
-                 electric_price=tariff["home_kwh"] if c["electric_cost"] is not None else None,
+                 electric_price=t_tariff.get("home_kwh") if c["electric_cost"] is not None else None,
                  fuel_price=fuel_price if c["fuel_cost"] is not None else None)
         w.writerow(_phev_row(t, tz, currency) if phev else _app_row(t, tz))
     return buf.getvalue()

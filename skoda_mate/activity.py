@@ -10,7 +10,7 @@ import bisect
 import statistics
 from datetime import UTC, date, datetime, timedelta
 
-from . import costs, messages, places, presenters
+from . import costs, messages, places, presenters, pricing
 
 KINDS = ("drive", "charge", "climate", "aux", "vent", "parked", "unknown")
 CAP_DAYS = 31  # the timeline refuses a longer range
@@ -314,6 +314,7 @@ def timeline(conn, vid: int, from_day: str, to_day: str, tz_offset: int = 0,
     _split(intervals(conn, vid, start_iso, window_end), bounds, days)
 
     tariff = costs.load_tariff(conn) if tariff is None else tariff
+    book = pricing.Book(conn, tariff)
     known_places = places.list_places(conn)
     index = {day["date"]: i for i, day in enumerate(days)}
     km, kwh = [0.0] * len(days), [0.0] * len(days)
@@ -330,8 +331,8 @@ def timeline(conn, vid: int, from_day: str, to_day: str, tz_offset: int = 0,
             continue
         charge = dict(row)
         kwh[i] += charge["energy_kwh"] or 0
-        amount = costs.charge_cost(charge, tariff, places.match(conn, charge["lat"], charge["lon"],
-                                                                known_places))["amount"]
+        amount = costs.charge_cost(charge, book.tariff_at(charge["started_at"]),
+                                   places.match(conn, charge["lat"], charge["lon"], known_places))["amount"]
         if amount is None:
             partial[i] = True
         else:
@@ -386,7 +387,8 @@ def _runs(conn, vid: int, from_iso: str, to_iso: str) -> list[list]:
     return runs
 
 
-def _session(conn, run: list, capacity_kwh: float | None, tariff: dict, known_places: list[dict]) -> dict:
+def _session(conn, run: list, capacity_kwh: float | None, tariff: dict, known_places: list[dict],
+             book=None) -> dict:
     first, last = run[0], run[-1]
     hours = (_dt(last["recorded_at"]) - _dt(first["recorded_at"])).total_seconds() / 3600
     delta = first["soc"] - last["soc"]
@@ -397,13 +399,15 @@ def _session(conn, run: list, capacity_kwh: float | None, tariff: dict, known_pl
     match = places.match(conn, lat, lon, known_places) if located else None
     cost, basis = None, "none"
     if kwh is not None and warning is None:
-        # Energy only: the minutes of a stand are not charging minutes, and no session was started.
-        priced = costs.energy_cost({"energy_kwh": kwh, "lat": lat, "lon": lon}, tariff, match)
+        # Energy only: the minutes of a stand are not charging minutes, and no session was started. The stand is priced
+        # at its own start, not at today's tariff.
+        at = book.tariff_at(first["recorded_at"]) if book is not None else tariff
+        priced = costs.energy_cost({"energy_kwh": kwh, "lat": lat, "lon": lon}, at, match)
         cost, basis = priced["amount"], priced["basis"]
         if cost is None:
             # A stand below the floor has no amount to price, but it sits at a place or under a tariff like any
             # other: name the basis that would have priced one measurable kWh there.
-            basis = costs.energy_cost({"energy_kwh": 1.0, "lat": lat, "lon": lon}, tariff, match)["basis"]
+            basis = costs.energy_cost({"energy_kwh": 1.0, "lat": lat, "lon": lon}, at, match)["basis"]
     return {"start": first["recorded_at"], "end": last["recorded_at"], "hours": round(hours, 2),
             "place": match["name"] if match else None, "start_soc": first["soc"], "end_soc": last["soc"],
             "soc_delta": delta, "kwh": kwh,
@@ -468,6 +472,7 @@ def parked_loss(conn, vid: int, from_iso: str, to_iso: str, min_hours: float = 6
     if _dt(to_iso) <= _dt(from_iso):
         raise RangeError(REVERSED_RANGE)
     tariff = costs.load_tariff(conn) if tariff is None else tariff
+    book = pricing.Book(conn, tariff)
     busy = _busy(conn, vid, from_iso, to_iso)
     busy_ends = [e for _, e in busy]
     known_places = places.list_places(conn)
@@ -480,6 +485,6 @@ def parked_loss(conn, vid: int, from_iso: str, to_iso: str, min_hours: float = 6
         i = bisect.bisect_right(busy_ends, start)
         if i < len(busy) and busy[i][0] < end:
             continue
-        sessions.append(_session(conn, run, capacity_kwh, tariff, known_places))
+        sessions.append(_session(conn, run, capacity_kwh, tariff, known_places, book))
     return {"sessions": sessions, "aggregates": _aggregates(sessions, to_iso), "min_hours": min_hours,
             "detection_floor_kwh": round(capacity_kwh / 100, 2) if capacity_kwh else None}

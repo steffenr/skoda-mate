@@ -79,7 +79,7 @@ def overview(vid: int, ctx: ContextDep):
     last_trip = conn.execute("SELECT * FROM trips WHERE vehicle_id=? AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1", (vid,)).fetchone()
     last_charge = conn.execute("SELECT * FROM charges WHERE vehicle_id=? ORDER BY started_at DESC LIMIT 1", (vid,)).fetchone()
     open_trip = recorder.open_trip(conn, vid)
-    price = recorder.fuel_price(conn, vid)
+    book = pricing.Book(conn, tariff)
     p = profile.load(conn, vid)
     return {
         "vehicle": {**v, "capacity_kwh": recorder.battery_kwh(conn, vid)},
@@ -88,9 +88,9 @@ def overview(vid: int, ctx: ContextDep):
         "operations": ops, "operation_params": (sec.get("operations") or {}).get("params"), "parts": features.parts(part_state), "features": features.features(ops, part_state),
         "api_errors": (sec.get("api_errors") or {}).get("list", []),
         "poller": poller.status(v["vin"]) if poller else None,
-        "last_trip": trip_out(dict(last_trip), tariff, price) if last_trip else None,
-        "open_trip": trip_out(dict(open_trip), tariff, price) if open_trip else None,
-        "last_charge": charge_out(dict(last_charge), tariff, conn) if last_charge else None,
+        "last_trip": trip_out(dict(last_trip), tariff, book=book) if last_trip else None,
+        "open_trip": trip_out(dict(open_trip), tariff, book=book) if open_trip else None,
+        "last_charge": charge_out(dict(last_charge), tariff, conn, book=book) if last_charge else None,
         "tariff": tariff, "commands": commands.catalogue(ops), "unavailable": features.UNAVAILABLE,
         "profile": profile.as_dict(p),
         "needs_capacity": p.can_charge and recorder.battery_kwh(conn, vid) is None,

@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import costs, messages, places, store
+from .. import costs, messages, places, pricing, store
 from ..deps import ContextDep
 from ..presenters import charge_out, curve_gaps, local_bound, rows, vehicle
 
@@ -35,13 +35,14 @@ def charges(vid: int, ctx: ContextDep, frm: str | None = Query(None, alias="from
         args.append(kind)
     w = " AND ".join(where)
     tariff = ctx.tariff()
+    book = pricing.Book(ctx.conn, tariff)
     if kind in ("home", "public"):
         # Home/public is resolved in Python (position vs home), so filter BEFORE paging or total/offset are wrong.
-        everything = [charge_out(c, tariff, ctx.conn) for c in rows(ctx.conn.execute(
+        everything = [charge_out(c, tariff, ctx.conn, book=book) for c in rows(ctx.conn.execute(
             f"SELECT * FROM charges WHERE {w} ORDER BY started_at DESC", args))]
         matching = [c for c in everything if c["place_kind_resolved"] == kind]
         return {"total": len(matching), "items": matching[offset:offset + limit]}
-    items = [charge_out(c, tariff, ctx.conn) for c in rows(ctx.conn.execute(
+    items = [charge_out(c, tariff, ctx.conn, book=book) for c in rows(ctx.conn.execute(
         f"SELECT * FROM charges WHERE {w} ORDER BY started_at DESC LIMIT ? OFFSET ?", [*args, limit, offset]))]
     total = ctx.conn.execute(f"SELECT COUNT(*) FROM charges WHERE {w}", args).fetchone()[0]
     return {"total": total, "items": items}
@@ -52,7 +53,8 @@ def charge(vid: int, cid: int, ctx: ContextDep):
     c = ctx.conn.execute("SELECT * FROM charges WHERE id=? AND vehicle_id=?", (cid, vid)).fetchone()
     if not c:
         raise HTTPException(404, "no such charge")
-    c = charge_out(dict(c), ctx.tariff(), ctx.conn)
+    tariff = ctx.tariff()
+    c = charge_out(dict(c), tariff, ctx.conn, book=pricing.Book(ctx.conn, tariff))
     end = c["ended_at"] or ctx.now_iso()
     c["curve"] = rows(ctx.conn.execute(
         "SELECT recorded_at t, soc, charge_power_kw p, remaining_min rem FROM snapshots WHERE vehicle_id=? "

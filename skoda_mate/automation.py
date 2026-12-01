@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from . import activity, costs, places  # `activity` imports the recorder, which imports this: use it by module
+from . import activity, costs, places, pricing  # `activity` imports the recorder, which imports this: use it by module
 from .store import get_setting
 
 # Grouped as the Automation card shows them.
@@ -103,8 +103,9 @@ def _charge(conn, vid: int, kind: str, at: str) -> list[dict]:
             "target_soc": c["target_soc"], "place": place["name"] if place else None}
     if kind == "charge_start":
         return [_event("charge.started", at, **data)]
+    book = pricing.Book(conn, costs.load_tariff(conn))
     data.update(end_soc=c["end_soc"], energy_kwh=_kwh(c["energy_kwh"]),
-                cost=(costs.charge_cost(c, costs.load_tariff(conn), place) or {}).get("amount"))
+                cost=(costs.charge_cost(c, book.tariff_at(c.get("started_at")), place) or {}).get("amount"))
     out = [_event("charge.ended", at, **data)]
     if c["target_soc"] is not None and c["end_soc"] is not None and c["end_soc"] >= c["target_soc"]:
         out.append(_event("charge.completed", at, **data))

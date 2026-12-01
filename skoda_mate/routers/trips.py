@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import importer, merge, messages, recorder
+from .. import importer, merge, messages, pricing
 from ..deps import ContextDep
 from ..presenters import local_bound, rows, trip_out, vehicle
 
@@ -46,8 +46,8 @@ def trips(vid: int, ctx: ContextDep, frm: str | None = Query(None, alias="from")
     items = rows(ctx.conn.execute(f"SELECT * FROM trips WHERE {w} ORDER BY COALESCE(started_at, ended_at) DESC LIMIT ? OFFSET ?",
                                   [*args, limit, offset]))
     tariff = ctx.tariff()
-    price = recorder.fuel_price(ctx.conn, vid)
-    return {"total": total, "items": [trip_out(t, tariff, price) for t in items]}
+    book = pricing.Book(ctx.conn, tariff)
+    return {"total": total, "items": [trip_out(t, tariff, book=book) for t in items]}
 
 
 @router.get("/api/vehicles/{vid}/trips/{tid}")
@@ -55,7 +55,8 @@ def trip(vid: int, tid: int, ctx: ContextDep):
     t = ctx.conn.execute("SELECT * FROM trips WHERE id=? AND vehicle_id=?", (tid, vid)).fetchone()
     if not t:
         raise HTTPException(404, "no such trip")
-    t = trip_out(dict(t), ctx.tariff(), recorder.fuel_price(ctx.conn, vid), detail=True)
+    tariff = ctx.tariff()
+    t = trip_out(dict(t), tariff, detail=True, book=pricing.Book(ctx.conn, tariff))
     t["charge_during"] = rows(ctx.conn.execute(
         "SELECT id, started_at, energy_kwh FROM charges WHERE vehicle_id=? AND started_at BETWEEN ? AND ?",
         (vid, t["started_at"] or "", t["ended_at"] or "")))
