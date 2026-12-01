@@ -27,7 +27,7 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Charging-station names, find chargers | – | Not possible (not in the API) |
 | Wallbox integration, V2L | evcc: metered wallbox energy, real price and solar share per home charge; evcc's charge mode (Off / Smart / Fast) and Target / Min SoC | Partly (wallbox via evcc; V2L not possible) |
 | Home position | Home place on Prices: radius, visits, Use current parking position; edited on Places | Done |
-| Named places with per-place prices and visit history | Places page and detail: name, kind, radius, colour, per-place prices; visits, days, parked time, energy and cost. A place's prices are not dated: changing them re-prices that place's past charges (a charge can keep its own price) | Done (new) |
+| Named places with per-place prices and visit history | Places page and detail: name, kind, radius, colour, per-place prices with a dated history (a change applies from its date; older charges keep their price); visits, days, parked time, energy and cost | Done (new) |
 | Remote control: locks, windows, trunk, find car | – | Not possible (no lock/unlock/honk in the API) |
 | Climate | Start/stop with temperature, without-external-power option | Done |
 | Seat / steering-wheel heating | – | Not possible |

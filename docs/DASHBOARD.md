@@ -9,7 +9,9 @@ It gives one live reading per request (20 requests/hour/car), **no history**. Th
   honestly: trip times are accurate to the poll interval, `approx=1` trips were found only through an odometer jump, energy
   needs the battery capacity the user enters in Settings (`overview.needs_capacity`). Costs use a price in effect at the
   event: a manual price on the trip or charge (`trips.electric_price_manual`, `trips.fuel_price_manual`,
-  `charges.price_kwh_manual`, `charges.cost_manual`) first, then a place's rate or evcc's metered cost, then the
+  `charges.price_kwh_manual`, `charges.cost_manual`) first, then a place's rate of that date (`place_price_history`
+  through `pricing.Book.place_at`; the `geofences` price columns are only the rate in effect now) or evcc's metered
+  cost, then the
   `price_history` point in effect (newest `valid_from` at or before the event, one series per kind; before the first
   point the first point is used), otherwise unknown, never zero.
 - **Not available** (never offer, never fake): lock/unlock, honk, wake-up, route/speed traces, outside temperature,

@@ -113,13 +113,24 @@ with no energy, or a per-minute price with no duration, gives no number. A sessi
 A place's rate applies to charges at that place; a charge's own price per kWh wins over it. Trip costs use the home
 price from **Prices** that was in effect when the trip started, unless the trip carries its own price.
 
+### A place's price history
+
+A place's rate is dated, like the prices on **Prices**: a charge uses the rate that was in effect when it started.
+Changing a price in the place form asks **Price applies from** (default today); charges before that date keep their
+old price ("Charges before this date keep their old price."). The place detail's **Price history** card lists every
+rate, newest first, and can add a change for any date, edit one or delete one; the last one cannot be deleted. A rate
+dated in the future becomes the place's current rate on its day.
+
+A new place, and every place that existed before this history, starts with one rate valid from 1970, so creating a
+place still prices all charges linked to it, and an upgrade changes no figure.
+
 ## How Mate prices a charge
 
 One order, explicit choices first:
 
 1. **A manual total on the charge** wins over everything ("Cost entered by you. It replaces the calculation.").
 2. **A price per kWh set on the charge**; a linked place's minute price and session fee still apply.
-3. **The rate of the matched place**, if it sets one (any price field or Free).
+3. **The rate of the matched place** at the date the charge started, if it sets one (any price field or Free).
 4. **Your home or public prices** from the **Prices** page, at the date the charge started:
    - a **Home** or **Public** choice on the charge decides which one applies;
    - otherwise the kind of the matched place decides: Home uses the home price, Work and Place use public AC or DC;
