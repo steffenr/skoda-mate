@@ -8,9 +8,6 @@ import * as f from '../lib/format.js';
 import { t } from '../i18n.js';
 import { chargePlace, placeChip, typeChip } from './charges.js';
 
-// The demo's home place is stored as the English name; show it in the reader's language like the map and places pages.
-const displayName = (p) => (p.kind === 'home' && p.name === 'Home' ? t('Home') : p.name);
-
 export default async function charge(root, ctx) {
   const id = +ctx.params[0];
   ctx.setTitle(`${t('Charge')} #${id}`);
@@ -74,7 +71,7 @@ export default async function charge(root, ctx) {
     const pricedAt = c.electric_price_from ? h('div', { class: 'tiny muted' }, t('Using the price that applied from {date}.', { date: f.date(c.electric_price_from) })) : null;
     // The place a charge is linked to, with the same detail link the map uses.
     const placeLink = c.place ? h('div', { class: 'small' }, icon('pin', { size: 14 }), ' ',
-      h('a', { href: `#/places/${c.place.id}` }, displayName(c.place) || t('Unknown place'))) : null;
+      h('a', { href: `#/places/${c.place.id}` }, f.placeName(c.place) || t('Unknown place'))) : null;
     return card(t('Cost'), h('div', { class: 'stack' },
       h('div', { class: 'a-bigcost' }, c.cost != null ? `${basis === 'tariff-guess' ? '≈ ' : ''}${f.money(c.cost, ctx.currency)}` : '–'), explain, pricedAt, placeLink,
       h('div', null, h('div', { class: 'a-label' }, t('Where was this charged?')), placeSeg, h('div', { class: 'tiny muted', style: { marginTop: '4px' } }, t('Auto uses your home place from Charge prices.'))),

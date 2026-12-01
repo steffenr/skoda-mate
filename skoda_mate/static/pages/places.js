@@ -21,13 +21,12 @@ const PRICE_FIELDS = [
   ['session_fee', 10000, 'Session fee must be between 0 and 10000.'],
 ];
 
-const displayName = (p) => (p.kind === 'home' && p.name === 'Home' ? t('Home') : p.name);
 const kindName = (kind) => t(KINDS.find(([k]) => k === kind)?.[1] || 'Place');
 const radiusText = (m) => { const metres = m ?? 150; return f.km(metres / 1000, metres < 1000 ? 2 : 1); };
 const amount = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 
 function placeRow(p, onEdit) {
-  const name = displayName(p);
+  const name = f.placeName(p);
   const meta = [
     radiusText(p.radius_m),
     tn('{n} Visit', '{n} Visits', p.visit_count ?? 0),
@@ -220,9 +219,9 @@ export default async function placesPage(root, ctx) {
 
   function mapOptions() {
     return {
-      markers: state.places.map((p) => ({ lat: p.lat, lon: p.lon, label: displayName(p) })),
+      markers: state.places.map((p) => ({ lat: p.lat, lon: p.lon, label: f.placeName(p) })),
       circles: state.places.map((p) => ({ lat: p.lat, lon: p.lon, radius: p.radius_m, color: p.color || undefined,
-        label: displayName(p), id: p.id })),
+        label: f.placeName(p), id: p.id })),
       // While picking, a click anywhere - a place circle included - only sets the new point for the pending draft.
       onCircleClick: (id) => {
         const p = state.places.find((x) => x.id === id);

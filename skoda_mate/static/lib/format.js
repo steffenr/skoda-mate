@@ -113,6 +113,11 @@ export function shortPlace(address) {
   return parts.length >= 2 ? `${parts[0]}, ${parts[1].replace(/^(?:\d{3}\s\d{2}|\d{4,6})\s*/, "")}` : parts[0];
 }
 
+/** A place's name. The demo's home place is stored as the English "Home": show it in the reader's language. */
+export function placeName(p) {
+  return p.kind === 'home' && p.name === 'Home' ? t('Home') : p.name;
+}
+
 export function localDay(iso) {
   const d = parse(iso);
   return d ? isoDay(d) : '';

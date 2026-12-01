@@ -12,7 +12,6 @@ const KIND_LABEL = { home: 'Home', work: N_('Work'), place: 'Place' };
 const KIND_TONE = { home: 'good', work: 'info', place: '' };
 const KIND_ICON = { home: 'home', work: 'building', place: 'pin' };
 const kindName = (kind) => t(KIND_LABEL[kind] || 'Place');
-const displayName = (p) => (p.kind === 'home' && p.name === 'Home' ? t('Home') : p.name);
 // Date and time on two short lines: on a phone a full date-time wraps into four lines and pushes the table off screen.
 // The full f.dateTime stays in the tooltip (and the charge link's aria-label).
 const when = (iso) => h('span', { class: 'pd-when', title: f.dateTime(iso) }, f.date(iso), h('br'), h('span', { class: 'tiny muted' }, f.time(iso)));
@@ -54,7 +53,7 @@ export default async function place(root, ctx) {
 
   function draw() {
     const p = state.place;
-    const name = displayName(p);
+    const name = f.placeName(p);
     ctx.setTitle(name);
 
     const head = h('div', { class: 'pl-head' },

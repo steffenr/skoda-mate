@@ -790,7 +790,7 @@
   "Heating": {"files":["i18n.js","pages/control.js"]},
   "Heating (auxiliary heater)": {"files":["pages/overview.js"]},
   "Heating auxiliary": {"files":["i18n.js"]},
-  "Home": {"files":["lib/insight-charging.js","pages/charge.js","pages/charges.js","pages/map.js","pages/place.js","pages/places.js","pages/prices.js","pages/stats.js"]},
+  "Home": {"files":["lib/format.js","lib/insight-charging.js","pages/charge.js","pages/charges.js","pages/map.js","pages/places.js","pages/prices.js","pages/stats.js"]},
   "Home cannot be deleted.": {"files":["pages/places.js"]},
   "Home is not set for this place": {"files":["pages/charge.js"]},
   "Home place": {"files":["pages/prices.js"]},

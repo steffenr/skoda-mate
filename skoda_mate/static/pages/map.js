@@ -10,8 +10,6 @@ import { t, tn, N_ } from '../i18n.js';
 const LAYERS = [['parked', N_('Parked places'), 'a-k1'], ['charges', N_('Charge locations'), 'a-k3'], ['trips', N_('Trip start and end'), 'a-k2']];
 const key = (lat, lon) => `${lat.toFixed(3)},${lon.toFixed(3)}`;
 const ok = (lat, lon) => lat != null && lon != null;
-// The demo's home place is stored as the English name; show it in the reader's language like the places page does.
-const displayName = (p) => (p.kind === 'home' && p.name === 'Home' ? t('Home') : p.name);
 
 export default async function mapPage(root, ctx) {
   ctx.setTitle(t('Map'));
@@ -37,11 +35,11 @@ export default async function mapPage(root, ctx) {
   // One place list read from data.places, named on the markers by their place_id, geofence_id or trip endpoints.
   function build() {
     placeById = new Map((data.places || []).map((p) => [p.id, p]));
-    const nameOf = (id) => { const p = id != null ? placeById.get(id) : null; return p ? displayName(p) : null; };
+    const nameOf = (id) => { const p = id != null ? placeById.get(id) : null; return p ? f.placeName(p) : null; };
 
     const clusters = (data.parked || []).filter((p) => ok(p.lat, p.lon)).map((p) => {
       const place = p.place_id != null ? placeById.get(p.place_id) : null;
-      const where = place ? displayName(place) : p.address ? f.shortPlace(p.address) : t('Unknown place');
+      const where = place ? f.placeName(place) : p.address ? f.shortPlace(p.address) : t('Unknown place');
       return { lat: p.lat, lon: p.lon, placeId: place ? place.id : null, n: p.n,
         title: where, home: (place && place.kind === 'home') || isHome(p.lat, p.lon),
         sub: `${tn('{n} reading while parked', '{n} readings while parked', p.n)} · ${t('last seen {date}', { date: f.date(p.last_seen) })}`,
@@ -54,7 +52,7 @@ export default async function mapPage(root, ctx) {
     for (const c of clusters) if (c.placeId != null) readings.set(c.placeId, (readings.get(c.placeId) || 0) + c.n);
     const places = (data.places || []).filter((p) => ok(p.lat, p.lon)).map((p) => ({
       lat: p.lat, lon: p.lon, place: p, placeId: p.id, n: readings.get(p.id) || 0, href: `#/places/${p.id}`,
-      title: displayName(p), home: p.kind === 'home',
+      title: f.placeName(p), home: p.kind === 'home',
       sub: `${tn('{n} Visit', '{n} Visits', p.visit_count ?? 0)} · ${tn('{n} Day', '{n} Days', p.day_count ?? 0)} · ${t('last seen {date}', { date: p.last_seen ? f.dateTime(p.last_seen) : '–' })}`,
     }));
     const unmatched = clusters.filter((c) => c.placeId == null).map((c) => ({ ...c, href: null }));
@@ -63,7 +61,7 @@ export default async function mapPage(root, ctx) {
       parked: [...places, ...unmatched],
       charges: (data.charges || []).filter((c) => ok(c.lat, c.lon)).map((c) => {
         const place = c.geofence_id != null ? placeById.get(c.geofence_id) : null;
-        const where = place ? displayName(place) : c.address ? f.shortPlace(c.address) : t('Unknown place');
+        const where = place ? f.placeName(place) : c.address ? f.shortPlace(c.address) : t('Unknown place');
         return { lat: c.lat, lon: c.lon, kind: 'c', href: `#/charges/${c.id}`, title: where, placeId: place ? place.id : null,
           sub: `${f.dateTime(c.started_at)} · ${f.kwh(c.energy_kwh)}${c.charge_type ? ` · ${c.charge_type}` : ''}`,
           label: `${t('Charge')}: ${where} · ${f.kwh(c.energy_kwh)}`, home: isHome(c.lat, c.lon) };
@@ -94,7 +92,7 @@ export default async function mapPage(root, ctx) {
   // place keeps its circle. Either way a circle keeps its id and click handler (R8).
   function circles() {
     const all = (data.places || []).filter((p) => ok(p.lat, p.lon)).map((p) => ({ lat: p.lat, lon: p.lon, radius: p.radius_m,
-      color: p.color || undefined, label: displayName(p), id: p.id }));
+      color: p.color || undefined, label: f.placeName(p), id: p.id }));
     if (!focus) return all;
     const id = items[focus.layer]?.[focus.i]?.placeId;
     return id == null ? [] : all.filter((c) => c.id === id);
