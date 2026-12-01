@@ -2,6 +2,11 @@
 
 const MIN = 60000;
 
+/** A Date's local calendar day as `YYYY-MM-DD` (what the API's date filters and `<input type="date">` take). */
+export function isoDay(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** The instant a local day starts, as the server defines it: that date's midnight shifted by the browser's
  * `getTimezoneOffset()` (minutes, UTC minus local), the same value the request sent as `tz_offset`. Unlike the
  * browser's own local midnight this never moves across a DST change, so bars line up with the server's day bounds. */

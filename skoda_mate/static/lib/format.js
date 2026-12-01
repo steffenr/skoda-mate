@@ -1,5 +1,6 @@
 // Number, date and unit formatting. Units (km/mi) and the BCP-47 locale come from Settings via setLocale().
 import { t } from '../i18n.js';
+import { isoDay } from './dates.js';
 
 let units = 'km';
 let lang = 'en';  // BCP-47, what Intl and the toLocale* methods take
@@ -114,8 +115,7 @@ export function shortPlace(address) {
 
 export function localDay(iso) {
   const d = parse(iso);
-  if (!d) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return d ? isoDay(d) : '';
 }
 
 /** "20 % → 80 %", or "+80 %" when only the rise is known (a charge imported from a trip export). */

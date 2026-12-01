@@ -12,6 +12,7 @@ import { kwhOrFloor, medianLossStat } from '../lib/floor.js';
 import { evccModeControl } from '../lib/evcc.js';
 import { chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
 import { optimistic } from '../lib/optimistic.js';
+import { isoDay } from '../lib/dates.js';
 
 // The cached profile decides, so a PHEV whose charging part is briefly disabled keeps its battery and plug cards.
 // Without a known profile the reported charging part decides, as before.
@@ -20,8 +21,6 @@ function caps(o) {
   const hasBattery = known ? !!o.profile.has_battery : o?.parts.charging?.available === true;
   return { hasBattery, canCharge: known ? !!o.profile.can_charge : hasBattery };
 }
-
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const CHARGE_STATE = {
   CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],

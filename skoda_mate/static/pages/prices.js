@@ -5,6 +5,7 @@ import { h, mount } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { asyncButton, banner, button, card, confirmDialog, field, modal, seg, table, toast } from '../lib/ui.js';
 import * as f from '../lib/format.js';
+import { isoDay } from '../lib/dates.js';
 import { t, tn, N_ } from '../i18n.js';
 
 const DEFAULTS = { home: 0.30, ac: 0.55, dc: 0.79 };
@@ -23,7 +24,7 @@ const fail = (msg) => { throw new Error(msg); };
 // A date input is a local calendar day, and the point takes effect at the start of that day locally: noon would miss
 // that morning's trips. new Date(y, m - 1, d) normalizes a midnight that a DST jump skips to the first existing hour.
 const utcOfLocalDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toISOString(); };
-const localDateOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const localDateOf = (iso) => isoDay(new Date(iso));
 
 /** The currency symbol for an ISO code in the current language ("€"), or the code itself. */
 function symbolOf(code) {

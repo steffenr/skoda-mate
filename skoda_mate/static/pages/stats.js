@@ -4,7 +4,7 @@ import { banner, button, card, chip, empty, fuelNeeds, loading, modal, seg, stat
 import { icon } from '../lib/icons.js';
 import { barChart } from '../lib/charts.js';
 import * as f from '../lib/format.js';
-import { monthsAgo } from '../lib/dates.js';
+import { isoDay, monthsAgo } from '../lib/dates.js';
 import { belowFloor, floorValue, kwhText, medianLossStat } from '../lib/floor.js';
 import { renderCharging } from '../lib/insight-charging.js';
 import { renderDriving } from '../lib/insight-driving.js';
@@ -121,8 +121,6 @@ export default async function stats(root, ctx) {
     if (data) return draw();
     return loadStats();
   }
-
-  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
   function parkedQuery() {
     const today = new Date(), from = monthsAgo(today, months);

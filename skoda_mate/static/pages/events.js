@@ -4,7 +4,7 @@ import { h, mount, debounce } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { banner, button, card, chip, empty, field, loading, seg } from '../lib/ui.js';
 import * as f from '../lib/format.js';
-import { barBox, clockAt, dayStartMs } from '../lib/dates.js';
+import { barBox, clockAt, dayStartMs, isoDay } from '../lib/dates.js';
 import { actionLabel, checkLabel } from '../lib/quality.js';
 import { t, tn, tEnum, N_ } from '../i18n.js';
 
@@ -142,7 +142,6 @@ const SEGMENT_COLOUR = { aux: 'climate', vent: 'climate' };  // aux and vent sha
 const LEGEND = ['drive', 'charge', 'climate', 'parked', 'unknown'];
 const segLabel = (k) => t(SEGMENT_LABEL[k] || k);
 
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);  // noon keeps DST shifts off the date
 const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 const todayNoon = () => parseDay(isoDay(new Date()));

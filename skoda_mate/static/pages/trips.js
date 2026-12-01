@@ -3,6 +3,7 @@ import { h, mount, debounce } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { banner, button, card, chip, empty, field, loading, seg, stat } from '../lib/ui.js';
 import * as f from '../lib/format.js';
+import { isoDay } from '../lib/dates.js';
 import { t, tn, N_ } from '../i18n.js';
 
 const PAGE = 40;
@@ -17,11 +18,10 @@ export function setQuery(path, params) {
 }
 
 const pad = (n) => String(n).padStart(2, '0');
-export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const sum = (items, key) => items.reduce((a, x) => a + (+x[key] || 0), 0);
 const monthBounds = (ym) => {
   const [y, m] = ym.split('-').map(Number);
-  return { from: `${ym}-01`, to: ymd(new Date(y, m, 0)) };
+  return { from: `${ym}-01`, to: isoDay(new Date(y, m, 0)) };
 };
 const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const x = new Date(y, m - 1 + d, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; };
 

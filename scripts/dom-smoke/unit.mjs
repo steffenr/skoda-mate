@@ -2,7 +2,7 @@
 process.env.TZ = 'Europe/Berlin';  // a zone with DST, set before any Date exists
 import assert from 'node:assert/strict';
 import { niceScale } from '../../skoda_mate/static/lib/charts.js';
-import { barBox, clockAt, dayStartMs, monthsAgo } from '../../skoda_mate/static/lib/dates.js';
+import { barBox, clockAt, dayStartMs, isoDay, monthsAgo } from '../../skoda_mate/static/lib/dates.js';
 
 const s = niceScale(0, 0);
 assert.ok(s.min === 0 && s.max >= 1 && s.ticks.every((t) => t >= 0), 'a flat zero series must not produce negative ticks');
@@ -37,13 +37,18 @@ assert.equal(clockAt(after, undefined, 'en'), '–', 'a missing offset prints a 
 assert.equal(clockAt(after, Infinity, 'en'), '–', 'an infinite offset prints a dash');
 assert.equal(clockAt(after, WINTER, 'de'), '09:00', 'German prints the 24-hour clock on the same axis');
 
+// A local calendar day, zero-padded: the browser's date, not the UTC one
+assert.equal(isoDay(new Date(2026, 0, 5)), '2026-01-05', 'month and day are zero-padded');
+assert.equal(isoDay(new Date(2026, 11, 31, 23, 59)), '2026-12-31', 'late evening stays on its local day');
+assert.equal(isoDay(new Date('2026-06-30T22:30:00Z')), '2026-07-01', 'after local midnight it is the next day although UTC is not');
+assert.equal(isoDay(new Date(2026, 2, 29, 2, 30)), '2026-03-29', 'the DST change day keeps its date');
+
 // Period start: 31 March minus one month is the end of February, not 3 March
-const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-assert.equal(iso(monthsAgo(new Date(2026, 2, 31), 1)), '2026-02-28');
-assert.equal(iso(monthsAgo(new Date(2028, 2, 31), 1)), '2028-02-29');
-assert.equal(iso(monthsAgo(new Date(2026, 6, 31), 6)), '2026-01-31');
-assert.equal(iso(monthsAgo(new Date(2026, 4, 31), 12)), '2025-05-31');
-assert.equal(iso(monthsAgo(new Date(2026, 0, 15), 6)), '2025-07-15');
+assert.equal(isoDay(monthsAgo(new Date(2026, 2, 31), 1)), '2026-02-28');
+assert.equal(isoDay(monthsAgo(new Date(2028, 2, 31), 1)), '2028-02-29');
+assert.equal(isoDay(monthsAgo(new Date(2026, 6, 31), 6)), '2026-01-31');
+assert.equal(isoDay(monthsAgo(new Date(2026, 4, 31), 12)), '2025-05-31');
+assert.equal(isoDay(monthsAgo(new Date(2026, 0, 15), 6)), '2025-07-15');
 
 // ------------------------------------------------------------------ translation loader
 const i18n = await import('../../skoda_mate/static/i18n.js');
