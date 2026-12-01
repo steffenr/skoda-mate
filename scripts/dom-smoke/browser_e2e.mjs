@@ -945,6 +945,26 @@ check('map falls back to plain pins without the cluster plugin', fallback.pins >
 if (SHOTS) await fb.screenshot({ path: `${SHOTS}/map-fallback.png` });
 await fb.close();
 
+// A charge explains its cost with the price that applied at its start, never today's: a later price change must not
+// rewrite the formula. The demo has an older home point, so a seeded charge shows a different price than the current one.
+const datedCharge = await d.evaluate(async () => {
+  const list = await fetch('/api/vehicles/1/charges?limit=50').then((r) => r.json());
+  const current = await fetch('/api/prices?vid=1').then((r) => r.json());
+  const now = [current.current.home_kwh, current.current.public_ac_kwh, current.current.public_dc_kwh];
+  const c = (list.items || []).find((x) => x.cost_basis === 'tariff' && x.electric_price != null && !now.includes(x.electric_price));
+  return c ? { id: c.id, price: c.electric_price, now } : null;
+});
+if (datedCharge) {
+  await d.goto(`${BASE}/#/charges/${datedCharge.id}`, { waitUntil: 'networkidle0' });
+  await sleep(1200);
+  const formula = await d.evaluate(() => document.getElementById('main').innerText);
+  const shown = `${datedCharge.price.toFixed(3)} per kWh`;
+  const today = datedCharge.now.filter((p) => p != null).map((p) => `${p.toFixed(3)} per kWh`);
+  check('a charge explains its cost with the price of its date', formula.includes(shown) && !today.some((p) => formula.includes(p)), `id=${datedCharge.id} price=${shown}`);
+} else {
+  check('a charge explains its cost with the price of its date', false, 'no dated tariff charge found');
+}
+
 // ---------------------------------------------------------------- 4. a place's own rate explains a charge's cost
 // Give the place of a charge a price for the duration of the check, then read the real charge page and put the price back.
 const pricedCharge = await d.evaluate(async () => {
@@ -957,7 +977,9 @@ const pricedCharge = await d.evaluate(async () => {
   return { charge: charge.id, place: charge.place.id, name: charge.place.name, before: previous };
 });
 if (pricedCharge) {
-  await d.goto(`${BASE}/#/charges/${pricedCharge.charge}`, { waitUntil: 'networkidle0' });
+  // A query makes this a real document load even when the dated-price check above already sits on this charge:
+  // a same-URL hash navigation would not re-render the page, and the place price would look unapplied.
+  await d.goto(`${BASE}/?e2e=${Date.now()}#/charges/${pricedCharge.charge}`, { waitUntil: 'networkidle0' });
   await sleep(1500);
   const placeCost = await d.evaluate((id, name) => ({
     text: document.getElementById('main').innerText,

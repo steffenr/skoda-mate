@@ -38,7 +38,6 @@ export default async function charge(root, ctx) {
   const patch = async (body, okMsg) => { c = await ctx.api.patch(base, body); if (okMsg) toast(okMsg, 'good'); draw(); };
 
   function costBlock() {
-    const tar = ctx.overview?.tariff || {};
     const basis = c.cost_basis;
     const kind = c.place_kind_resolved;
     let explain;
@@ -52,8 +51,10 @@ export default async function charge(root, ctx) {
     else if (basis === 'tariff-guess') explain = banner('warn', t('Cost is a guess: the place is unknown, so the home price was used. Choose Home or Public, or tell Mate where home is.'));
     else if (basis === 'place') explain = banner('info', t('Cost uses the price of this place.'));
     else if (basis === 'tariff') {
-      const price = kind === 'home' ? [tar.home_kwh, t('home price')] : c.charge_type === 'DC' ? [tar.public_dc_kwh, t('public DC price')] : [tar.public_ac_kwh, t('public AC price')];
-      explain = banner('info', `${t('Calculated: delivered energy × your price')}: ${f.kwh(c.energy_kwh)} × ${t('{price} per kWh', { price: price[0] != null ? f.money(price[0], ctx.currency, 3) : '–' })} (${price[1]}).`);
+      // The price that applied at the charge's start, never today's: a later price change must not rewrite this figure.
+      const price = c.electric_price ?? (kind === 'home' ? ctx.overview?.tariff?.home_kwh : c.charge_type === 'DC' ? ctx.overview?.tariff?.public_dc_kwh : ctx.overview?.tariff?.public_ac_kwh);
+      const which = kind === 'home' ? t('home price') : c.charge_type === 'DC' ? t('public DC price') : t('public AC price');
+      explain = banner('info', `${t('Calculated: delivered energy × your price')}: ${f.kwh(c.energy_kwh)} × ${t('{price} per kWh', { price: price != null ? f.money(price, ctx.currency, 3) : '–' })} (${which}).`);
     } else explain = banner('info', t('No cost: the delivered energy is unknown.'));
 
     const placeSeg = seg([['', t('Auto')], ['home', t('Home')], ['public', t('Public')]], c.place_kind || '', async (v) => {
