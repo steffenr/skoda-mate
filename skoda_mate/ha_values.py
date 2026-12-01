@@ -62,7 +62,8 @@ class Values:
         if c is None:
             return {"last_charge_kwh": None, "last_charge_cost": None, "last_charge_place": None}
         place = places.get(self.conn, c["geofence_id"]) if c.get("geofence_id") else None
-        cost = costs.charge_cost(c, book.tariff_at(c.get("started_at")), place) or {}
+        at = c.get("started_at")
+        cost = costs.charge_cost(c, book.tariff_at(at), book.place_at(place, at)) or {}
         return {"last_charge_kwh": c.get("energy_kwh"), "last_charge_cost": cost.get("amount"),
                 "last_charge_place": place["name"] if place else None}
 

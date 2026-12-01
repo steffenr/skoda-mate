@@ -105,7 +105,8 @@ def _charge(conn, vid: int, kind: str, at: str) -> list[dict]:
         return [_event("charge.started", at, **data)]
     book = pricing.Book(conn, costs.load_tariff(conn))
     data.update(end_soc=c["end_soc"], energy_kwh=_kwh(c["energy_kwh"]),
-                cost=(costs.charge_cost(c, book.tariff_at(c.get("started_at")), place) or {}).get("amount"))
+                cost=(costs.charge_cost(c, book.tariff_at(c.get("started_at")),
+                                        book.place_at(place, c.get("started_at"))) or {}).get("amount"))
     out = [_event("charge.ended", at, **data)]
     if c["target_soc"] is not None and c["end_soc"] is not None and c["end_soc"] >= c["target_soc"]:
         out.append(_event("charge.completed", at, **data))

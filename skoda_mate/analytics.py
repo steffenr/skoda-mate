@@ -90,7 +90,7 @@ def charging(conn, vid: int, tariff: dict, from_iso: str | None = None, to_iso: 
     unknown_energy = 0
     book = pricing.Book(conn, tariff)
     for c in rows:
-        place = by_id.get(c.get("geofence_id"))
+        place = book.place_at(by_id.get(c.get("geofence_id")), c.get("started_at"))  # its fee then, too
         cost = costs.charge_cost(c, book.tariff_at(c.get("started_at")), place)
         energy, amount = c["energy_kwh"], cost["amount"]
         total.add(energy, amount)

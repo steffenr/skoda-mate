@@ -160,9 +160,9 @@ def _price_used(c: dict, tariff: dict, place: dict | None, basis: str, book=None
 
 
 def charge_out(c: dict, tariff: dict, conn, book=None) -> dict:
-    if book is not None:  # price the session at its own start, not at today's tariff
-        tariff = book.tariff_at(c.get("started_at"))
     place = places.get(conn, c["geofence_id"]) if c.get("geofence_id") else None
+    if book is not None:  # price the session at its own start, not at today's tariff or the place's rate of today
+        tariff, place = book.tariff_at(c.get("started_at")), book.place_at(place, c.get("started_at"))
     cc = costs.charge_cost(c, tariff, place)
     c["cost"], c["cost_basis"], c["place_kind_resolved"] = cc["amount"], cc["basis"], cc["kind"]
     c["electric_price"], c["electric_price_from"] = _price_used(c, tariff, place, cc["basis"], book)

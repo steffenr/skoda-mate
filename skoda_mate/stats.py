@@ -57,7 +57,8 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
             r["inferred_charges"] += 1
         else:
             r["dc_kwh" if c["charge_type"] == "DC" else "ac_kwh"] += k
-        cc = costs.charge_cost(c, book.tariff_at(c["started_at"]), places_by_id.get(c.get("geofence_id")))
+        cc = costs.charge_cost(c, book.tariff_at(c["started_at"]),
+                               book.place_at(places_by_id.get(c.get("geofence_id")), c["started_at"]))
         # a place that is neither known home nor known public (no home position set yet) is its own bucket, never "public"
         r[{"home": "home_kwh", "public": "public_kwh"}.get(cc["kind"], "unknown_place_kwh")] += k
         if cc["amount"] is None:

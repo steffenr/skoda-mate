@@ -331,8 +331,8 @@ def timeline(conn, vid: int, from_day: str, to_day: str, tz_offset: int = 0,
             continue
         charge = dict(row)
         kwh[i] += charge["energy_kwh"] or 0
-        amount = costs.charge_cost(charge, book.tariff_at(charge["started_at"]),
-                                   places.match(conn, charge["lat"], charge["lon"], known_places))["amount"]
+        place = book.place_at(places.match(conn, charge["lat"], charge["lon"], known_places), charge["started_at"])
+        amount = costs.charge_cost(charge, book.tariff_at(charge["started_at"]), place)["amount"]
         if amount is None:
             partial[i] = True
         else:
@@ -402,12 +402,13 @@ def _session(conn, run: list, capacity_kwh: float | None, tariff: dict, known_pl
         # Energy only: the minutes of a stand are not charging minutes, and no session was started. The stand is priced
         # at its own start, not at today's tariff.
         at = book.tariff_at(first["recorded_at"]) if book is not None else tariff
-        priced = costs.energy_cost({"energy_kwh": kwh, "lat": lat, "lon": lon}, at, match)
+        rate = book.place_at(match, first["recorded_at"]) if book is not None else match
+        priced = costs.energy_cost({"energy_kwh": kwh, "lat": lat, "lon": lon}, at, rate)
         cost, basis = priced["amount"], priced["basis"]
         if cost is None:
             # A stand below the floor has no amount to price, but it sits at a place or under a tariff like any
             # other: name the basis that would have priced one measurable kWh there.
-            basis = costs.energy_cost({"energy_kwh": 1.0, "lat": lat, "lon": lon}, at, match)["basis"]
+            basis = costs.energy_cost({"energy_kwh": 1.0, "lat": lat, "lon": lon}, at, rate)["basis"]
     return {"start": first["recorded_at"], "end": last["recorded_at"], "hours": round(hours, 2),
             "place": match["name"] if match else None, "start_soc": first["soc"], "end_soc": last["soc"],
             "soc_delta": delta, "kwh": kwh,
