@@ -89,8 +89,9 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
     return out
 
 
-def totals(conn, vid: int, tariff: dict) -> dict:
-    ms = monthly(conn, vid, tariff)
+def totals(conn, vid: int, tariff: dict, ms: list[dict] | None = None) -> dict:
+    """Totals over all months; pass `monthly()`'s result when the caller has it already (it reads every row)."""
+    ms = monthly(conn, vid, tariff) if ms is None else ms
     km = sum(m["km"] for m in ms)
     kwh_km = conn.execute("SELECT COALESCE(SUM(energy_kwh),0) e, COALESCE(SUM(distance_km),0) d FROM trips "
                           "WHERE vehicle_id=? AND ended_at IS NOT NULL AND energy_kwh IS NOT NULL AND distance_km>=2", (vid,)).fetchone()

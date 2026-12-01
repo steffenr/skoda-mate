@@ -30,7 +30,7 @@ from .. import (
     store,
 )
 from ..deps import ContextDep
-from ..presenters import csv_cell, local_bound, local_day, redact, rows, snap_out, vehicle
+from ..presenters import csv_cell, local_bound, local_day, redact, rows, vehicle
 
 router = APIRouter()
 
@@ -44,7 +44,8 @@ class CommandBody(BaseModel):
 def statistics(vid: int, ctx: ContextDep):
     vehicle(ctx.conn, vid)
     t = ctx.tariff()
-    return {"totals": stats.totals(ctx.conn, vid, t), "monthly": stats.monthly(ctx.conn, vid, t), "currency": t["currency"]}
+    ms = stats.monthly(ctx.conn, vid, t)  # a full pass over trips and charges: once per request
+    return {"totals": stats.totals(ctx.conn, vid, t, ms), "monthly": ms, "currency": t["currency"]}
 
 
 @router.get("/api/vehicles/{vid}/battery")
@@ -76,9 +77,10 @@ def fuel(vid: int, ctx: ContextDep, hours: int = Query(168, ge=1, le=24 * 365)):
         "SELECT recorded_at t, fuel_pct, fuel_range_km FROM snapshots WHERE vehicle_id=? AND recorded_at>=? "
         "AND fuel_pct IS NOT NULL ORDER BY recorded_at", (vid, cutoff)))
     tariff = ctx.tariff()
-    tot = stats.totals(ctx.conn, vid, tariff)
+    ms = stats.monthly(ctx.conn, vid, tariff)
+    tot = stats.totals(ctx.conn, vid, tariff, ms)
     fuel_months = [{k: m[k] for k in ("month", "km", "fuel_l", "fuel_km", "fuel_l_100km", "fuel_cost")}
-                   for m in stats.monthly(ctx.conn, vid, tariff) if m["fuel_km"]]
+                   for m in ms if m["fuel_km"]]
     return {"available": True, "drivetrain": p.drivetrain, "fuel_type": p.fuel_type, "fuel_unit": p.fuel_unit,
             "fuel_pct": snap["fuel_pct"] if snap else None,
             "fuel_range_km": snap["fuel_range_km"] if snap else None,
@@ -287,6 +289,3 @@ def backup(ctx: ContextDep):
     name = f"skoda-mate-{datetime.now(UTC):%Y%m%d-%H%M}.db"
     return FileResponse(path, media_type="application/octet-stream", filename=name,
                         background=BackgroundTask(os.unlink, path))
-
-
-__all__ = ["router", "snap_out"]
