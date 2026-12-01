@@ -171,6 +171,7 @@ def create(conn, data: dict) -> dict:
              data.get("price_minute"), data.get("session_fee"), int(bool(data.get("free")))))
         assign_all(conn)
         place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (cur.lastrowid,)).fetchone())
+        pricing.record_place(conn, place["id"], place, at=pricing.EPOCH)  # a new place prices every charge it links
         _mirror_home(conn, place)
     return _summary(conn, place)
 
@@ -187,7 +188,10 @@ def _one_home() -> Iterator[None]:
 
 
 def update(conn, place_id: int, data: dict) -> dict:
-    """Replace the fields present in `data`, enforce the one-home rule, reassign and return the summary."""
+    """Replace the fields present in `data`, enforce the one-home rule, reassign and return the summary.
+
+    A changed rate is a dated point from `data["price_from"]` (default now), never an overwrite: charges before that
+    date keep the rate they had."""
     current = get(conn, place_id)
     if current is None:
         raise PlaceNotFound("Place not found.")
@@ -208,15 +212,15 @@ def update(conn, place_id: int, data: dict) -> dict:
             changes[field] = float(data[field])
     if "radius_m" in data:
         changes["radius_m"] = int(data["radius_m"])
-    for field in ("color", "price_kwh", "price_minute", "session_fee"):
-        if field in data:
-            changes[field] = data[field]
-    if "free" in data:
-        changes["free"] = int(bool(data["free"]))
+    if "color" in data:
+        changes["color"] = data["color"]
+    rate = pricing.place_rate({**current, **{k: data[k] for k in pricing.PLACE_RATE_FIELDS if k in data}})
     sets = [f"{field}=?" for field in changes]
     sets.append("updated_at=strftime('%Y-%m-%dT%H:%M:%S+00:00','now')")
     with _one_home(), store.transaction(conn):
         conn.execute(f"UPDATE geofences SET {', '.join(sets)} WHERE id=?", (*changes.values(), place_id))
+        if rate != pricing.place_rate(current):
+            pricing.set_place_rate(conn, place_id, rate, at=data.get("price_from"))
         assign_all(conn)
         place = dict(conn.execute("SELECT * FROM geofences WHERE id=?", (place_id,)).fetchone())
         _mirror_home(conn, place)
@@ -237,6 +241,7 @@ def delete(conn, place_id: int) -> dict[str, int]:
         conn.execute("UPDATE charges SET geofence_id=NULL WHERE geofence_id=?", (place_id,))
         conn.execute("UPDATE trips SET start_geofence_id=NULL WHERE start_geofence_id=?", (place_id,))
         conn.execute("UPDATE trips SET end_geofence_id=NULL WHERE end_geofence_id=?", (place_id,))
+        conn.execute("DELETE FROM place_price_history WHERE geofence_id=?", (place_id,))
         conn.execute("DELETE FROM geofences WHERE id=?", (place_id,))
     return {"trips": trips, "charges": charges}
 
@@ -317,7 +322,8 @@ def detail(conn, place_id: int, now_iso: str, tz_offset: int = 0) -> dict | None
     amounts: list = []
     energies: list = []
     for charge in charges:
-        cc = costs.charge_cost(charge, book.tariff_at(charge.get("started_at")), place)
+        at = charge.get("started_at")
+        cc = costs.charge_cost(charge, book.tariff_at(at), book.place_at(place, at))
         amounts.append(cc["amount"])
         energies.append(charge["energy_kwh"])
         if len(recent) < DETAIL_CHARGE_LIMIT:
@@ -327,6 +333,7 @@ def detail(conn, place_id: int, now_iso: str, tz_offset: int = 0) -> dict | None
     charged = _total(energies)
     total = _total(amounts)
     out.update({"visits": visits, "charges": recent,
+                "price_history": list(reversed(pricing.place_history(conn, place_id))),  # newest first
                 "parked_minutes": None if parked is None else int(parked),
                 "charged_kwh": None if charged is None else round(charged, 2),
                 "cost": None if total is None else round(total, 2),
