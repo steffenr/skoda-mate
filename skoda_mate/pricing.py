@@ -63,14 +63,19 @@ def effective(conn, kind: str, at: str | None = None, vehicle_id: int | None = N
                         (kind, vehicle_id)).fetchall()
     if not rows:
         return (current, "current") if current is not None else (None, "none")
-    at = canonical(at or _now())
+    return _pick(rows, at)["price"], "history"
+
+
+def _pick(rows, at: str | None):
+    """The point in effect at `at` (default now) among points sorted by valid_from; before the first, the first."""
+    stamp = canonical(at or _now())
     chosen = rows[0]
     for row in rows:
-        if row["valid_from"] <= at:
+        if row["valid_from"] <= stamp:
             chosen = row
         else:
             break
-    return chosen["price"], "history"
+    return chosen
 
 
 def ensure(conn, tariff: dict) -> None:
@@ -112,26 +117,16 @@ class Book:
             return row["fuel_price"] if row is not None else None
         return self.tariff.get(kind)
 
-    def _pick(self, rows: list[dict], at: str | None) -> dict:
-        stamp = canonical(at or _now())
-        chosen = rows[0]
-        for row in rows:
-            if row["valid_from"] <= stamp:
-                chosen = row
-            else:
-                break
-        return chosen
-
     def effective(self, kind: str, at: str | None = None, vehicle_id: int | None = None) -> tuple[float | None, str]:
         rows = self._series(kind, vehicle_id)
         if not rows:
             current = self._current(kind, vehicle_id)
             return (current, "current") if current is not None else (None, "none")
-        return self._pick(rows, at)["price"], "history"
+        return _pick(rows, at)["price"], "history"
 
     def point(self, kind: str, at: str | None = None, vehicle_id: int | None = None) -> dict | None:
         rows = self._series(kind, vehicle_id)
-        return dict(self._pick(rows, at)) if rows else None
+        return dict(_pick(rows, at)) if rows else None
 
     def tariff_at(self, at: str | None) -> dict:
         out = dict(self.tariff)
@@ -147,12 +142,10 @@ class Book:
     def trip(self, vid: int, trip: dict) -> tuple[dict, float | None, dict]:
         """The tariff and fuel price for one trip, plus where each part came from."""
         at = trip.get("started_at") or trip.get("ended_at")
-        tariff = self.tariff_at(at)
-        electric, electric_from = self.effective("home_kwh", at)
+        tariff = self.tariff_at(at)  # already holds the home price of that date
+        electric_from = self.effective("home_kwh", at)[1]
         if trip.get("electric_price_manual") is not None:
             tariff["home_kwh"], electric_from = trip["electric_price_manual"], "manual"
-        elif electric is not None:
-            tariff["home_kwh"] = electric
         fuel, fuel_from = self.effective("fuel", at, vehicle_id=vid)
         if trip.get("fuel_price_manual") is not None:
             fuel, fuel_from = trip["fuel_price_manual"], "manual"
