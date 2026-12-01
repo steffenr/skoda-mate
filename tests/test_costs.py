@@ -101,3 +101,13 @@ def test_fuel_only_without_price_is_unknown_not_free():
 def test_missing_electric_energy_does_not_create_a_zero():
     c = costs.trip_cost({'energy_kwh': None, 'fuel_l': None}, TARIFF, 1.80)
     assert c['cost'] is None and c['cost_partial'] is False
+
+
+def test_a_manual_charge_price_prices_the_energy_and_keeps_a_places_fee():
+    place = {"free": 0, "session_fee": 1.0, "price_minute": 0.05, "price_kwh": 0.9}
+    c = {"energy_kwh": 20.0, "duration_min": 30, "price_kwh_manual": 0.49, "charge_type": "DC"}
+    cc = costs.charge_cost(c, TARIFF, place)
+    assert (cc["basis"], cc["amount"]) == ("manual-price", round(0.49 * 20 + 1.0 + 30 * 0.05, 2))
+    assert costs.charge_cost({**c, "energy_kwh": None}, TARIFF, place)["amount"] is None
+    assert costs.charge_cost({**c, "cost_manual": 4.0}, TARIFF, place)["basis"] == "manual"
+

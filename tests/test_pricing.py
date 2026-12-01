@@ -1,6 +1,6 @@
 import pytest
 
-from skoda_mate import costs, pricing, schema
+from skoda_mate import costs, presenters, pricing, schema
 from tests.helpers import make_app
 
 
@@ -153,4 +153,21 @@ def test_start_up_seeds_the_timeline(tmp_path):
     app, conn = make_app(db_path=str(tmp_path / "t.db"))
     assert len(pricing.history(conn, "home_kwh")) == 1
     assert pricing.history(conn, "home_kwh")[0]["price"] == 0.30
+
+
+
+def test_trip_out_reports_the_price_it_used_and_its_basis(conn):
+    vid = _vehicle(conn, "VIN")
+    pricing.record(conn, "home_kwh", 0.30, at="2026-01-01T00:00:00+00:00")
+    book = pricing.Book(conn, {**costs.DEFAULT_TARIFF, "home_kwh": 0.30})
+    t = {"id": 1, "vehicle_id": vid, "started_at": "2026-02-01T10:00:00+00:00", "ended_at": "2026-02-01T11:00:00+00:00",
+         "energy_kwh": 10.0, "cost": None, "route_json": None, "merged_json": None, "fuel_l": None, "distance_km": 50.0}
+    out = presenters.trip_out(t, book.tariff, book=book)
+    assert (out["electric_price"], out["cost"], out["price_basis"]) == (0.30, 3.0, {"electric": "history", "fuel": "none"})
+
+
+def test_trip_out_still_works_without_a_book():
+    t = {"id": 2, "energy_kwh": 10.0, "cost": None, "route_json": None, "merged_json": None, "ended_at": "2026-02-01T11:00:00Z"}
+    out = presenters.trip_out(t, {**costs.DEFAULT_TARIFF, "home_kwh": 0.30}, 1.80)
+    assert out["price_basis"] == {"electric": "current", "fuel": "current"}
 

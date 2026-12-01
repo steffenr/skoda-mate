@@ -116,10 +116,21 @@ def curve_gaps(curve: list[dict], estimated_end: str | None) -> list[dict]:
     return gaps
 
 
-def trip_out(t: dict, tariff: dict, fuel_price: float | None = None, detail: bool = False) -> dict:
+def trip_out(t: dict, tariff: dict, fuel_price: float | None = None, detail: bool = False, book=None) -> dict:
+    """Shape one trip. With a `pricing.Book` every price is resolved at the trip's own start; without one the values
+    passed in are used as today's prices."""
+    explicit = t.get("cost") is not None
+    if book is not None:
+        tariff, fuel_price, basis = book.trip(t["vehicle_id"], t)
+    else:
+        basis = {"electric": "current" if tariff.get("home_kwh") is not None else "none",
+                 "fuel": "current" if fuel_price is not None else "none"}
+        if explicit:
+            basis["total"] = "manual"
     cc = costs.trip_cost(t, tariff, fuel_price)
     t["cost"], t["electric_cost"], t["fuel_cost"], t["cost_partial"] = (
         cc["cost"], cc["electric_cost"], cc["fuel_cost"], cc["cost_partial"])
+    t["electric_price"], t["fuel_price"], t["price_basis"] = tariff.get("home_kwh"), fuel_price, basis
     route = t.pop("route_json", None)
     if detail:
         t["route"] = json.loads(route) if route else []
@@ -129,10 +140,33 @@ def trip_out(t: dict, tariff: dict, fuel_price: float | None = None, detail: boo
     return t
 
 
-def charge_out(c: dict, tariff: dict, conn) -> dict:
+def _tariff_key(kind: str, charge: dict) -> str:
+    """The tariff field a charge of this place kind is priced from."""
+    if kind == "public":
+        return "public_dc_kwh" if charge.get("charge_type") == "DC" else "public_ac_kwh"
+    return "home_kwh"
+
+
+def _price_used(c: dict, tariff: dict, place: dict | None, basis: str, book=None) -> tuple[float | None, str | None]:
+    """The rate behind one charge and, when it came from the timeline, the point's date."""
+    if basis == "manual-price":
+        return c.get("price_kwh_manual"), None
+    if basis == "place" and place is not None:
+        return (0.0 if place.get("free") else place.get("price_kwh")), None
+    if basis in ("tariff", "tariff-guess"):
+        key = _tariff_key(costs.place_kind(c, tariff, place), c)
+        point = book.point(key, c.get("started_at")) if book is not None else None
+        return tariff.get(key), (point["valid_from"] if point else None)
+    return None, None
+
+
+def charge_out(c: dict, tariff: dict, conn, book=None) -> dict:
+    if book is not None:  # price the session at its own start, not at today's tariff
+        tariff = book.tariff_at(c.get("started_at"))
     place = places.get(conn, c["geofence_id"]) if c.get("geofence_id") else None
     cc = costs.charge_cost(c, tariff, place)
     c["cost"], c["cost_basis"], c["place_kind_resolved"] = cc["amount"], cc["basis"], cc["kind"]
+    c["electric_price"], c["electric_price_from"] = _price_used(c, tariff, place, cc["basis"], book)
     c["place"] = {"id": place["id"], "name": place["name"], "kind": place["kind"]} if place else None
     if tariff.get("evcc") is None:  # evcc module off: no solar figures, even stale ones
         c.update(evcc_kwh=None, evcc_cost=None, evcc_solar_pct=None, evcc_sessions=None)

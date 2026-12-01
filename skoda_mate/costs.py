@@ -101,11 +101,19 @@ def _place_amount(charge: dict, place: dict) -> float | None:
 
 
 def charge_cost(charge: dict, tariff: dict, place: dict | None = None) -> dict:
-    """-> {amount, kind, basis} where basis is manual | evcc | place | tariff | tariff-guess | none.
+    """-> {amount, kind, basis} where basis is manual | manual-price | evcc | place | tariff | tariff-guess | none.
+    A manual total beats everything; a manual price per kWh beats a place's rate but keeps its minute price and fee;
     evcc's metered price beats a place's flat rate: it is what the home charge really cost."""
     kind = place_kind(charge, tariff, place)
     if charge.get("cost_manual") is not None:
         return {"amount": charge["cost_manual"], "kind": kind, "basis": "manual"}
+    if charge.get("price_kwh_manual") is not None:
+        kwh = charge.get("energy_kwh")
+        if not kwh:
+            return {"amount": None, "kind": kind, "basis": "manual-price"}  # unknown, never zero
+        fee = 0.0 if place is None or place.get("free") else (
+            (charge.get("duration_min") or 0) * (place.get("price_minute") or 0) + (place.get("session_fee") or 0))
+        return {"amount": round(kwh * charge["price_kwh_manual"] + fee, 2), "kind": kind, "basis": "manual-price"}
     solar = evcc.charge_price(charge, tariff) if kind == "home" else None  # None unless evcc is set up
     if solar is not None:
         return {"amount": round(solar, 2), "kind": kind, "basis": "evcc"}
