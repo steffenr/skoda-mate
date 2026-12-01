@@ -120,17 +120,23 @@ def trip_out(t: dict, tariff: dict, fuel_price: float | None = None, detail: boo
     """Shape one trip. With a `pricing.Book` every price is resolved at the trip's own start; without one the values
     passed in are used as today's prices."""
     explicit = t.get("cost") is not None
+    at = t.get("started_at") or t.get("ended_at")
     if book is not None:
         tariff, fuel_price, basis = book.trip(t["vehicle_id"], t)
+        electric_point = book.point("home_kwh", at) if basis["electric"] == "history" else None
+        fuel_point = book.point("fuel", at, t["vehicle_id"]) if basis["fuel"] == "history" else None
     else:
         basis = {"electric": "current" if tariff.get("home_kwh") is not None else "none",
                  "fuel": "current" if fuel_price is not None else "none"}
         if explicit:
             basis["total"] = "manual"
+        electric_point = fuel_point = None
     cc = costs.trip_cost(t, tariff, fuel_price)
     t["cost"], t["electric_cost"], t["fuel_cost"], t["cost_partial"] = (
         cc["cost"], cc["electric_cost"], cc["fuel_cost"], cc["cost_partial"])
     t["electric_price"], t["fuel_price"], t["price_basis"] = tariff.get("home_kwh"), fuel_price, basis
+    t["electric_price_from"] = electric_point["valid_from"] if electric_point else None
+    t["fuel_price_from"] = fuel_point["valid_from"] if fuel_point else None
     route = t.pop("route_json", None)
     if detail:
         t["route"] = json.loads(route) if route else []

@@ -22,6 +22,12 @@ class NoteBody(BaseModel):
     note: str = ""
 
 
+class TripPriceBody(BaseModel):
+    electric_price: float | None = None  # a price for this one drive; omitted keeps what it had
+    fuel_price: float | None = None
+    clear: bool = False  # go back to the price of the trip's date
+
+
 @router.get("/api/vehicles/{vid}/trips")
 def trips(vid: int, ctx: ContextDep, frm: str | None = Query(None, alias="from"), to: str | None = None,
           q: str | None = None, min_km: float | None = None, limit: int = Query(50, le=500), offset: int = 0,
@@ -95,6 +101,30 @@ def import_trips(vid: int, body: ImportBody, ctx: ContextDep):
         return importer.run(ctx.conn, vid, v["vin"], body.files, body.tz, body.dry_run)
     except importer.ImportError_ as e:
         raise messages.UserError(400, e) from e
+
+
+@router.put("/api/trips/{tid}/price")
+def trip_price(tid: int, body: TripPriceBody, ctx: ContextDep):
+    if not ctx.conn.execute("SELECT 1 FROM trips WHERE id=?", (tid,)).fetchone():
+        raise HTTPException(404, "no such trip")
+    if body.clear:
+        ctx.conn.execute("UPDATE trips SET electric_price_manual=NULL, fuel_price_manual=NULL WHERE id=?", (tid,))
+        ctx.conn.commit()
+        return {"ok": True}
+    sets: list[str] = []
+    args: list = []
+    for field, column, hi in (("electric_price", "electric_price_manual", 1000), ("fuel_price", "fuel_price_manual", 100)):
+        if field not in body.model_fields_set:
+            continue
+        value = getattr(body, field)
+        if value is not None and not 0 <= value <= hi:
+            raise messages.UserError(400, messages.PRICE_RANGE(lo=0, hi=hi))
+        sets.append(f"{column}=?")
+        args.append(value)
+    if sets:
+        ctx.conn.execute(f"UPDATE trips SET {','.join(sets)} WHERE id=?", [*args, tid])
+        ctx.conn.commit()
+    return {"ok": True}
 
 
 @router.put("/api/trips/{tid}/note")

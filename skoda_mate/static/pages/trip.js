@@ -121,10 +121,45 @@ export default async function trip(root, ctx) {
   }
   const whyCard = why.length ? card(t('About these numbers'), h('div', { class: 'stack' }, ...why), { ic: 'info' }) : null;
 
+  // ---- this trip's own price: a rate typed here wins over the price history for this drive only
+  const basis = x.price_basis || {};
+  const priceHint = (kind, from) => {
+    if (basis[kind] === 'manual') return t('Using the price you entered.');
+    if (basis[kind] === 'history' && from) return kind === 'fuel'
+      ? t('Using the fuel price that applied from {date}.', { date: f.date(from) })
+      : t('Using the home price that applied from {date}.', { date: f.date(from) });
+    if (basis[kind] === 'none') return t('No price is known for this date.');
+    return null;
+  };
+  const priceInput = (value, max) => {
+    const input = h('input', { type: 'number', min: '0', max: String(max), step: '0.001', inputmode: 'decimal' });
+    input.value = value ?? '';
+    return input;
+  };
+  const eIn = x.energy_kwh != null ? priceInput(x.electric_price, 1000) : null;
+  const fIn = x.fuel_l != null ? priceInput(x.fuel_price, 100) : null;
+  const savePrice = asyncButton(t('Save price'), async () => {
+    const body = {};
+    if (eIn) body.electric_price = eIn.value === '' ? null : +eIn.value;
+    if (fIn) body.fuel_price = fIn.value === '' ? null : +fIn.value;
+    await ctx.api.put(`/api/trips/${id}/price`, body);
+    toast(t('Price saved'), 'good');
+    trip(root, ctx);
+  }, { kind: 'primary', ic: 'check' });
+  const useDated = asyncButton(t('Use the price of the date'), async () => {
+    await ctx.api.put(`/api/trips/${id}/price`, { clear: true });
+    toast(t('Price saved'), 'good');
+    trip(root, ctx);
+  }, { ic: 'refresh', size: 'sm' });
+  const priceCard = eIn || fIn ? card(t('Price for this trip'), h('div', { class: 'stack' },
+    eIn ? field(t('Home price per kWh'), eIn, priceHint('electric', x.electric_price_from)) : null,
+    fIn ? field(t('Fuel price per {unit}', { unit: fuelUnit }), fIn, priceHint('fuel', x.fuel_price_from)) : null,
+    h('div', { class: 'row tight' }, savePrice, basis.electric === 'manual' || basis.fuel === 'manual' ? useDated : null)), { ic: 'coin' }) : null;
+
   // ---- charges during the trip
   const during = x.charge_during || [];
   const chargeCard = during.length ? card(t('Charging during this trip'), h('div', { class: 'stack' }, ...during.map((c) =>
     h('a', { class: 'a-linkrow', href: `#/charges/${c.id}` }, icon('plug', { size: 16 }), h('span', null, `${t('Charge')} · ${f.dateTime(c.started_at)}`), h('strong', null, f.kwh(c.energy_kwh)), icon('right', { size: 15 })))), { ic: 'plug' }) : null;
 
-  mount(root, head, stats, h('div', { class: 'grid split' }, mapCard, h('div', { class: 'stack' }, noteCard, whyCard)), chargeCard);
+  mount(root, head, stats, priceCard, h('div', { class: 'grid split' }, mapCard, h('div', { class: 'stack' }, noteCard, whyCard)), chargeCard);
 }

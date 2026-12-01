@@ -718,3 +718,17 @@ def test_monthly_fuel_cost_uses_each_trips_price():
     months = {m["month"]: m for m in stats.monthly(conn, vid, costs.load_tariff(conn))}
     assert months["2026-01"]["fuel_cost"] == 18.0 and months["2026-02"]["fuel_cost"] == 22.0
 
+
+
+def test_a_trip_prices_one_drive_without_touching_others():
+    c, conn, api, vid = connected()
+    seed_trip(conn, vid)
+    tid = conn.execute("SELECT id FROM trips WHERE vehicle_id=? ORDER BY id DESC LIMIT 1", (vid,)).fetchone()[0]
+    before = c.get(f"/api/vehicles/{vid}/trips/{tid}").json()
+    assert c.put(f"/api/trips/{tid}/price", json={"electric_price": 0.20}).json() == {"ok": True}
+    after = c.get(f"/api/vehicles/{vid}/trips/{tid}").json()
+    assert (after["electric_price"], after["price_basis"]["electric"]) == (0.20, "manual")
+    assert after["cost"] == round(before["energy_kwh"] * 0.20, 2)
+    assert c.put(f"/api/trips/{tid}/price", json={"clear": True}).json() == {"ok": True}
+    assert c.get(f"/api/vehicles/{vid}/trips/{tid}").json()["price_basis"]["electric"] == "history"
+
