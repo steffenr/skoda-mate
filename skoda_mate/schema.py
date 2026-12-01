@@ -34,6 +34,16 @@ CREATE TABLE IF NOT EXISTS price_history (
     valid_from TEXT NOT NULL,    -- UTC ISO, seconds, +00:00
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now'))
 );
+-- A place's own rate over time (pricing.py). One point is the whole rate, valid from its date until the next point;
+-- the geofences columns hold the rate in effect now. NULL prices mean "not set"; free=1 is a free place.
+CREATE TABLE IF NOT EXISTS place_price_history (
+    id INTEGER PRIMARY KEY,
+    geofence_id INTEGER NOT NULL REFERENCES geofences(id),
+    price_kwh REAL, price_minute REAL, session_fee REAL, free INTEGER NOT NULL DEFAULT 0,
+    valid_from TEXT NOT NULL,    -- UTC ISO, seconds, +00:00
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_place_price_history ON place_price_history(geofence_id, valid_from);
 CREATE TABLE IF NOT EXISTS vehicles (
     id INTEGER PRIMARY KEY, vin TEXT UNIQUE NOT NULL, name TEXT, model TEXT,
     battery_kwh REAL, created_at TEXT DEFAULT (datetime('now'))
