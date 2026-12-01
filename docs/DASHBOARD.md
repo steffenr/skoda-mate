@@ -24,7 +24,9 @@ A page is `static/pages/<name>.js`: `export default async function (root, ctx) {
 `ctx`: `api` (get/post/put/patch/del → JSON, throws Error with the server's message), `vid`, `vin`, `params` (regex groups,
 e.g. trip id), `query` (URLSearchParams from the hash), `overview` (latest, refreshed every 30 s), `settings`, `currency`,
 `nav(path)`, `toast(msg, kind)`, `t`, `f` (format.js), `refresh()` (reload overview + header), `onTick(fn)` (called
-every 30 s and after Refresh), `setTitle()`.
+every 30 s, and with `changed = true` after Refresh now), `setTitle()`. A page still loading when the user moves on
+cannot register a tick handler any more, and leaving a page closes its open dialogs (`closeAll()` in `route()`).
+Switching cars drops the previous car's overview at once; a late answer for it is ignored.
 
 **Tabs stay open for days.** The shell is built for that; keep to these rules:
 - `onTick(fn)` calls `fn(changed)`. `changed` is true when the overview (apart from the `poller` block, whose countdown
@@ -56,13 +58,15 @@ direct link to a hidden page renders `Not available for this car`, never a 404.
 
 ## Libraries (`static/lib/`)
 `dom.js` h()/svg()/mount()/clear() — **no innerHTML, ever** (names, addresses and notes come from outside).
-`ui.js` card, stat, chip, button, asyncButton, banner, empty, loading, field, seg, kv, socBar, table, modal,
-confirmDialog, toast. `charts.js` lineChart (`gaps: [{from, to}]` shades stretches without data and draws no line across
+`ui.js` card, stat, chip, button, asyncButton, banner, empty, loading, field, seg, kv, socBar, table, modal (returns its
+`close`), closeAll, confirmDialog, toast. `optimistic.js` the Start/Stop toggle that shows the state a command heads for
+until the car confirms it (Overview quick controls and Control). `chargestate.js` `CHARGE_STATE` (the labels) and
+`chargeStateChips(snapshot, loadpoint, emsPauses, tariff)`. `charts.js` lineChart (`gaps: [{from, to}]` shades stretches without data and draws no line across
 them), barChart, sparkline. `mapview.js` mapView (Leaflet from cdnjs, OpenStreetMap tiles, optional marker
 clustering, offline fallback).
 `car.js` carView. `quality.js` checkLabel/actionLabel, the data-quality names shared by System and the Activity List
 tab. `icons.js` icon(name) (see ICON_NAMES). `format.js` km/mi aware formatters (`f.km`, `f.cons`, `f.kwh`,
-`f.money`, `f.duration`, `f.dateTime`, `f.dayLabel`, `f.shortPlace`, …). `i18n.js` `t('English', vars)`, `tn(one, other, n)`, `N_`,
+`f.money`, `f.duration`, `f.dateTime`, `f.dayLabel`, `f.shortPlace`, `f.placeName`, …). `i18n.js` `t('English', vars)`, `tn(one, other, n)`, `N_`,
 `tm`/`tx` for backend messages; German goes into `i18n/de.json` ([TRANSLATIONS.md](TRANSLATIONS.md)). `style.css` holds tokens and components; page styles live in
 `pages-a.css` / `pages-b.css` (loaded by `index.html`), keep a new rule next to the page it belongs to.
 
@@ -108,7 +112,8 @@ a scrim click and Cancel (only the topmost dialog reacts to Escape). All logic i
 Timeline details (`pages/events.js`): a precision note under the legend, a week line from `summary` above the days, and a
 day line that adds climate, "not heard from", km and cost (prefixed "at least" when `cost_partial`) only when non-zero.
 `lib/dates.js` holds the pure helpers: `dayStartMs` and `barBox` position bars in the server's day (`tz_offset`, never
-the browser's midnight, so a DST week is stable) and `monthsAgo` clamps a month step to the month's last day. Only drive
+the browser's midnight, so a DST week is stable), `monthsAgo` clamps a month step to the month's last day, and `isoDay`
+is the one local `YYYY-MM-DD` of a date. Only drive
 and charge bars with a record are buttons; `tl-estimated` dims estimated intervals. The previous-week button stops at
 today minus 30. Statistics keeps its tab bar in loading and error states, shares one period control between its tabs,
 remembers the tab and the period in `sessionStorage` (wrapped in try/catch) and asks for `/stats` only on Overview.
