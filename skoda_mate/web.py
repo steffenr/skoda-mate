@@ -1,7 +1,7 @@
 """FastAPI app: configuration, lifespan, middleware and router wiring. Nothing else.
 
-The routes live in `routers/` (pages, auth, setup, mqtt, evcc, vehicles, trips, charges, reports, places, settings,
-webhooks), the state they share in `context.py`, the Škoda/MQTT connection in `cloud.py`, the evcc sync in `evcc.py`,
+The routes live in `routers/` (pages, auth, setup, mqtt, evcc, vehicles, trips, charges, reports, places, prices,
+settings, webhooks), the state they share in `context.py`, the Škoda/MQTT connection in `cloud.py`, the evcc sync in `evcc.py`,
 the row shaping in `presenters.py`. This module is the only place that knows about all of them.
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ from .poller import Poller
 from .routers import auth as auth_routes
 from .routers import charges, evcc, mqtt, pages, quality, reports, settings, setup, trips, vehicles
 from .routers import places as places_routes
+from .routers import prices as prices_routes
 from .routers import webhooks as webhook_routes
 from .secrets_store import SecretBox
 
@@ -80,7 +81,7 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
         app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
     for module in (pages, auth_routes, setup, mqtt, evcc, vehicles, trips, charges, reports, quality, places_routes,
-                   settings, webhook_routes):
+                   prices_routes, settings, webhook_routes):
         app.include_router(module.router)
     return app
 
