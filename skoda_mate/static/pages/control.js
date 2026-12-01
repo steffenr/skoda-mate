@@ -10,11 +10,6 @@ import { evccModeControl } from '../lib/evcc.js';
 import { chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
 import { optimistic } from '../lib/optimistic.js';
 
-const CHARGE_STATE = {
-  CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],
-  CONSERVING: [N_('Conserving (battery care)'), 'info'], DISCHARGING: ['Discharging', 'warn'], CHARGING_INTERRUPTED: ['Charging interrupted', 'warn'],
-  CHARGING_ERROR: [N_('Charging error'), 'bad'],
-};
 const MODE_LABEL = {
   MANUAL: 'Manual', TIMER: 'Timer', TIMER_CHARGING_WITH_CLIMATISATION: N_('Timer with climate'), PREFERRED_CHARGING_TIMES: 'Preferred charging times',
   ONLY_OWN_CURRENT: 'Only own current', IMMEDIATE_DISCHARGING: 'Immediate discharging', HOME_STORAGE_CHARGING: 'Home storage charging',
@@ -154,7 +149,7 @@ export default async function control(root, ctx) {
 
     const live = liveSoc(s, o.vehicle?.capacity_kwh);
     const status = h('div', { class: 'stack' }, h('div', { class: 'row' },
-      ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE, o.tariff),
+      ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, o.tariff),
       s.charging && s.charge_power_kw != null ? chip(f.kw(s.charge_power_kw), 'good') : null,
       s.charging && s.remaining_min != null ? chip(t('{duration} remaining', { duration: f.duration(s.remaining_min) }), '') : null,
       s.soc != null ? chip(`${live ? '≈ ' : ''}${Math.round(live ? live.soc : s.soc)} %`, '', 'battery') : null,

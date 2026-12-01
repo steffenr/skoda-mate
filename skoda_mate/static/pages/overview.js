@@ -10,7 +10,7 @@ import { t, tx, tn, N_ } from '../i18n.js';
 import { estimateNote, liveSoc } from '../lib/livesoc.js';
 import { kwhOrFloor, medianLossStat } from '../lib/floor.js';
 import { evccModeControl } from '../lib/evcc.js';
-import { chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
+import { CHARGE_STATE, chargeStateChips, chargeStateNote, unpluggedPerEvcc } from '../lib/chargestate.js';
 import { optimistic } from '../lib/optimistic.js';
 import { isoDay } from '../lib/dates.js';
 
@@ -21,12 +21,6 @@ function caps(o) {
   const hasBattery = known ? !!o.profile.has_battery : o?.parts.charging?.available === true;
   return { hasBattery, canCharge: known ? !!o.profile.can_charge : hasBattery };
 }
-
-const CHARGE_STATE = {
-  CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],
-  CONSERVING: [N_('Conserving (battery care)'), 'info'], DISCHARGING: ['Discharging', 'warn'], CHARGING_INTERRUPTED: ['Charging interrupted', 'warn'],
-  CHARGING_ERROR: [N_('Charging error'), 'bad'],
-};
 
 const CLIMATE_STATE = { COOLING: 'Cooling', HEATING: 'Heating', HEATING_AUXILIARY: N_('Heating (auxiliary heater)'), VENTILATION: 'Ventilation' };
 
@@ -117,7 +111,7 @@ export default async function overview(root, ctx) {
         s.total_range_km != null && hasBattery ? h('div', { class: 'small' }, `${t('Total range')}: ${f.km(s.total_range_km)}`) : null,
         fuelNeeds(o)) : null,
       canCharge && cs && s.charging ? h('div', { class: 'status-line' }, icon('bolt', { size: 16 }), t(cs[0]), typeLabel ? [h('span', { class: 'sep' }, '·'), h('span', { class: 'meta' }, typeLabel)] : null)
-        : canCharge && cs ? h('div', { class: 'row' }, ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, CHARGE_STATE, o.tariff), typeLabel ? chip(typeLabel, '') : null) : null,
+        : canCharge && cs ? h('div', { class: 'row' }, ...chargeStateChips(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, o.tariff), typeLabel ? chip(typeLabel, '') : null) : null,
       canCharge ? chargeStateNote(s, evccEl?.loadpoint(), ctx.settings?.ems_pauses, o.tariff) : null,
       figs.length ? h('div', { class: 'figs', style: { gridTemplateColumns: `repeat(${figs.length}, minmax(0, 1fr))` } },
         ...figs.map(([n, l, lead]) => h('div', { class: ['fig', lead ? 'lead' : ''] }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l)))) : null,

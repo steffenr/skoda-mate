@@ -6,11 +6,18 @@
 //   "charging error". evcc sees the wallbox live: with the car at home and evcc reporting no car connected, that wins.
 import { h } from './dom.js';
 import { chip } from './ui.js';
-import { t, tEnum } from '../i18n.js';
+import { t, tEnum, N_ } from '../i18n.js';
 import { evccPausedAt } from './evcc.js';
 
 /** The error reasons an energy manager's pause produces. Others (plug lock, no grid voltage) are faults. */
 export const PAUSE_REASONS = ['ERROR_CHARGING_SYSTEM'];
+
+/** The car's charge state → [label, chip kind], as Overview and Control show it. */
+export const CHARGE_STATE = {
+  CHARGING: [N_('Charging##state'), 'good'], READY_FOR_CHARGING: [N_('Plugged in, not charging'), 'info'], CONNECT_CABLE: [N_('Cable not connected'), ''],
+  CONSERVING: [N_('Conserving (battery care)'), 'info'], DISCHARGING: ['Discharging', 'warn'], CHARGING_INTERRUPTED: ['Charging interrupted', 'warn'],
+  CHARGING_ERROR: [N_('Charging error'), 'bad'],
+};
 
 /** Metres between two points (haversine, as costs.distance_m). */
 function distanceM(lat1, lon1, lat2, lon2) {
@@ -49,11 +56,11 @@ export function chargeStateView(s, lp, ems, tariff) {
 
 const pauseChip = () => chip(t('Paused by evcc'), 'info', 'sun');
 
-/** The chips for the charge state. states: the page's table of state → [label, kind]. tariff: for the home place. */
-export function chargeStateChips(s, lp, ems, states, tariff) {
+/** The chips for the charge state. tariff: for the home place. */
+export function chargeStateChips(s, lp, ems, tariff) {
   const v = chargeStateView(s, lp, ems, tariff);
   if (v.show === 'evcc') return [pauseChip()];
-  const cs = states[{ ems: 'CHARGING_INTERRUPTED', unplugged: 'CONNECT_CABLE' }[v.show] || s.charge_state];
+  const cs = CHARGE_STATE[{ ems: 'CHARGING_INTERRUPTED', unplugged: 'CONNECT_CABLE' }[v.show] || s.charge_state];
   return [cs ? chip(t(cs[0]), cs[1], s.charging ? 'bolt' : 'plug') : chip(t('Unknown'), '', 'plug'),
     v.show === 'car' && s.charge_state === 'CHARGING_ERROR' && s.charge_error_reason ? chip(tEnum(s.charge_error_reason), 'bad') : null,
     v.evccMin != null ? pauseChip() : null];
