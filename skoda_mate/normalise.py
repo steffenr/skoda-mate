@@ -122,6 +122,9 @@ def parse(resp: dict, now_iso: str) -> Parsed:
                          "max_current": s.get("maxChargeCurrentAc"), "max_current_a": s.get("maxChargeCurrentAcAmpere")},
         }
 
+    elif p.part_state.get("charging") == "unsupported":
+        snap["charging"] = False  # a car without charging is definitely not charging; a missing part stays unknown
+
     # --- fuel (ICE / hybrid)
     if fuel is not None:
         prim, sec = fuel.get("primaryEngineRange") or {}, fuel.get("secondaryEngineRange") or {}
@@ -134,7 +137,10 @@ def parse(resp: dict, now_iso: str) -> Parsed:
                               "adblue_range_km": fuel.get("adBlueRange"), "primary": _engine(prim),
                               "secondary": _engine(sec), "captured_at": fuel.get("carCapturedTimestamp")}
         if snap.get("soc") is None:
-            snap["soc"] = next((e.get("currentSoCInPercent") for e in (prim, sec) if e.get("currentSoCInPercent") is not None), None)
+            # Only the electric engine's level is a battery level: a petrol engine also reports
+            # currentSoCInPercent, as its fuel level (issue #75).
+            snap["soc"] = next((e.get("currentSoCInPercent") for e in (prim, sec)
+                                if e.get("engineType") == "ELECTRIC" and e.get("currentSoCInPercent") is not None), None)
 
     # --- doors / windows / lights
     if st is not None:

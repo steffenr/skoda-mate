@@ -339,7 +339,7 @@ def test_closes_rows_the_recorder_left_open_when_polling_stopped():
     recorder.ingest(conn, vid, {"ts": day.format("11:30"), "soc": 45})  # charging part missing: unknown
     recorder.ingest(conn, vid, {"ts": day.format("13:00"), "in_motion": True, "mileage_km": 1000.0})
     recorder.ingest(conn, vid, {"ts": day.format("13:20"), "mileage_km": 1010.0})  # position part missing
-    assert conn.execute("SELECT charging FROM snapshots WHERE recorded_at=?", (day.format("11:30"),)).fetchone()[0] == 0
+    assert conn.execute("SELECT charging FROM snapshots WHERE recorded_at=?", (day.format("11:30"),)).fetchone()[0] is None  # issue #75
     (charge,) = conn.execute("SELECT id FROM charges WHERE ended_at IS NULL").fetchall()
     (trip,) = conn.execute("SELECT id, started_at FROM trips WHERE ended_at IS NULL").fetchall()
     now = "2026-01-03T12:00:00+00:00"

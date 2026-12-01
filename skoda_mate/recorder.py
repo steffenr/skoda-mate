@@ -108,7 +108,8 @@ def ingest(conn: sqlite3.Connection, vehicle_id: int, s: dict) -> list[dict]:
     since = conn.execute("SELECT COALESCE(MAX(id),0) FROM events").fetchone()[0]
     cols = _columns(conn)
     row = {"recorded_at": s["ts"], **{k: _db_value(v) for k, v in s.items() if k in cols and k != "recorded_at"}}
-    row.setdefault("charging", 0)
+    # No charging part in this reading: unknown, not "not charging" (issue #75). Explicit NULL, as the column defaults to 0.
+    row.setdefault("charging", None)
     names = list(row)
     cur = conn.execute(f"INSERT INTO snapshots(vehicle_id,{','.join(names)}) VALUES(?,{','.join('?' * len(names))})",
                        (vehicle_id, *row.values()))
@@ -177,7 +178,7 @@ def _charge(conn, vid, prev, s):
     power = s.get("charge_power_kw") or 0.0
     if charging and cur is None:
         start_soc = s.get("soc")
-        if prev is not None and not prev["charging"] and prev["soc"] is not None and _hours(prev["recorded_at"], ts) <= 0.5:
+        if prev is not None and prev["charging"] == 0 and prev["soc"] is not None and _hours(prev["recorded_at"], ts) <= 0.5:
             start_soc = prev["soc"]  # the SoC just before we noticed the charge starting
         place = places.match(conn, s.get("lat"), s.get("lon"))
         conn.execute(

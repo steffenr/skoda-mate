@@ -1,6 +1,6 @@
 from skoda_mate import normalise as n
 
-from .fixtures import BEV, DIESEL, ICE, PHEV, bev
+from .fixtures import BEV, DIESEL, ICE, PHEV, bev, phev
 
 NOW = "2026-11-23T07:05:00+00:00"
 
@@ -52,7 +52,7 @@ def test_ice_vehicle():
     p = n.parse(ICE, NOW)
     s = p.snapshot
     assert s["fuel_pct"] == 62 and s["fuel_range_km"] == 640 and s["range_km"] is None
-    assert s["total_range_km"] == 640 and "charging" not in s
+    assert s["total_range_km"] == 640 and s["charging"] is False  # no charging at all: definitely not charging
     assert p.sections["fuel"]["adblue_range_km"] == 4000 and p.sections["aux"]["duration_s"] == 1800
     assert s["aux_state"] == "OFF" and s["vent_state"] == "OFF" and p.part_state["charging"] == "unsupported"
     assert p.operations == ["startAuxiliaryHeating", "stopAuxiliaryHeating"]
@@ -127,3 +127,25 @@ def test_activity_detection():
     hot["vehicle"]["airConditioning"]["state"] = "HEATING"
     assert n.running_actively(n.parse(hot, NOW))
     assert n.running_actively(n.parse(bev(parkingPosition={"state": "IN_MOTION"}), NOW))
+
+
+def _kodiaq_without_charging():
+    """Issue #75: a PHEV whose petrol engine is the primary and reports currentSoCInPercent 100 (its fuel level)."""
+    d = phev(**{"charging": None})
+    d["vehicle"]["fuelStatus"]["primaryEngineRange"] = {
+        "engineType": "GASOLINE", "currentSoCInPercent": 100, "currentFuelLevelInPercent": 100, "remainingRangeInKm": 820}
+    d["vehicle"]["fuelStatus"]["secondaryEngineRange"] = {
+        "engineType": "ELECTRIC", "currentSoCInPercent": 60, "currentFuelLevelInPercent": 75, "remainingRangeInKm": 46}
+    return d
+
+
+def test_fallback_soc_comes_only_from_the_electric_engine():
+    s = n.parse(_kodiaq_without_charging(), NOW).snapshot
+    assert s["soc"] == 60  # the battery, never the petrol engine's 100 %
+    assert "charging" not in s  # no charging part: unknown, not "not charging"
+
+
+def test_combustion_engine_soc_is_never_a_battery_level():
+    d = _kodiaq_without_charging()
+    d["vehicle"]["fuelStatus"].pop("secondaryEngineRange")
+    assert n.parse(d, NOW).snapshot["soc"] is None

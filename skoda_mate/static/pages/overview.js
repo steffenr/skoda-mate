@@ -175,7 +175,7 @@ export default async function overview(root, ctx) {
       height: 210, yLeft: { min: 0, max: 100, fmt: (v) => `${v}%` }, yRight: { min: 0, fmt: (v) => `${v} kW` },
       series: [{ name: t('Battery'), data: history.map((p) => ({ x: p.t, y: p.soc })), area: true, fmt: (v) => f.pct(v) },
         // the power line (and its axis) only appears when the car actually charged in this window
-        ...(history.some((p) => p.charging && p.p > 0) ? [{ name: t('Charging power'), data: history.map((p) => ({ x: p.t, y: p.charging ? p.p : 0 })), axis: 'right', color: 'var(--chart-3)', step: true, fmt: (v) => f.kw(v) }] : [])],
+        ...(history.some((p) => p.charging && p.p > 0) ? [{ name: t('Charging power'), data: history.map((p) => ({ x: p.t, y: p.charging == null ? null : p.charging ? p.p : 0 })), axis: 'right', color: 'var(--chart-3)', step: true, fmt: (v) => f.kw(v) }] : [])],
     }) : empty(t('Not enough readings yet'), t('The chart fills in as Mate reads the car.'), 'trend'), { ic: 'trend' })
       : hasFuel ? card(t('Fuel history'), fuelHistory.length > 1 ? lineChart({
         height: 210, yLeft: { min: 0, max: 100, fmt: (v) => `${v}%` }, yRight: { min: 0, fmt: (v) => `${v} km` },

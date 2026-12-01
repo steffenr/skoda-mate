@@ -354,3 +354,35 @@ def test_migration_adds_columns_to_an_old_database(tmp_path):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(snapshots)")}
     assert {"in_motion", "mileage_km", "plug_connected", "park_captured_at"} <= cols
     assert conn.execute("SELECT soc FROM snapshots").fetchone()[0] == 5  # data survived
+
+
+# ------------------------------------------------------------------ readings without the charging part (issue #75)
+
+def unknown(ts, soc):
+    """A reading whose charging part was missing: no `charging` key at all."""
+    return {"ts": ts, "soc": soc}
+
+
+def test_a_reading_without_charging_data_stores_charging_as_unknown():
+    conn, vid = make()
+    recorder.ingest(conn, vid, snap(t(10), 63, charge_state="CONNECT_CABLE"))
+    recorder.ingest(conn, vid, unknown(t(10, 20), 63))
+    assert conn.execute("SELECT charging FROM snapshots ORDER BY id DESC").fetchone()[0] is None
+
+
+def test_a_reading_without_charging_data_does_not_end_a_charge():
+    conn, vid = make()
+    recorder.ingest(conn, vid, charging(t(16, 30), 30, 2.0))
+    recorder.ingest(conn, vid, unknown(t(16, 35), 30))
+    recorder.ingest(conn, vid, charging(t(16, 55), 31, 2.0))
+    c = conn.execute("SELECT * FROM charges").fetchall()
+    assert len(c) == 1 and c[0]["ended_at"] is None
+
+
+def test_history_leaves_the_power_of_an_unknown_reading_out():
+    from skoda_mate import stats
+    conn, vid = make()
+    recorder.ingest(conn, vid, charging(t(16, 30), 30, 2.0))
+    recorder.ingest(conn, vid, unknown(t(16, 35), 30))
+    rows = stats.soc_history(conn, vid, 48, t(17))
+    assert [r["charging"] for r in rows] == [1, None]
