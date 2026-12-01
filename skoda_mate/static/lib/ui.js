@@ -106,7 +106,13 @@ export function table(columns, rows, { onRow, emptyNode, label } = {}) {
 }
 
 // ---- modal / confirm / toast
-/** `onClose` runs once when the dialog closes, however it closes (Escape, a click on the scrim, or `close()` from a button). */
+const openDialogs = new Set();  // the close() of every open dialog, oldest first
+
+/** Close every open dialog, topmost first. The router calls it when a page is left: a dialog belongs to its page. */
+export function closeAll() { [...openDialogs].reverse().forEach((close) => close()); }
+
+/** `onClose` runs once when the dialog closes, however it closes (Escape, a click on the scrim, `close()` from a button,
+ * or `closeAll()` on navigation). */
 export function modal(title, body, actions, { onClose } = {}) {
   const opener = document.activeElement;  // focus returns here when the dialog closes
   const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) close(); } });
@@ -116,6 +122,7 @@ export function modal(title, body, actions, { onClose } = {}) {
   const close = () => {
     if (closed) return;
     closed = true;
+    openDialogs.delete(close);
     scrim.remove();
     document.removeEventListener('keydown', onKey);
     if (opener && opener.isConnected) opener.focus();
@@ -134,6 +141,7 @@ export function modal(title, body, actions, { onClose } = {}) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
   document.addEventListener('keydown', onKey);
+  openDialogs.add(close);
   const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
     h('h2', null, title), body, h('div', { class: 'actions' }, ...(typeof actions === 'function' ? actions(close) : actions || [])));
   scrim.append(m);

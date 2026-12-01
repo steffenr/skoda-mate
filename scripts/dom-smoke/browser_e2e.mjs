@@ -186,7 +186,16 @@ await phone.goto(`${BASE}/#/`, { waitUntil: 'networkidle0' });
 await phone.evaluate(() => [...document.querySelectorAll('.tabbar button')].find((b) => /More/.test(b.textContent)).click());
 await sleep(400);
 check('"More" menu opens with the other pages', (await phone.$$('.modal a.btn')).length >= 5);
-await phone.keyboard.press('Escape');
+await phone.evaluate(() => document.querySelector('.modal a.btn').click());
+await sleep(600);
+const afterMore = await phone.evaluate(() => ({ scrims: document.querySelectorAll('.scrim').length, hash: location.hash }));
+check('a "More" link navigates and closes the menu', afterMore.scrims === 0 && afterMore.hash !== '#/', JSON.stringify(afterMore));
+// a dialog belongs to its page: going elsewhere (the back button, a link behind it) closes it
+await phone.evaluate(() => [...document.querySelectorAll('.tabbar button')].find((b) => /More/.test(b.textContent)).click());
+await sleep(300);
+await phone.evaluate(() => { location.hash = '#/trips'; });
+await sleep(600);
+check('navigating closes an open dialog', (await phone.$$('.scrim')).length === 0);
 await phone.close();
 
 // ---------------------------------------------------------------- 2. desktop click-through

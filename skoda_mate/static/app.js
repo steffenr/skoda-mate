@@ -2,7 +2,7 @@
 // Pages live in ./pages/<name>.js and export `default async function (root, ctx)` (optionally returning a cleanup fn).
 import { h, mount, clear } from './lib/dom.js';
 import { icon } from './lib/icons.js';
-import { asyncButton, banner, button, chip, empty, loading, modal, toast } from './lib/ui.js';
+import { asyncButton, banner, button, chip, closeAll, empty, loading, modal, toast } from './lib/ui.js';
 import * as f from './lib/format.js';
 import { disposeAllMaps } from './lib/mapview.js';
 import { allowed as canOpen } from './lib/capabilities.js';
@@ -161,10 +161,12 @@ function paintShell() {
 }
 
 function moreMenu() {
+  let close = null;
+  // A link closes the menu itself (its key listener goes with it), also when it points at the page already open.
   const body = h('div', { class: 'stack' }, ...NAV.filter((page) => allowed(page) && !TABS.includes(page.path)).map((page) =>
-    h('a', { class: 'btn', href: `#/${page.path}`, onclick: () => document.querySelector('.scrim')?.remove() }, icon(page.icon, { size: 18 }), t(page.label))),
+    h('a', { class: 'btn', href: `#/${page.path}`, onclick: () => close?.() }, icon(page.icon, { size: 18 }), t(page.label))),
     h('button', { class: 'btn danger', type: 'button', onclick: signOut }, icon('logout', { size: 18 }), t('Sign out')));
-  modal(t('More'), body, (close) => [button(t('Close'), { onClick: close })]);
+  close = modal(t('More'), body, (done) => [button(t('Close'), { onClick: done })]);
 }
 
 async function signOut() {
@@ -266,7 +268,8 @@ async function route() {
   const seq = ++S.seq;
   if (typeof S.cleanup === 'function') { try { S.cleanup(); } catch { /* ignore */ } }
   S.cleanup = null; S.ticks.clear();
-  disposeAllMaps();   // the page that is left takes its Leaflet maps (and their window listeners) with it
+  closeAll();         // a dialog belongs to the page that opened it (its focus trap and key listener go too)
+  disposeAllMaps();  // the page that is left takes its Leaflet maps (and their window listeners) with it
   const { path, query } = parseHash();
   if (path === 'capabilities') { location.replace('#/system/capabilities'); return; } // old link: Capabilities now lives inside System
   paintShell();
