@@ -24,7 +24,8 @@ It gives one live reading per request (20 requests/hour/car), **no history**. Th
   lets evcc's live wallbox state win over an old "charging" report at home (`chargeStateView(…).charging`).
 - A missing field means *unknown*, not false/zero. `null` booleans must render as "unknown"/"–", never as "closed"/"off".
 - Gate every control and page on `overview.features`, `overview.parts` and `overview.commands[].supported`; show the
-  reason (`parts[x].reason`) instead of hiding silently.
+  reason (`parts[x].reason`) instead of hiding silently. Read the S-PIN requirement from `overview.commands[].needs_spin`
+  (the car's `requiresSpin`) instead of hard-coding it: only the auxiliary heater asks today, and a car may change that.
 - Commands return 202 = "request performed", not "done": say so, then `ctx.refresh()`.
 
 ## Shell contract (`static/app.js`)
