@@ -91,7 +91,7 @@ def overview(vid: int, ctx: ContextDep):
         "last_trip": trip_out(dict(last_trip), tariff, book=book) if last_trip else None,
         "open_trip": trip_out(dict(open_trip), tariff, book=book) if open_trip else None,
         "last_charge": charge_out(dict(last_charge), tariff, conn, book=book) if last_charge else None,
-        "tariff": tariff, "commands": commands.catalogue(ops), "unavailable": features.UNAVAILABLE,
+        "tariff": tariff, "commands": commands.catalogue(ops, (sec.get("operations") or {}).get("spin")), "unavailable": features.UNAVAILABLE,
         "profile": profile.as_dict(p),
         "needs_capacity": p.can_charge and recorder.battery_kwh(conn, vid) is None,
         "needs_tank": p.has_fuel and recorder.tank_capacity(conn, vid) is None,
@@ -110,7 +110,7 @@ def capabilities(vid: int, ctx: ContextDep):
     return features.capabilities((sec.get("operations") or {}).get("list"), sec.get("part_state"), sec,
                                  snap_out(recorder.last_snapshot(ctx.conn, vid)),
                                  (st.get("budget") or {}).get("limit"), st.get("key_expires_at"),
-                                 (sec.get("operations") or {}).get("params"))
+                                 (sec.get("operations") or {}).get("params"), (sec.get("operations") or {}).get("spin"))
 
 
 @router.post("/api/vehicles/{vid}/refresh")

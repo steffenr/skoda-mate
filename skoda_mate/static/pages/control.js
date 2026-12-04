@@ -18,6 +18,7 @@ const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'
 const DAY_SHORT = { MONDAY: N_('MON'), TUESDAY: N_('TUE'), WEDNESDAY: N_('WED'), THURSDAY: N_('THU'), FRIDAY: N_('FRI'), SATURDAY: N_('SAT'), SUNDAY: N_('SUN') };
 const DAY_LONG = { MONDAY: 'Monday', TUESDAY: 'Tuesday', WEDNESDAY: 'Wednesday', THURSDAY: 'Thursday', FRIDAY: 'Friday', SATURDAY: 'Saturday', SUNDAY: 'Sunday' };
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const AMPERES = [5, 10, 13, 32];  // API 1.3.0: the charging currents setChargingCurrent accepts
 const toNum = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 
 function selectField(label, options, value, onChange, { disabled } = {}) {
@@ -147,6 +148,43 @@ export default async function control(root, ctx) {
       modes.length ? (modeBtn = cmdBtn('set_charge_mode', t('Set mode'), () => ({ mode: st.mode }), { ic: 'check', disabled: st.mode === modeNow })) : null,
       reasonNote(['set_charge_mode']));
 
+    // API 1.3.0: setChargingCurrent takes exactly one of chargingCurrent (REDUCED/MAXIMUM) or maxChargingCurrentAmpere;
+    // the car's operation lists the one it accepts. No list means older data, an empty list means "not known yet"
+    // (the car cannot report its charging settings), which is not "accepts none": show that and retry later.
+    const curFields = o.operation_params?.setChargingCurrent;
+    const curField = curFields?.includes('chargingCurrent') ? 'chargingCurrent'
+      : curFields?.includes('maxChargingCurrentAmpere') ? 'maxChargingCurrentAmpere' : null;
+    let current = null;
+    if (gate('set_charge_current').ok) {
+      if (curField === 'chargingCurrent') {
+        const curNow = ch?.settings?.max_current ?? null;
+        if (st.cur == null) st.cur = curNow || 'MAXIMUM';
+        let curBtn = null;
+        const sel = selectField(t('Maximum current'), [['MAXIMUM', t('Maximum')], ['REDUCED', t('Reduced')]], st.cur,
+          (v) => { st.cur = v; if (curBtn) curBtn.disabled = curNow != null && st.cur === curNow; });
+        current = h('div', { class: 'stack' },
+          h('div', { class: 'small muted' }, `${t('Maximum current')}: ${curNow ? t(MODE_LABEL[curNow] || curNow) : t('Not known')}`),
+          sel, (curBtn = cmdBtn('set_charge_current', t('Save'), () => ({ current: st.cur }),
+            { ic: 'check', disabled: curNow != null && st.cur === curNow })),
+          reasonNote(['set_charge_current']));
+      } else if (curField === 'maxChargingCurrentAmpere') {
+        const ampNow = ch?.settings?.max_current_a ?? null;
+        if (st.amp == null) st.amp = AMPERES.includes(ampNow) ? String(ampNow) : '';
+        let ampBtn = null;
+        const sel = selectField(t('Maximum current'), [['', '–'], ...AMPERES.map((a) => [String(a), `${a} A`])], st.amp,
+          (v) => { st.amp = v; if (ampBtn) ampBtn.disabled = st.amp === '' || Number(st.amp) === ampNow; });
+        current = h('div', { class: 'stack' },
+          h('div', { class: 'small muted' }, `${t('Maximum current')}: ${ampNow != null ? `${ampNow} A` : t('Not known')}`),
+          sel, (ampBtn = cmdBtn('set_charge_current', t('Save'), () => st.amp === '' ? null : { ampere: Number(st.amp) },
+            { ic: 'check', disabled: st.amp === '' || Number(st.amp) === ampNow })),
+          reasonNote(['set_charge_current']));
+      } else {
+        current = h('div', { class: 'stack' },
+          h('div', { class: 'small muted' }, `${t('Maximum current')}: ${t('Not known')}`),
+          h('div', { class: 'small muted' }, t('The car has not reported its charging settings yet. Retry later.')));
+      }
+    }
+
     const lp = evccEl?.loadpoint(), ems = ctx.settings?.ems_pauses, csOpts = { asleep: !!o.poller?.asleep };
     const view = chargeStateView(s, lp, ems, o.tariff, csOpts);  // evcc may know better than an old report
     const live = view.charging && !view.stale ? liveSoc(s, o.vehicle?.capacity_kwh) : null;
@@ -162,7 +200,8 @@ export default async function control(root, ctx) {
     const startStop = toggle({ key: 'charging', on: view.charging, start: 'start_charging', stop: 'stop_charging', ic: ['play', 'stop'],
       // evcc may see the cable pulled before the car reports it
       blocked: s.plug_connected === false || view.show === 'unplugged' ? t('Plug in the car to start charging.') : null });
-    const parts = [can('start_charging', 'stop_charging') ? startStop : null, can('set_charge_limit') ? limit : null, can('set_charge_mode') && modes.length > 1 ? mode : null].filter(Boolean);
+    const parts = [can('start_charging', 'stop_charging') ? startStop : null, can('set_charge_limit') ? limit : null,
+      can('set_charge_mode') && modes.length > 1 ? mode : null, current].filter(Boolean);
     return card(t('Charging'), h('div', { class: 'stack' }, status, ...parts.flatMap((p, i) => (i ? [h('hr', { class: 'b-sep' }), p] : [p]))), { ic: 'bolt' });
   }
 
@@ -215,12 +254,14 @@ export default async function control(root, ctx) {
       if (tt != null) p.temperature = Math.round(tt * 2) / 2;
       return p;
     };
-    const noSpin = g.ok && info && !spinSet;
+    // API 1.3.0: the car's operation says whether the request needs the S-PIN; older data has no flag, as before
+    const needsSpin = cmdMap().start_aux_heating?.needs_spin !== false;
+    const noSpin = g.ok && needsSpin && info && !spinSet;
     const cl = o.sections.climate;
     const auxOn = !!cl?.running && cl?.state === 'HEATING_AUXILIARY';
     const auxGoing = isOn('aux', auxOn);                  // while running, only the status and the Stop button
     const body = h('div', { class: 'stack' },
-      h('div', { class: 'small muted' }, t('The auxiliary heater needs your S-PIN.')),
+      needsSpin ? h('div', { class: 'small muted' }, t('The auxiliary heater needs your S-PIN.')) : null,
       noSpin ? banner('warn', t('No S-PIN is stored.'), ' ', h('a', { href: '#/settings' }, t('Add it under Settings.'))) : null,
       h('div', { class: 'grid g2' },
         canTemp ? field(t('Target temperature'), h('input', { type: 'number', min: 15.5, max: 30, step: 0.5, placeholder: '—', value: st.auxTemp, disabled: !g.ok, inputmode: 'decimal',
