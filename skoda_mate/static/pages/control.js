@@ -14,6 +14,7 @@ const MODE_LABEL = {
   MANUAL: 'Manual', TIMER: 'Timer', TIMER_CHARGING_WITH_CLIMATISATION: N_('Timer with climate'), PREFERRED_CHARGING_TIMES: 'Preferred charging times',
   ONLY_OWN_CURRENT: 'Only own current', IMMEDIATE_DISCHARGING: 'Immediate discharging', HOME_STORAGE_CHARGING: 'Home storage charging',
 };
+const CURRENT_WORDS = { REDUCED: 'Reduced', MAXIMUM: 'Maximum' };  // API values of chargingCurrent, shown as words
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 const DAY_SHORT = { MONDAY: N_('MON'), TUESDAY: N_('TUE'), WEDNESDAY: N_('WED'), THURSDAY: N_('THU'), FRIDAY: N_('FRI'), SATURDAY: N_('SAT'), SUNDAY: N_('SUN') };
 const DAY_LONG = { MONDAY: 'Monday', TUESDAY: 'Tuesday', WEDNESDAY: 'Wednesday', THURSDAY: 'Thursday', FRIDAY: 'Friday', SATURDAY: 'Saturday', SUNDAY: 'Sunday' };
@@ -160,10 +161,10 @@ export default async function control(root, ctx) {
         const curNow = ch?.settings?.max_current ?? null;
         if (st.cur == null) st.cur = curNow || 'MAXIMUM';
         let curBtn = null;
-        const sel = selectField(t('Maximum current'), [['MAXIMUM', t('Maximum')], ['REDUCED', t('Reduced')]], st.cur,
+        const sel = selectField(t('Maximum current'), [['MAXIMUM', t(CURRENT_WORDS.MAXIMUM)], ['REDUCED', t(CURRENT_WORDS.REDUCED)]], st.cur,
           (v) => { st.cur = v; if (curBtn) curBtn.disabled = curNow != null && st.cur === curNow; });
         current = h('div', { class: 'stack' },
-          h('div', { class: 'small muted' }, `${t('Maximum current')}: ${curNow ? t(MODE_LABEL[curNow] || curNow) : t('Not known')}`),
+          h('div', { class: 'small muted' }, `${t('Maximum current')}: ${curNow ? t(CURRENT_WORDS[curNow] || curNow) : t('Not known')}`),
           sel, (curBtn = cmdBtn('set_charge_current', t('Save'), () => ({ current: st.cur }),
             { ic: 'check', disabled: curNow != null && st.cur === curNow })),
           reasonNote(['set_charge_current']));

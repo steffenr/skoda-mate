@@ -1146,6 +1146,13 @@ const curSel = await d.evaluate(() => {
 check('Control offers the maximum current for a car that lists REDUCED/MAXIMUM', !!curSel && curSel.includes('REDUCED') && curSel.includes('MAXIMUM'), JSON.stringify(curSel));
 if (curSel) {
   const curNow = await d.evaluate(async () => (await (await fetch('/api/vehicles/1/overview')).json()).sections.charging.settings.max_current);
+  const curShown = await d.evaluate(() => {
+    const s = [...document.querySelectorAll('#main select')].find((x) => [...x.options].some((o) => o.value === 'REDUCED'));
+    return s?.closest('.stack')?.textContent || '';
+  });
+  const curWord = curNow === 'REDUCED' ? 'Reduced' : curNow === 'MAXIMUM' ? 'Maximum' : 'Not known';
+  check('Control shows the reported maximum current as a word, not the API value',
+    curShown.includes(`Maximum current: ${curWord}`) && !/Maximum current: (REDUCED|MAXIMUM)/.test(curShown), curShown.replace(/\s+/g, ' ').slice(0, 120));
   const curTo = curNow === 'REDUCED' ? 'MAXIMUM' : 'REDUCED';
   await d.evaluate((v) => { const s = [...document.querySelectorAll('#main select')].find((x) => [...x.options].some((o) => o.value === 'REDUCED')); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, curTo);
   await d.evaluate(() => [...document.querySelectorAll('#main button')].find((b) => b.textContent.trim() === 'Save').click());
