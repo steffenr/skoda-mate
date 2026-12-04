@@ -1,6 +1,6 @@
 # Feature parity with leapmotor-mate
 
-Status per leapmotor-mate feature (from its README), checked against the official MyŠkoda API (contract 1.2.0, 12 operations).
+Status per leapmotor-mate feature (from its README), checked against the official MyŠkoda API (contract 1.3.0, 13 operations).
 **Done** = in Škoda Mate. **Adapted** = in Škoda Mate, but derived or estimated because the API gives no such data.
 **Not possible** = the API offers nothing for it (verified against the live OpenAPI spec; `scripts/check_contract.py`).
 **Not built** = possible with the data we have, deliberately left out so far.
@@ -31,7 +31,7 @@ Status per leapmotor-mate feature (from its README), checked against the officia
 | Remote control: locks, windows, trunk, find car | – | Not possible (no lock/unlock/honk in the API) |
 | Climate | Start/stop with temperature, without-external-power option | Done |
 | Seat / steering-wheel heating | – | Not possible |
-| Charging control | Start/stop, charge limit, charge mode, charging profiles editor | Done (beyond leapmotor-mate) |
+| Charging control | Start/stop, charge limit, charge mode, the AC current limit (whichever field this car lists, amperes or REDUCED/MAXIMUM), charging profiles editor | Done (beyond leapmotor-mate) |
 | Auxiliary heater, ventilation | Both, with S-PIN | Done |
 | Navigation: send destination | – | Not possible |
 | Vehicle software update info | – | Not possible |
