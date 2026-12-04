@@ -1127,14 +1127,53 @@ await d.evaluate(() => [...document.querySelectorAll('.topbar button')].find((b)
 await sleep(1800);
 check('"Refresh now" works and shows a confirmation', await d.evaluate(() => /Updated from Škoda/.test(document.querySelector('.toasts')?.textContent || '')));
 
-// a command through the Control page: charge limit 90
+// a command through the Control page: move the charge limit away from its current value
 await d.goto(`${BASE}/#/control`, { waitUntil: 'networkidle0' });
 await sleep(1200);
-await d.evaluate(() => { const r = document.querySelector('input[type=range]'); r.value = 90; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); });
+const limitTo = await d.evaluate(() => (document.querySelector('input[type=range]').value === '90' ? 80 : 90));
+await d.evaluate((v) => { const r = document.querySelector('input[type=range]'); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); }, limitTo);
 await d.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Set limit').click());
 await sleep(1500);
 const cmds = await d.evaluate(() => fetch('/api/vehicles/1/commands').then((r) => r.json()));
-check('Control → "Set limit" sends the command (logged, accepted)', cmds.log[0]?.name === 'set_charge_limit' && cmds.log[0]?.ok === 1 && cmds.log[0]?.params?.percent === 90, JSON.stringify(cmds.log[0]?.params));
+check('Control → "Set limit" sends the command (logged, accepted)', cmds.log[0]?.name === 'set_charge_limit' && cmds.log[0]?.ok === 1 && cmds.log[0]?.params?.percent === limitTo, JSON.stringify(cmds.log[0]?.params));
+
+// API 1.3.0: the charging current goes through the one field the car lists: REDUCED/MAXIMUM on the Enyaq, amperes
+// on the Superb. An empty list means "not knowable yet" (retry later), not "no field".
+const curSel = await d.evaluate(() => {
+  const s = [...document.querySelectorAll('#main select')].find((x) => [...x.options].some((o) => o.value === 'REDUCED'));
+  return s ? [...s.options].map((o) => o.value) : null;
+});
+check('Control offers the maximum current for a car that lists REDUCED/MAXIMUM', !!curSel && curSel.includes('REDUCED') && curSel.includes('MAXIMUM'), JSON.stringify(curSel));
+if (curSel) {
+  const curNow = await d.evaluate(async () => (await (await fetch('/api/vehicles/1/overview')).json()).sections.charging.settings.max_current);
+  const curTo = curNow === 'REDUCED' ? 'MAXIMUM' : 'REDUCED';
+  await d.evaluate((v) => { const s = [...document.querySelectorAll('#main select')].find((x) => [...x.options].some((o) => o.value === 'REDUCED')); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, curTo);
+  await d.evaluate(() => [...document.querySelectorAll('#main button')].find((b) => b.textContent.trim() === 'Save').click());
+  await sleep(1500);
+  const curLog = await d.evaluate(() => fetch('/api/vehicles/1/commands').then((r) => r.json()));
+  check('Control → maximum current sends the field the car lists', curLog.log[0]?.name === 'set_charge_current' && curLog.log[0]?.ok === 1 && curLog.log[0]?.params?.current === curTo, JSON.stringify(curLog.log[0]));
+}
+if (threeCars) {
+  const ampId = await d.evaluate(async () => (await (await fetch('/api/vehicles')).json()).find((c) => (c.name || '').includes('Superb')).id);
+  await d.evaluate((id) => localStorage.setItem('vid', String(id)), ampId);
+  await d.reload({ waitUntil: 'networkidle0' });  // a hash-only goto would keep the old car in memory
+  await sleep(1500);
+  const ampOpts = await d.evaluate(() => {
+    const s = [...document.querySelectorAll('#main select')].find((x) => [...x.options].some((o) => o.value === '10'));
+    return s ? [...s.options].map((o) => o.value) : null;
+  });
+  check('Control offers amperes for a car that lists maxChargingCurrentAmpere', !!ampOpts && ['5', '10', '13', '32'].every((v) => ampOpts.includes(v)), JSON.stringify(ampOpts));
+  if (ampOpts) {
+    const ampNow = await d.evaluate(async () => (await (await fetch('/api/vehicles/2/overview')).json()).sections.charging.settings.max_current_a);
+    const ampTo = String(ampNow === 13 ? 10 : 13);
+    await d.evaluate((v) => { const s = [...document.querySelectorAll('#main select')].find((x) => [...x.options].some((o) => o.value === '10')); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, ampTo);
+    await d.evaluate(() => [...document.querySelectorAll('#main button')].find((b) => b.textContent.trim() === 'Save').click());
+    await sleep(1500);
+    const ampLog = await d.evaluate(() => fetch('/api/vehicles/2/commands').then((r) => r.json()));
+    check('Control → maximum current sends amperes for the PHEV', ampLog.log[0]?.name === 'set_charge_current' && ampLog.log[0]?.ok === 1 && String(ampLog.log[0]?.params?.ampere) === ampTo, JSON.stringify(ampLog.log[0]));
+  }
+  await d.evaluate(() => localStorage.setItem('vid', '1'));
+}
 
 // ---------------------------------------------------------------- Settings → Automation (webhooks), on a 360 px phone
 const au = await browser.newPage();
