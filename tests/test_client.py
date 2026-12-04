@@ -115,9 +115,9 @@ def test_operations_use_the_documented_paths_methods_and_bodies():
 def test_every_documented_operation_is_mapped():
     from skoda_mate.client import OPERATIONS
 
-    assert set(OPERATIONS) == {"startCharging", "stopCharging", "setChargingLimit", "setChargeMode", "updateChargingProfile",
-                               "startAirConditioning", "stopAirConditioning", "startAuxiliaryHeating", "stopAuxiliaryHeating",
-                               "startActiveVentilation", "stopActiveVentilation"}
+    assert set(OPERATIONS) == {"startCharging", "stopCharging", "setChargingLimit", "setChargeMode", "setChargingCurrent",
+                               "updateChargingProfile", "startAirConditioning", "stopAirConditioning", "startAuxiliaryHeating",
+                               "stopAuxiliaryHeating", "startActiveVentilation", "stopActiveVentilation"}
 
 
 def test_vin_helpers_and_key_expiry():

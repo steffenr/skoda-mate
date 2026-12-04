@@ -1,4 +1,4 @@
-"""API responses shaped exactly like the official OpenAPI schema (v1.2.0)."""
+"""API responses shaped exactly like the official OpenAPI schema (v1.3.0)."""
 import copy
 
 VIN = "TMBJB9NY5RF999999"
@@ -38,8 +38,13 @@ BEV = {
                                       "recurringOn": ["MONDAY", "TUESDAY"]}]}],
             "currentVehiclePositionProfile": {"id": 7, "name": "Home", "targetStateOfChargeInPercent": 90,
                                               "nextChargingTime": "22:00"}},
-        "operations": [{"name": n, "vehicleDependentParameters": []} for n in ("startCharging", "stopCharging", "setChargingLimit", "setChargeMode",
-                                              "updateChargingProfile", "startAirConditioning", "stopAirConditioning")],
+        # API 1.3.0: every operation says whether its request needs the S-PIN; the charging current names the one
+        # field the car accepts (`chargingCurrent` here, `maxChargingCurrentAmpere` on other cars)
+        "operations": [{"name": n, "requiresSpin": False, "vehicleDependentParameters": []} for n in
+                       ("startCharging", "stopCharging", "setChargingLimit", "setChargeMode",
+                        "updateChargingProfile", "startAirConditioning", "stopAirConditioning")] +
+                      [{"name": "setChargingCurrent", "requiresSpin": False,
+                        "vehicleDependentParameters": [{"name": "chargingCurrent"}]}],
     },
     "errors": [{"type": "FUEL_STATUS_UNSUPPORTED", "description": "Battery-electric vehicle"},
                {"type": "AUXILIARY_HEATING_UNSUPPORTED", "description": "no heater"},
@@ -57,8 +62,9 @@ ICE = {
                              "targetTemperature": {"value": 21, "unit": "CELSIUS"}},
         "activeVentilation": {"state": "OFF", "durationInSeconds": 600},
         # this heater takes a target temperature but not a start mode (API 1.2.0 `vehicleDependentParameters`)
-        "operations": [{"name": "startAuxiliaryHeating", "vehicleDependentParameters": [{"name": "targetTemperature"}]},
-                       {"name": "stopAuxiliaryHeating", "vehicleDependentParameters": []}],
+        "operations": [{"name": "startAuxiliaryHeating", "requiresSpin": True,
+                        "vehicleDependentParameters": [{"name": "targetTemperature"}]},
+                       {"name": "stopAuxiliaryHeating", "requiresSpin": False, "vehicleDependentParameters": []}],
     },
     "errors": [{"type": "CHARGING_UNSUPPORTED", "description": "No high-voltage battery"}],
 }
