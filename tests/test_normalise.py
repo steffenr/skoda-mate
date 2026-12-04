@@ -106,10 +106,24 @@ def test_vehicle_dependent_parameters_per_operation():
     p = n.parse(ICE, NOW)
     assert p.operation_params == {"startAuxiliaryHeating": ["targetTemperature"], "stopAuxiliaryHeating": []}
     assert n.parse(BEV, NOW).operation_params["startCharging"] == []
-    # no list reported (older data, API before 1.2.0): unknown, which is not the same as "supports none"
+    # no list reported (older data, API before 1.3.0): unknown, which is not the same as "supports none"
     old = n.parse({"vehicle": {"vin": "X", "operations": [{"name": "startAuxiliaryHeating"}]}}, NOW)
     assert old.operations == ["startAuxiliaryHeating"] and old.operation_params == {}
     assert n.parse({"vehicle": {"vin": "X"}}, NOW).operation_params is None
+
+
+def test_requires_spin_per_operation():
+    # API 1.3.0: every operation says whether its request carries the S-PIN
+    d = bev()
+    d["vehicle"]["operations"] = [{"name": "startAuxiliaryHeating", "requiresSpin": True, "vehicleDependentParameters": []},
+                                  {"name": "startCharging", "requiresSpin": False, "vehicleDependentParameters": []}]
+    assert n.parse(d, NOW).operation_spin == {"startAuxiliaryHeating": True, "startCharging": False}
+    # an operation without the flag (older data, API before 1.3.0) leaves it unknown, which is not "not needed"
+    mixed = n.parse({"vehicle": {"vin": "X", "operations": [{"name": "startAuxiliaryHeating", "requiresSpin": True},
+                                                             {"name": "startCharging"}]}}, NOW)
+    assert mixed.operation_spin == {"startAuxiliaryHeating": True}
+    assert n.parse({"vehicle": {"vin": "X", "operations": [{"name": "startCharging"}]}}, NOW).operation_spin is None
+    assert n.parse({"vehicle": {"vin": "X"}}, NOW).operation_spin is None
 
 
 def test_lock_values():

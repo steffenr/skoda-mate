@@ -25,6 +25,9 @@ class Parsed:
     # operation -> the request body fields this car supports for it (`vehicleDependentParameters`, API 1.2.0).
     # An operation missing here (or None overall) reported no such list: what it supports is unknown, not "nothing".
     operation_params: dict[str, list[str]] | None = None
+    # operation -> whether its request needs the S-PIN (`requiresSpin`, API 1.3.0). None = the payload predates
+    # 1.3.0 and carries no flag at all: what the car needs is unknown, so Mate falls back to its own requirement.
+    operation_spin: dict[str, bool] | None = None
     errors: list[dict] = field(default_factory=list)
     part_state: dict = field(default_factory=dict)  # part -> present | unsupported | disabled | unavailable | missing
     captured_at: str | None = None
@@ -81,6 +84,8 @@ def parse(resp: dict, now_iso: str) -> Parsed:
         p.operations = [o["name"] for o in ops]
         p.operation_params = {o["name"]: [x.get("name") for x in o["vehicleDependentParameters"] if x.get("name")]
                               for o in ops if isinstance(o.get("vehicleDependentParameters"), list)}
+        spins = {o["name"]: o["requiresSpin"] for o in ops if isinstance(o.get("requiresSpin"), bool)}
+        p.operation_spin = spins or None
 
     snap: dict = {"range_km": None, "total_range_km": None}
     ch, fuel, st, ac, aux, vent = (v.get(k) for k in ("charging", "fuelStatus", "status", "airConditioning",

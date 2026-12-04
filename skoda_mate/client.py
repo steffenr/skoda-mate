@@ -26,6 +26,7 @@ OPERATIONS: dict[str, tuple[str, str]] = {
     "stopCharging": ("POST", "/api/v1/vehicles/{vin}/charging/stop"),
     "setChargingLimit": ("PUT", "/api/v1/vehicles/{vin}/charging/limit"),
     "setChargeMode": ("PUT", "/api/v1/vehicles/{vin}/charging/mode"),
+    "setChargingCurrent": ("PUT", "/api/v1/vehicles/{vin}/charging/current"),
     "updateChargingProfile": ("PUT", "/api/v1/vehicles/{vin}/charging-profiles/{id}"),
     "startAirConditioning": ("POST", "/api/v1/vehicles/{vin}/air-conditioning/start"),
     "stopAirConditioning": ("POST", "/api/v1/vehicles/{vin}/air-conditioning/stop"),
