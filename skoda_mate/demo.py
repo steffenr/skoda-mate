@@ -46,7 +46,8 @@ DC_STEP = timedelta(minutes=2)
 
 def vehicle_response(now: datetime, soc: float | None, charging: bool, parked_at=HOME, moving=False, odo=14820,
                      climate="OFF", target_soc=80, vin=DEMO_VIN, name="Demo Enyaq", plate="F-DM 2026",
-                     can_charge=True, fuel_pct=None, fuel_range_km=None, fuel_type=None, ev_range_km=None) -> dict:
+                     can_charge=True, fuel_pct=None, fuel_range_km=None, fuel_type=None, ev_range_km=None,
+                     charge_current="chargingCurrent", charge_current_a=16, charge_body=None) -> dict:
     ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     state = "CHARGING" if charging else "READY_FOR_CHARGING"
     veh = {
@@ -75,7 +76,8 @@ def vehicle_response(now: datetime, soc: float | None, charging: bool, parked_at
             "settings": {"targetStateOfChargeInPercent": target_soc, "batteryCareModeTargetValueInPercent": 80,
                          "preferredChargeMode": "MANUAL", "availableChargeModes": ["MANUAL", "TIMER", "PREFERRED_CHARGING_TIMES"],
                          "chargingCareMode": "DEACTIVATED", "autoUnlockPlugWhenCharged": "PERMANENT",
-                         "maxChargeCurrentAc": "MAXIMUM", "maxChargeCurrentAcAmpere": 16}},
+                         "maxChargeCurrentAc": (charge_body or {}).get("chargingCurrent") or "MAXIMUM",
+                         "maxChargeCurrentAcAmpere": (charge_body or {}).get("maxChargingCurrentAmpere") or charge_current_a}},
         "chargingProfiles": {
             "carCapturedTimestamp": ts,
             "profiles": [{"id": 1, "name": "Home",
@@ -88,8 +90,13 @@ def vehicle_response(now: datetime, soc: float | None, charging: bool, parked_at
                                        "minBatteryStateOfCharge": {"enabled": False, "minimumBatteryStateOfChargeInPercent": 20}},
                           "preferredChargingTimes": [], "timers": []}],
             "currentVehiclePositionProfile": {"id": 1, "name": "Home", "targetStateOfChargeInPercent": 80, "nextChargingTime": "22:00"}},
-        "operations": [{"name": n, "vehicleDependentParameters": []} for n in ("startCharging", "stopCharging", "setChargingLimit", "setChargeMode", "updateChargingProfile",
-                                              "startAirConditioning", "stopAirConditioning")],
+        # API 1.3.0: every operation says whether its request needs the S-PIN; the charging current names the one
+        # field this car accepts
+        "operations": [{"name": n, "requiresSpin": False, "vehicleDependentParameters": []} for n in
+                       ("startCharging", "stopCharging", "setChargingLimit", "setChargeMode", "updateChargingProfile",
+                        "startAirConditioning", "stopAirConditioning")] +
+                      ([{"name": "setChargingCurrent", "requiresSpin": False,
+                         "vehicleDependentParameters": [{"name": charge_current}]}] if can_charge else []),
     }
     if fuel_pct is not None and fuel_type:
         is_hybrid = fuel_type == "HYBRID"
@@ -136,6 +143,7 @@ class DemoApi:
         self.climate = "OFF"
         self.target = 80
         self.charging_forced: bool | None = None
+        self.charge_current: dict[str, dict] = {}  # VIN -> the last setChargingCurrent body, so the demo shows it
         self.odo = odo  # continue from the seeded history, or the first reading looks like a 1000 km trip
         self.vins = vins or [DEMO_VIN]
         self.phev_soc = phev_soc if phev_soc is not None else PHEV["soc"]
@@ -158,7 +166,10 @@ class DemoApi:
             data = vehicle_response(now, self.phev_soc, charging, odo=self.phev_odo, vin=DEMO_VIN3,
                                     name=PHEV["name"], plate=PHEV["plate"], fuel_pct=round(self.phev_fuel),
                                     fuel_range_km=round(self.phev_fuel * 10.5), fuel_type="HYBRID",
-                                    ev_range_km=round(self.phev_soc * 0.69))
+                                    ev_range_km=round(self.phev_soc * 0.69),
+                                    # this car takes the current in amperes, the Enyaq as REDUCED/MAXIMUM
+                                    charge_current="maxChargingCurrentAmpere", charge_current_a=10,
+                                    charge_body=self.charge_current.get(DEMO_VIN3))
         elif vin == DEMO_VIN4:
             data = vehicle_response(now, None, False, odo=self.diesel_odo, vin=DEMO_VIN4,
                                     name=DIESEL["name"], plate=DIESEL["plate"], can_charge=False,
@@ -167,7 +178,8 @@ class DemoApi:
         elif vin == DEMO_VIN2:  # the second demo car just sits parked, with its own level and odometer
             data = vehicle_response(now, SECOND["soc"], False, odo=SECOND["odo"], vin=DEMO_VIN2, name=SECOND["name"], plate=SECOND["plate"])
         else:
-            data = vehicle_response(now, self.soc, charging, odo=self.odo, climate=self.climate, target_soc=self.target)
+            data = vehicle_response(now, self.soc, charging, odo=self.odo, climate=self.climate, target_soc=self.target,
+                                    charge_body=self.charge_current.get(vin))
         return ApiResult(data=data, rate=RateInfo(20, max(0, 20 - self.calls % 20), 3000, self.clock()),
                          key_expires_at=(now + timedelta(days=60)).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
@@ -182,6 +194,8 @@ class DemoApi:
             self.charging_forced = True
         elif operation == "stopCharging":
             self.charging_forced = False
+        elif operation == "setChargingCurrent":
+            self.charge_current[vin] = dict(body or {})
         return ApiResult(data={}, rate=RateInfo(20, 12, 3000, self.clock()), status=202)
 
     async def close(self):
