@@ -1,6 +1,6 @@
 """Remote commands the official API offers, with parameter validation and request-body building.
 
-Only what the contract (v1.2.0) defines exists here. In particular there is NO lock/unlock, honk or wake-up:
+Only what the contract (v1.3.0) defines exists here. In particular there is NO lock/unlock, honk or wake-up:
 the dashboard must not pretend otherwise. `wake_up` is a workaround, not an endpoint: it sends the charge mode the car
 already has, which changes nothing but has to reach the car, so the car usually reports within a minute. A car may support only a subset; `vehicle.operations` says which,
 and `check_supported()` enforces it before a request (and a quota slot) is spent.
@@ -30,6 +30,9 @@ COMMANDS: dict[str, dict] = {
                          "params": {"percent": "int 50-100 (cars usually accept steps of 10)"}},
     "set_charge_mode": {"op": "setChargeMode", "label": "Set charge mode", "group": "charging",
                         "params": {"mode": "one of " + ", ".join(CHARGE_MODES)}},
+    # API 1.3.0: exactly one of the two fields, whichever the car lists in its vehicleDependentParameters
+    "set_charge_current": {"op": "setChargingCurrent", "label": "Set the charging current", "group": "charging",
+                           "params": {"current": "REDUCED|MAXIMUM", "ampere": "5|10|13|32"}},
     # Until Škoda offers a real wake-up: the charge mode the car reported, sent again (see the module docstring).
     "wake_up": {"op": "setChargeMode", "label": "Wake up car", "group": "charging"},
     "update_charging_profile": {"op": "updateChargingProfile", "label": "Update charging profile", "group": "charging",
@@ -72,6 +75,33 @@ VEHICLE_DEPENDENT = {"start_aux_heating": {"temperature": ("targetTemperature", 
                                            "mode": ("startMode", messages.CMD_AUX_MODE_UNSUPPORTED)}}
 
 
+def spin_required(name: str, operation_spin: dict[str, bool] | None = None) -> bool:
+    """Whether this car's `requiresSpin` says the command needs the S-PIN. A cached payload from before API 1.3.0
+    carries no flag for the operation, so Mate keeps its own requirement rather than sending a body that may draw 422."""
+    reported = (operation_spin or {}).get(COMMANDS[name]["op"])
+    return bool(COMMANDS[name].get("needs_spin")) if reported is None else reported
+
+
+def _current_field(params: dict) -> tuple[str, str | int]:
+    """API 1.3.0 `setChargingCurrent` takes exactly one of `chargingCurrent` (REDUCED/MAXIMUM) or
+    `maxChargingCurrentAmpere`. -> (the field, its value)."""
+    cur, amp = params.get("current"), params.get("ampere")
+    if (cur in (None, "")) == (amp in (None, "")):
+        raise CommandError(messages.CMD_CHARGING_CURRENT_ONE)
+    if cur not in (None, ""):
+        mode = str(cur).upper()
+        if mode not in ("REDUCED", "MAXIMUM"):
+            raise CommandError(messages.CMD_CHARGING_CURRENT)
+        return "chargingCurrent", mode
+    try:
+        ampere = float(amp)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise CommandError(messages.CMD_CHARGING_CURRENT_AMPERE) from None
+    if ampere not in (5, 10, 13, 32):
+        raise CommandError(messages.CMD_CHARGING_CURRENT_AMPERE)
+    return "maxChargingCurrentAmpere", int(ampere)
+
+
 def check_supported(name: str, operations: list[str] | None, params: dict | None = None,
                     operation_params: dict[str, list[str]] | None = None) -> None:
     """Refuse before a request is spent: an operation the car lacks, or a vehicle-dependent field it does not list.
@@ -84,6 +114,17 @@ def check_supported(name: str, operations: list[str] | None, params: dict | None
     if operations is not None and spec["op"] not in operations:
         raise CommandError(messages.CMD_NOT_SUPPORTED)
     listed = (operation_params or {}).get(spec["op"])
+    if name == "set_charge_current":
+        field, _ = _current_field(params or {})
+        if listed is None:
+            return
+        if not listed:
+            # API 1.3.0: the list stays empty while the car's charging settings cannot be retrieved. That is
+            # "retry later", not "supports none" as an empty list means for the auxiliary heater.
+            raise CommandError(messages.CMD_CHARGING_CURRENT_UNKNOWN)
+        if field not in listed:
+            raise CommandError(messages.CMD_CHARGING_CURRENT_UNSUPPORTED(field=field, listed=", ".join(listed)))
+        return
     if listed is None:
         return
     for param, (field, message) in VEHICLE_DEPENDENT.get(name, {}).items():
@@ -92,7 +133,7 @@ def check_supported(name: str, operations: list[str] | None, params: dict | None
 
 
 def build(name: str, params: dict | None, *, spin: str = "", raw_profiles: dict | None = None,
-          charging: dict | None = None) -> tuple[str, dict | None, dict]:
+          charging: dict | None = None, operation_spin: dict[str, bool] | None = None) -> tuple[str, dict | None, dict]:
     """-> (operationId, JSON body or None, path args). Raises CommandError on bad input. `charging` is the last
     charging section (normalise), whose charge mode `wake_up` sends again."""
     params = params or {}
@@ -109,6 +150,9 @@ def build(name: str, params: dict | None, *, spin: str = "", raw_profiles: dict 
         if mode not in CHARGE_MODES:
             raise CommandError(messages.CMD_CHARGE_MODE(choices=", ".join(CHARGE_MODES)))
         return op, {"chargeMode": mode}, {}
+    if name == "set_charge_current":
+        field, value = _current_field(params)
+        return op, {field: value}, {}
     if name == "wake_up":
         settings = (charging or {}).get("settings") or {}
         current, available = settings.get("preferred_mode"), settings.get("available_modes") or []
@@ -122,9 +166,10 @@ def build(name: str, params: dict | None, *, spin: str = "", raw_profiles: dict 
             body["airConditioningWithoutExternalPower"] = bool(params["without_external_power"])
         return op, body, {}
     if name == "start_aux_heating":
-        if not spin:
+        needs = spin_required(name, operation_spin)
+        if needs and not spin:
             raise CommandError(messages.CMD_NEEDS_SPIN)
-        body = {"spin": spin}
+        body = {"spin": spin} if needs else {}
         temp = _opt_num(params, "temperature", 15.5, 30)
         if temp is not None:
             body["targetTemperature"] = {"value": round(temp * 2) / 2, "unit": "CELSIUS"}
@@ -214,11 +259,11 @@ def _profile_body(params: dict, raw_profiles: dict | None) -> tuple[dict, dict]:
     return p, {"id": pid}
 
 
-def catalogue(operations: list[str] | None) -> list[dict]:
-    """For the UI: every command with whether this car supports it."""
+def catalogue(operations: list[str] | None, operation_spin: dict[str, bool] | None = None) -> list[dict]:
+    """For the UI: every command with whether this car supports it, and whether it needs the S-PIN."""
     out = []
     for name, spec in COMMANDS.items():
         out.append({"name": name, "label": spec["label"], "group": spec["group"],
-                    "params": spec.get("params", {}), "needs_spin": bool(spec.get("needs_spin")),
+                    "params": spec.get("params", {}), "needs_spin": spin_required(name, operation_spin),
                     "supported": None if operations is None else spec["op"] in operations})
     return out

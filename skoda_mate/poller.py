@@ -62,6 +62,7 @@ class Runtime:
     auto_woken_for: str | None = None  # the report (captured_at) an automatic wake-up was last sent for
     auto_wakes: list[float] = field(default_factory=list)  # when automatic wake-ups were sent (last 24 h)
     operation_params: dict[str, list[str]] | None = None  # see normalise.Parsed.operation_params
+    operation_spin: dict[str, bool] | None = None  # see normalise.Parsed.operation_spin
     operations: list[str] | None = None
     key_expires_at: str | None = None
     part_state: dict = field(default_factory=dict)
@@ -101,6 +102,7 @@ class Poller:
         if "operations" in saved:
             r.operations = saved["operations"].get("list")
             r.operation_params = saved["operations"].get("params")
+            r.operation_spin = saved["operations"].get("spin")
         # the day's automatic wake-ups survive a restart, so a restart never allows more of them
         for (at,) in self.conn.execute("SELECT at FROM commands WHERE vehicle_id=? AND name='wake_up' AND source='auto' "
                                        "AND at >= datetime('now', '-1 day')", (vid,)).fetchall():
@@ -145,7 +147,9 @@ class Poller:
                 events = recorder.ingest(self.conn, r.vid, parsed.snapshot)
                 store.save_sections(self.conn, r.vid, parsed.sections, parsed.snapshot["ts"])
                 store.save_sections(self.conn, r.vid, {
-                    "operations": {"list": parsed.operations, "params": parsed.operation_params}, "part_state": parsed.part_state, "api_errors": {"list": parsed.errors},
+                    "operations": {"list": parsed.operations, "params": parsed.operation_params,
+                                   "spin": parsed.operation_spin},
+                    "part_state": parsed.part_state, "api_errors": {"list": parsed.errors},
                     "raw": res.data}, parsed.snapshot["ts"])
                 info = parsed.sections.get("info") or {}
                 if info.get("name"):
@@ -160,6 +164,7 @@ class Poller:
             return {"ok": False, "kind": "processing", "error": r.last_error, "error_i18n": r.last_error_i18n, "retryable": True}
         r.operations, r.part_state, r.api_errors = parsed.operations, parsed.part_state, parsed.errors
         r.operation_params = parsed.operation_params
+        r.operation_spin = parsed.operation_spin
         r.captured_at, r.last_ok, r.last_poll_at = parsed.captured_at, parsed.snapshot["ts"], now
         r.last_error = r.last_error_i18n = r.error_kind = None
         r.backoff, r.polls, r.failures = 60, r.polls + 1, 0
@@ -334,7 +339,7 @@ class Poller:
                 return read
         sections = store.load_sections(self.conn, r.vid)
         op, body, path_args = commands.build(name, params, spin=self.spin_getter(), raw_profiles=sections.get("profiles") or None,
-                                             charging=sections.get("charging"))
+                                             charging=sections.get("charging"), operation_spin=r.operation_spin)
         wait = r.budget.wait_s(command=True)
         if wait > 0:
             raise commands.CommandError(messages.CMD_BUDGET(minutes=round(wait / 60) or 1))

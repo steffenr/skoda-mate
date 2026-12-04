@@ -68,6 +68,44 @@ def test_aux_heating_fields_the_car_does_not_list_are_refused_before_sending():
     c.check_supported("start_aux_heating", ops, {"temperature": 22, "mode": "HEATING"}, None)
 
 
+def test_the_cars_requires_spin_decides_the_aux_heating_body():
+    # API 1.3.0: the operation says whether its request needs the S-PIN
+    assert c.build("start_aux_heating", {}, spin="1234", operation_spin={"startAuxiliaryHeating": True})[1] == {"spin": "1234"}
+    assert c.build("start_aux_heating", {}, operation_spin={"startAuxiliaryHeating": False})[1] == {}
+    with pytest.raises(c.CommandError, match="S-PIN"):
+        c.build("start_aux_heating", {}, operation_spin={"startAuxiliaryHeating": True})
+    # a cached payload from before 1.3.0 carries no flag: Mate keeps its own requirement instead of sending a body the
+    # car may reject with 422
+    assert c.build("start_aux_heating", {}, spin="1234", operation_spin={})[1] == {"spin": "1234"}
+    with pytest.raises(c.CommandError, match="S-PIN"):
+        c.build("start_aux_heating", {}, operation_spin={})
+
+
+def test_charge_current_takes_exactly_one_of_its_two_fields():
+    assert c.build("set_charge_current", {"current": "reduced"}) == ("setChargingCurrent", {"chargingCurrent": "REDUCED"}, {})
+    assert c.build("set_charge_current", {"ampere": "10"}) == ("setChargingCurrent", {"maxChargingCurrentAmpere": 10}, {})
+    for bad in ({}, {"current": "MAXIMUM", "ampere": 10}, {"current": "TURBO"}, {"ampere": 7}, {"ampere": "x"}, {"ampere": "10.5"}):
+        with pytest.raises(c.CommandError):
+            c.build("set_charge_current", bad)
+
+
+def test_charge_current_support_follows_the_one_field_the_car_lists():
+    ops = ["setChargingCurrent"]
+    c.check_supported("set_charge_current", ops, {"current": "MAXIMUM"}, {"setChargingCurrent": ["chargingCurrent"]})
+    c.check_supported("set_charge_current", ops, {"ampere": 10}, {"setChargingCurrent": ["maxChargingCurrentAmpere"]})
+    with pytest.raises(c.CommandError, match="accepts chargingCurrent"):
+        c.check_supported("set_charge_current", ops, {"ampere": 10}, {"setChargingCurrent": ["chargingCurrent"]})
+    # API 1.3.0: the list stays empty while the car's charging settings cannot be retrieved. That is "retry later",
+    # not "supports none" (as it means for the auxiliary heater): the body needs exactly one of the fields.
+    with pytest.raises(c.CommandError, match="Retry later"):
+        c.check_supported("set_charge_current", ops, {"current": "MAXIMUM"}, {"setChargingCurrent": []})
+    # no list reported at all: unknown, so the API decides
+    c.check_supported("set_charge_current", ops, {"current": "MAXIMUM"}, {})
+    c.check_supported("set_charge_current", ops, {"current": "MAXIMUM"}, None)
+    with pytest.raises(c.CommandError, match="does not support"):
+        c.check_supported("set_charge_current", ["startCharging"], {"current": "MAXIMUM"}, None)
+
+
 def test_support_check_uses_the_cars_operation_list():
     ops = ["startCharging", "stopCharging"]
     c.check_supported("start_charging", ops)
@@ -122,3 +160,7 @@ def test_catalogue_marks_support():
     assert cat["start_charging"]["supported"] is True and cat["start_climate"]["supported"] is False
     assert cat["start_aux_heating"]["needs_spin"] is True
     assert all(x["supported"] is None for x in c.catalogue(None))
+    cat = {x["name"]: x for x in c.catalogue(["setChargingCurrent"], operation_spin={"setChargingCurrent": False})}
+    assert cat["set_charge_current"]["supported"] is True and cat["set_charge_current"]["needs_spin"] is False
+    # no flag from the car (API before 1.3.0): Mate keeps its own answer for the auxiliary heater
+    assert {x["name"]: x for x in c.catalogue(["startAuxiliaryHeating"], operation_spin={})}["start_aux_heating"]["needs_spin"] is True
