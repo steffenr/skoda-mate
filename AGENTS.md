@@ -33,6 +33,22 @@
   `.github/workflows/a11y.yml` (Actions → Accessibility), which files their findings as
   GitHub issues instead of gating.
 
+## Commits
+
+- **One logical change per commit.** Never land a whole feature as one big commit: split it into the pieces a reviewer
+  reads separately — API contract and plumbing, command rules, web UI, demo data, translations, docs. A change that
+  touches several of these is several commits, not one.
+- **Stage by path** (`git add <paths>`, then `git diff --staged`). Never `git add -A` or `git commit -a`: unrelated
+  files, generated data and formatting-only edits must not ride along.
+- **Subject is `type(scope): imperative summary`** (for example `feat(api): map setChargingCurrent (API 1.3.0)`), at
+  most about 72 characters. The body says what changed and why, names the user-visible effect and mentions the API
+  version, issue or migration when that matters.
+- **No `wip`, `more` or "fix review" commits.** Amend, rebase or split before pushing; keep the history a reader can
+  follow.
+- **Tests belong with the change they prove** (or in a directly following commit named for them); docs may be their own
+  commit when they cover several changes. Run the gates at HEAD before pushing (`ruff`, `mypy`, `pytest`, i18n,
+  contract check) and report the result in the PR.
+
 ## Rules
 
 - **Official API only.** Talk to `public.api.connect.skoda-auto.cz` through `client.py`; offer only operations in its
