@@ -202,7 +202,7 @@ def command_list(vid: int, ctx: ContextDep, limit: int = Query(30, le=200)):
     for c in log:
         c["params"] = json.loads(c["params"]) if c.get("params") else None
     p = ctx.poller
-    return {"catalogue": commands.catalogue(ops), "log": log, "spin_set": ctx.spin_set(),
+    return {"catalogue": commands.catalogue(ops, (sec.get("operations") or {}).get("spin")), "log": log, "spin_set": ctx.spin_set(),
             "budget": p.status(v["vin"]).get("budget") if p else None}
 
 

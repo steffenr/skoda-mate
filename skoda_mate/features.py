@@ -10,6 +10,7 @@ OPERATION_FEATURES = {
     "charge_control": ("startCharging", "stopCharging"),
     "charge_limit": ("setChargingLimit",),
     "charge_mode": ("setChargeMode",),
+    "charge_current": ("setChargingCurrent",),
     "charge_profiles": ("updateChargingProfile",),
     "climate": ("startAirConditioning", "stopAirConditioning"),
     "aux_heating": ("startAuxiliaryHeating", "stopAuxiliaryHeating"),
@@ -45,10 +46,10 @@ UNAVAILABLE = [
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# The complete picture of the official API (contract v1.2.0), for the "Capabilities" page. scripts/check_contract.py
+# The complete picture of the official API (contract v1.3.0), for the "Capabilities" page. scripts/check_contract.py
 # fails if the live contract has an operation or a data field that is not listed here, so this cannot silently rot.
 
-CONTRACT_VERSION = "1.2.0"
+CONTRACT_VERSION = "1.3.0"
 
 # operationId -> what it does, how Mate exposes it
 OPERATIONS_CATALOGUE: list[dict[str, Any]] = [
@@ -63,6 +64,8 @@ OPERATIONS_CATALOGUE: list[dict[str, Any]] = [
      "what": "Sets the target state of charge. Cars usually accept 50 to 100 % in steps of 10.", "mate": "Control → Charge limit", "page": "control", "command": "set_charge_limit", "params": "targetStateOfChargeInPercent (1-100)"},
     {"id": "setChargeMode", "method": "PUT", "path": "/api/v1/vehicles/{vin}/charging/mode", "label": "Change the charge mode", "group": "charging",
      "what": "Chooses how the car charges (manual, timer, preferred times, own current only, …). The car lists the modes it offers.", "mate": "Control → Charge mode", "page": "control", "command": "set_charge_mode", "params": "chargeMode (one of the modes the car offers)"},
+    {"id": "setChargingCurrent", "method": "PUT", "path": "/api/v1/vehicles/{vin}/charging/current", "label": "Set the charging current", "group": "charging",
+     "what": "Sets the AC charging current: either reduced or maximum, or a current in amperes (5, 10, 13 or 32). The car lists the one field it accepts; the list stays empty while its charging settings cannot be retrieved.", "mate": "Control → Charging → Maximum current", "page": "control", "command": "set_charge_current", "dependent": ["chargingCurrent", "maxChargingCurrentAmpere"], "params": "current (REDUCED or MAXIMUM) or ampere (5, 10, 13 or 32), whichever the car lists"},
     {"id": "updateChargingProfile", "method": "PUT", "path": "/api/v1/vehicles/{vin}/charging-profiles/{id}", "label": "Edit a charging profile", "group": "charging",
      "what": "Changes a saved charging location profile: target level, current, minimum level, preferred charging times, timers, auto-unlock of the plug.", "mate": "Control → Charging profiles", "page": "control", "command": "update_charging_profile", "params": "the whole profile (Mate edits a copy of what the car reported)"},
     {"id": "startAirConditioning", "method": "POST", "path": "/api/v1/vehicles/{vin}/air-conditioning/start", "label": "Start the climate control", "group": "climate",
@@ -175,12 +178,16 @@ def _dig(obj, path: str):
 
 def capabilities(operations: list[str] | None, part_state: dict | None, sections: dict, snapshot: dict | None,
                  rate_limit: int | None = None, key_expires_at: str | None = None,
-                 operation_params: dict[str, list[str]] | None = None) -> dict:
+                 operation_params: dict[str, list[str]] | None = None,
+                 operation_spin: dict[str, bool] | None = None) -> dict:
     """Everything the API offers, with what THIS car supports and reports right now.
 
     `operation_params` is each operation's `vehicleDependentParameters`: an operation that has such fields gets `accepts`,
-    the ones this car lists (None while it reported no list)."""
+    the ones this car lists (None while it reported no list). `operation_spin` is each operation's `requiresSpin`
+    (API 1.3.0); None while the cached payload predates it. For `setChargingCurrent` an empty list means "not known yet"
+    (the car cannot report its charging settings), not "accepts none": `accepts_unknown` says which it is."""
     listed = operation_params or {}
+    spins = operation_spin or {}
     ops = None if operations is None else set(operations)
     op_rows = []
     for o in OPERATIONS_CATALOGUE:
@@ -190,7 +197,13 @@ def capabilities(operations: list[str] | None, part_state: dict | None, sections
             supported = None
         else:
             supported = o["id"] in ops
-        op_rows.append({**o, "supported": supported, **({"accepts": listed.get(o["id"])} if o.get("dependent") else {})})
+        row = {**o, "supported": supported}
+        if o.get("dependent"):
+            row["accepts"] = listed.get(o["id"])
+            row["accepts_unknown"] = o["id"] == "setChargingCurrent" and row["accepts"] == []
+        if o["id"] in spins:
+            row["requires_spin"] = spins[o["id"]]
+        op_rows.append(row)
     parts = []
     for key, (label, fields) in PART_FIELDS.items():
         st = "present" if key == "info" else (part_state or {}).get(key, "unknown")

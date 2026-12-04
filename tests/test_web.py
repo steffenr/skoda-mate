@@ -580,15 +580,16 @@ def test_capabilities_lists_every_operation_and_field_with_this_cars_state():
     c, conn, api, vid = connected(charging=True)
     cap = c.get(f"/api/vehicles/{vid}/capabilities").json()
     ops = {o["id"]: o for o in cap["operations"]}
-    assert len(ops) == 12 and ops["getVehicle"]["supported"] is True
+    assert len(ops) == 13 and ops["getVehicle"]["supported"] is True
     assert ops["startCharging"]["supported"] is True and ops["startAuxiliaryHeating"]["supported"] is False  # per this car's operations
-    assert cap["summary"]["operations_total"] == 11 and cap["summary"]["operations_supported"] == 7
+    assert ops["setChargingCurrent"]["accepts"] == ["chargingCurrent"] and ops["setChargingCurrent"]["requires_spin"] is False
+    assert cap["summary"]["operations_total"] == 12 and cap["summary"]["operations_supported"] == 8
     parts = {p["key"]: p for p in cap["parts"]}
     assert parts["charging"]["state"] == "present" and parts["fuelStatus"]["state"] == "unsupported" and parts["fuelStatus"]["reason"]
     soc = [r for r in parts["charging"]["fields"] if r["api"] == "charging.status.battery.stateOfChargeInPercent"][0]
     assert soc["value"] == 55
     assert [r["value"] for r in parts["odometer"]["fields"]][0] == 12345
-    assert cap["contract"]["version"] == "1.2.0" and cap["derived"] and cap["unavailable"]
+    assert cap["contract"]["version"] == "1.3.0" and cap["derived"] and cap["unavailable"]
 
 
 def test_api_calls_are_paged_newest_first_and_can_be_filtered_to_failures():

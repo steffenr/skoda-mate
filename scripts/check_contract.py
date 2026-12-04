@@ -58,12 +58,14 @@ def main():
     check("demo driving", resp, demo.vehicle_response(now, 55, False, moving=True), problems)
 
     # request bodies: operationId -> schema name
-    body_schema = {"setChargingLimit": "ChargingLimit", "setChargeMode": "ChargeMode",
+    body_schema = {"setChargingLimit": "ChargingLimit", "setChargeMode": "ChargeMode", "setChargingCurrent": "ChargingCurrent",
                    "startAirConditioning": "StartAirConditioningConfiguration",
                    "startAuxiliaryHeating": "StartAuxiliaryHeatingConfiguration", "updateChargingProfile": "ChargingProfile"}
     profiles = BEV["vehicle"]["chargingProfiles"]
     samples = {
         "set_charge_limit": [{"percent": 80}], "set_charge_mode": [{"mode": "TIMER"}],
+        "set_charge_current": [{"current": "REDUCED"}, {"current": "MAXIMUM"}, {"ampere": 5}, {"ampere": 10},
+                               {"ampere": 13}, {"ampere": 32}],
         "start_climate": [{"temperature": 21.5}, {"temperature": 19, "without_external_power": False}],
         "start_aux_heating": [{}, {"temperature": 22, "duration_min": 30, "mode": "HEATING"}],
         "update_charging_profile": [{"profile_id": 7, "target_soc": 70, "max_current": "REDUCED", "auto_unlock": "OFF",
@@ -100,7 +102,8 @@ def main():
     skip_schemas = {"ProblemDetail"}
     names: dict[str, set[str]] = {}
     leaves: set[str] = set()
-    REQUEST_SCHEMAS = {"ChargeMode", "ChargingLimit", "StartAuxiliaryHeatingConfiguration", "StartAirConditioningConfiguration"}
+    REQUEST_SCHEMAS = {"ChargeMode", "ChargingLimit", "ChargingCurrent", "StartAuxiliaryHeatingConfiguration",
+                       "StartAirConditioningConfiguration"}
     for sname, s in spec["components"]["schemas"].items():
         if sname in skip_schemas:
             continue
@@ -132,7 +135,9 @@ def main():
         "profiles", "settings", "status", "battery", "overall", "detail", "doorsLocked", "id", "name", "enabled", "type", "time", "oneOffDay",
         "recurringOn", "preferredChargingTimes", "timers", "minBatteryStateOfCharge", "maxChargingCurrent", "minimumBatteryStateOfChargeInPercent",
         "startTime", "endTime", "unit", "value", "latitude", "longitude", "vehicle", "errors", "operations",
-        "vehicleDependentParameters", "description", "state_"})  # vehicleDependentParameters: shown on its operation's row (`accepts`)
+        "vehicleDependentParameters", "description", "state_",
+        # requiresSpin (API 1.3.0) is read in normalise.Parsed and shown on the operation's row (requires_spin)
+        "requiresSpin"})  # vehicleDependentParameters: shown on its operation's row (`accepts`)
     print(f"capabilities page: {len(listed_ops)} operations listed; unlisted response fields: {gaps or 'none'}")
     for p in gaps:
         problems.append(f"Capabilities page does not list field {p}")
