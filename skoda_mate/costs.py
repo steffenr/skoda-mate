@@ -6,8 +6,9 @@ from __future__ import annotations
 import json
 import math
 from contextlib import suppress
+from datetime import datetime
 
-from . import evcc, messages, pricing
+from . import evcc, messages, offpeak, pricing
 from .store import get_setting, set_setting
 
 DEFAULT_TARIFF = {"currency": "EUR", "home_kwh": 0.30, "public_ac_kwh": 0.55, "public_dc_kwh": 0.79,
@@ -137,12 +138,44 @@ def tariff_key(kind: str, charge: dict) -> str:
 
 
 def _tariff_cost(charge: dict, tariff: dict, kind: str) -> dict:
-    """The tariff's price per kWh for the place kind; no energy is an unknown amount, never zero."""
+    """The tariff's price per kWh for the place kind; no energy is an unknown amount, never zero. A charge priced at
+    the home price that ran (partly) in a cheaper time window (`home_offpeak`, from `pricing.Book.tariff_at`) is split
+    by its time in each window and carries the `parts`."""
     kwh = charge.get("energy_kwh")
     if not kwh:
         return {"amount": None, "kind": kind, "basis": "none"}
-    price = tariff[tariff_key(kind, charge)]
-    return {"amount": round(kwh * price, 2), "kind": kind, "basis": "tariff" if kind != "unknown" else "tariff-guess"}
+    key = tariff_key(kind, charge)
+    price = tariff[key]
+    basis = "tariff" if kind != "unknown" else "tariff-guess"
+    parts = _offpeak_parts(charge, tariff.get("home_offpeak"), kwh, price) if key == "home_kwh" else None
+    if parts:
+        return {"amount": round(sum(p["kwh"] * p["price"] for p in parts), 2), "kind": kind, "basis": basis,
+                "parts": [{**p, "kwh": round(p["kwh"], 3)} for p in parts]}
+    return {"amount": round(kwh * price, 2), "kind": kind, "basis": basis}
+
+
+def _offpeak_parts(charge: dict, conf: dict | None, kwh: float, price: float) -> list[dict] | None:
+    """The energy at each window price plus the rest at the home price, or None when no window was touched (the
+    charge is then priced exactly as without cheaper times). Only a charge Mate watched start and end is split: one
+    read off the battery level or a trip export only has the span between two readings, and an estimated end
+    (`end_estimated`, e.g. the first reading after a quiet night) can lie hours after charging stopped. Spreading the
+    energy over such a span would be a guess shown as a number, so those keep the home price."""
+    if (not conf or not charge.get("started_at") or charge.get("source") in INFERRED_SOURCES
+            or charge.get("end_estimated")):
+        return None
+    start = datetime.fromisoformat(pricing.canonical(charge["started_at"]))
+    end = datetime.fromisoformat(pricing.canonical(charge["ended_at"])) if charge.get("ended_at") else None
+    try:
+        shares = offpeak.shares(start, end, conf)
+    except ValueError:  # a stored zone this system does not know: keep the plain home price rather than guess
+        return None
+    if not shares:
+        return None
+    parts = [{"kwh": kwh * share, "price": p, "offpeak": True} for share, p in sorted(shares, key=lambda s: s[1])]
+    rest = 1 - sum(share for share, _ in shares)
+    if rest > 1e-9:
+        parts.append({"kwh": kwh * rest, "price": price, "offpeak": False})
+    return parts
 
 
 def energy_cost(charge: dict, tariff: dict, place: dict | None = None) -> dict:

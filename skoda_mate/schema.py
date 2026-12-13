@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS place_price_history (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_place_price_history ON place_price_history(geofence_id, valid_from);
+-- A cheaper home price at set times of the week (offpeak.py), over time. One point is the whole configuration, valid
+-- from its date until the next point; NULL config means "no cheaper times from here on". Before the first point there
+-- are none, so an upgrade changes no figure.
+CREATE TABLE IF NOT EXISTS offpeak_history (
+    id INTEGER PRIMARY KEY,
+    config TEXT,                 -- JSON {tz, windows: [{days, from, to, price}]}, or NULL
+    valid_from TEXT NOT NULL,    -- UTC ISO, seconds, +00:00
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00','now'))
+);
 CREATE TABLE IF NOT EXISTS vehicles (
     id INTEGER PRIMARY KEY, vin TEXT UNIQUE NOT NULL, name TEXT, model TEXT,
     battery_kwh REAL, created_at TEXT DEFAULT (datetime('now'))

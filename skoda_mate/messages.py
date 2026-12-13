@@ -117,6 +117,10 @@ PRICE_ELECTRIC_NO_VEHICLE = Template("An electricity price is shared by all cars
 PRICE_RANGE = Template("Price must be between {lo} and {hi}.")
 PRICE_DATE = Template("Date must be between 2000-01-01 and two years from now.")
 PRICE_LAST_POINT = Template("The last price of a kind cannot be deleted.")
+OFFPEAK_WINDOW = Template("Each time window needs at least one day, a start, an end and a price between 0 and 1000 "
+                          "per kWh (at most 7 windows).")
+OFFPEAK_OVERLAP = Template("Two time windows overlap. Every moment of the week can have only one price.")
+OFFPEAK_TIME_ZONE = Template("Unknown time zone '{name}'.")
 PLACE_PRICE_LAST_POINT = Template("The last price of a place cannot be deleted.")
 TARIFF_CURRENCY = Template("currency must be a short code such as EUR")
 TARIFF_HOME_RADIUS = Template("home radius must be 20-5000 m")

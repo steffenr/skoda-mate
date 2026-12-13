@@ -102,6 +102,7 @@ class Book:
         self.tariff = dict(tariff)
         self._rows: dict[tuple[str, int | None], list[dict]] = {}
         self._places: dict[int, list[dict]] = {}
+        self._offpeak: list[dict] | None = None
 
     def _series(self, kind: str, vehicle_id: int | None) -> list[dict]:
         key = (kind, vehicle_id)
@@ -145,6 +146,11 @@ class Book:
             value, _ = self.effective(kind, at)
             if value is not None:
                 out[kind] = value
+        if self._offpeak is None:
+            self._offpeak = offpeak_history(self.conn)
+        window = offpeak_pick(self._offpeak, at)
+        if window is not None:  # only then: without cheaper times the tariff is exactly what it always was
+            out["home_offpeak"] = window
         return out
 
     def fuel_at(self, vid: int, at: str | None) -> float | None:
@@ -362,3 +368,53 @@ def catch_up_places(conn) -> None:
                             "(SELECT 1 FROM place_price_history p WHERE p.geofence_id = g.id)").fetchall():
         if place_rate_at(conn, row["id"]) != place_rate(row):
             sync_place(conn, row["id"])
+
+
+# ---- cheaper home price at set times (offpeak.py) -------------------------------------------------------------------
+# One point holds the whole configuration (or NULL: none from here on). Unlike a price, nothing applies before the first
+# point: there were no cheaper times then, so setting them up never reprices a charge from before its date.
+
+def offpeak_history(conn) -> list[dict]:
+    """Every point, oldest first, with `config` decoded (None: no cheaper times)."""
+    return [{**dict(r), "config": json.loads(r["config"]) if r["config"] else None}
+            for r in conn.execute("SELECT * FROM offpeak_history ORDER BY valid_from")]
+
+
+def offpeak_pick(rows: list[dict], at: str | None) -> dict | None:
+    """The configuration in effect at `at` (default now) among points sorted by valid_from; None before the first."""
+    stamp = canonical(at or _now())
+    chosen = None
+    for row in rows:
+        if row["valid_from"] > stamp:
+            break
+        chosen = row["config"]
+    return chosen
+
+
+def offpeak_at(conn, at: str | None = None) -> dict | None:
+    return offpeak_pick(offpeak_history(conn), at)
+
+
+def set_offpeak(conn, config: dict | None, at: str | None = None, replace: int | None = None) -> int:
+    """Record that `config` (None: no cheaper times) applies from `at` (default now); the same instant twice updates
+    the point, and `replace` (a point's id) moves that point to `at` with the new config. Returns its id."""
+    at = canonical(at or _now())
+    value = json.dumps(config, sort_keys=True) if config else None
+    if replace is not None:
+        conn.execute("UPDATE offpeak_history SET config=?, valid_from=? WHERE id=?", (value, at, replace))
+        conn.commit()
+        return replace
+    row = conn.execute("SELECT id FROM offpeak_history WHERE valid_from=?", (at,)).fetchone()
+    if row is not None:
+        conn.execute("UPDATE offpeak_history SET config=? WHERE id=?", (value, row["id"]))
+        conn.commit()
+        return row["id"]
+    cur = conn.execute("INSERT INTO offpeak_history(config, valid_from) VALUES(?,?)", (value, at))
+    conn.commit()
+    return cur.lastrowid
+
+
+def delete_offpeak(conn, point_id: int) -> bool:
+    cur = conn.execute("DELETE FROM offpeak_history WHERE id=?", (point_id,))
+    conn.commit()
+    return cur.rowcount > 0
