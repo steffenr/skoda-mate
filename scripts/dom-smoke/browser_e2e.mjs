@@ -960,7 +960,7 @@ const datedCharge = await d.evaluate(async () => {
   const list = await fetch('/api/vehicles/1/charges?limit=50').then((r) => r.json());
   const current = await fetch('/api/prices?vid=1').then((r) => r.json());
   const now = [current.current.home_kwh, current.current.public_ac_kwh, current.current.public_dc_kwh];
-  const c = (list.items || []).find((x) => x.cost_basis === 'tariff' && x.electric_price != null && !now.includes(x.electric_price));
+  const c = (list.items || []).find((x) => x.cost_basis === 'tariff' && !x.cost_parts && x.electric_price != null && !now.includes(x.electric_price));
   return c ? { id: c.id, price: c.electric_price, now } : null;
 });
 if (datedCharge) {
@@ -973,6 +973,41 @@ if (datedCharge) {
 } else {
   check('a charge explains its cost with the price of its date', false, 'no dated tariff charge found');
 }
+
+// Cheaper home times (#94): the demo has a nightly window for its last three weeks, so a recent nightly charge lists
+// its energy per price, the lines add up to its cost, and the page still fits a 360 px phone.
+const op360 = await browser.newPage();
+watch(op360);
+await op360.setViewport({ width: 360, height: 800, isMobile: true, hasTouch: true });
+const splitCharge = await d.evaluate(async () => {
+  const list = await fetch('/api/vehicles/1/charges?limit=50').then((r) => r.json());
+  const c = (list.items || []).find((x) => x.cost_basis === 'tariff' && x.cost_parts?.length > 1);
+  return c ? { id: c.id, cost: c.cost, sum: c.cost_parts.reduce((s, p) => s + p.kwh * p.price, 0) } : null;
+});
+if (splitCharge) {
+  await op360.goto(`${BASE}/#/charges/${splitCharge.id}`, { waitUntil: 'networkidle0' });
+  await sleep(1200);
+  const split = await op360.evaluate(() => ({ text: document.getElementById('main').innerText,
+    sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+  check('a charge in a cheaper window lists its energy per price and fits 360 px',
+    /Calculated by time of day/.test(split.text) && /in a cheaper time window/.test(split.text) && /at the home price/.test(split.text)
+      && Math.abs(splitCharge.sum - splitCharge.cost) < 0.011 && split.sw <= split.iw,
+    `id=${splitCharge.id} cost=${splitCharge.cost} sum=${splitCharge.sum.toFixed(3)} scrollWidth=${split.sw}/${split.iw}`);
+} else {
+  check('a charge in a cheaper window lists its energy per price and fits 360 px', false, 'no split charge in the demo');
+}
+
+// The prices page shows the demo's cheaper times ticked, with the window, its date and zone, and fits 360 px.
+await op360.goto(`${BASE}/?e2e=${Date.now()}#/prices`, { waitUntil: 'networkidle0' });
+await sleep(800);
+const opForm = await op360.evaluate(() => {
+  const box = document.querySelector('#main .pr-op');
+  return { on: !!box?.querySelector('input[data-op="on"]')?.checked, times: [...(box?.querySelectorAll('input[type="time"]') || [])].map((i) => i.value),
+    zone: box?.querySelector('select')?.value || '', sw: document.documentElement.scrollWidth, iw: window.innerWidth };
+});
+check('the prices page shows the cheaper home times and fits 360 px',
+  opForm.on && opForm.times.join() === '23:30,06:00' && opForm.zone === 'Europe/Berlin' && opForm.sw <= opForm.iw, JSON.stringify(opForm));
+await op360.close();
 
 // ---------------------------------------------------------------- 4. a place's own rate explains a charge's cost
 // Give the place of a charge a price from that charge's start for the duration of the check (a place's rate is dated:
