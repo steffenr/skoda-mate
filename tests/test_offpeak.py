@@ -6,7 +6,9 @@ import pytest
 
 from skoda_mate import costs, offpeak, pricing, schema
 
-UK ={"tz": "Europe/London", "windows": [{"days": [0, 1, 2, 3, 4, 5, 6], "from": "23:00", "to": "06:00", "price": 0.0618}]}
+from .helpers import client_for, make_app, sign_up
+
+UK = {"tz": "Europe/London", "windows": [{"days": [0, 1, 2, 3, 4, 5, 6], "from": "23:00", "to": "06:00", "price": 0.0618}]}
 HOME = {**costs.DEFAULT_TARIFF, "home_kwh": 0.32, "evcc": None}
 
 
@@ -216,3 +218,92 @@ def test_parked_loss_and_trips_keep_the_plain_home_price(conn):
     tariff = pricing.Book(conn, HOME).tariff_at("2026-12-01T23:30:00+00:00")
     assert costs.energy_cost({"energy_kwh": 1.0, "place_kind": "home"}, tariff)["amount"] == 0.32
     assert costs.trip_cost({"energy_kwh": 10.0}, tariff)["electric_cost"] == 3.2
+
+
+# ---- the API ----------------------------------------------------------------------------------------------------------
+
+def _app():
+    app, conn = make_app(db_path=":memory:")
+    c = client_for(app)
+    c.__enter__()
+    sign_up(c)
+    return c, conn
+
+
+def test_offpeak_round_trip_through_the_api():
+    c, conn = _app()
+    assert c.get("/api/prices").json()["offpeak"] == {"current": None, "history": []}
+    r = c.put("/api/prices/offpeak", json={"config": UK, "valid_from": "2026-01-01"})
+    assert r.status_code == 200 and r.json()["current"] == UK
+    pid = r.json()["history"][0]["id"]
+    off = c.put("/api/prices/offpeak", json={"config": None})
+    assert off.status_code == 200 and off.json()["current"] is None and len(off.json()["history"]) == 2
+    assert c.delete(f"/api/prices/offpeak/{pid}").status_code == 200
+    assert c.delete(f"/api/prices/offpeak/{pid}").status_code == 404
+
+
+def test_a_day_starts_at_midnight_in_the_windows_zone():
+    """`valid_from` as a plain day is that day's midnight where the windows are, not in the browser's or UTC's zone;
+    switching off uses the zone of the times in effect."""
+    c, _ = _app()
+    berlin = {**UK, "tz": "Europe/Berlin"}
+    r = c.put("/api/prices/offpeak", json={"config": berlin, "valid_from": "2026-07-01"})
+    assert r.json()["history"][0]["valid_from"] == "2026-06-30T22:00:00+00:00"
+    off = c.put("/api/prices/offpeak", json={"config": None, "valid_from": "2026-12-01"})
+    assert off.json()["history"][0]["valid_from"] == "2026-11-30T23:00:00+00:00"
+    assert c.put("/api/prices/offpeak", json={"config": UK, "valid_from": "2026-13-01"}).status_code == 400
+
+
+def test_a_date_before_the_newest_change_is_refused():
+    """The form sets the times from its date on: a point before a newer one would be hidden by it at once and the save
+    would look as if it did nothing. The newest change's own date updates it; deleting it frees earlier dates."""
+    c, _ = _app()
+    newer = c.put("/api/prices/offpeak", json={"config": UK, "valid_from": "2026-12-01"}).json()["history"][0]["id"]
+    cheaper = {**UK, "windows": [{**UK["windows"][0], "price": 0.05}]}
+    r = c.put("/api/prices/offpeak", json={"config": cheaper, "valid_from": "2026-11-01"})
+    assert r.status_code == 400 and r.json()["detail_i18n"]["message"].startswith("A newer change of the cheaper times")
+    same = c.put("/api/prices/offpeak", json={"config": cheaper, "valid_from": "2026-12-01"}).json()
+    assert len(same["history"]) == 1 and same["current"] == cheaper
+    assert c.delete(f"/api/prices/offpeak/{newer}").status_code == 200
+    assert c.put("/api/prices/offpeak", json={"config": cheaper, "valid_from": "2026-11-01"}).status_code == 200
+
+
+@pytest.mark.parametrize(("tz", "midnight"), [("Europe/Berlin", "2026-11-30T23:00:00+00:00"),
+                                              ("America/New_York", "2026-12-01T05:00:00+00:00")])
+def test_correcting_the_zone_on_the_same_day_edits_that_change(tz, midnight):
+    """The first setup took the browser's zone (UTC); fixing it on the same day moves the point to that day's midnight
+    in the new zone. East of UTC that instant lies before the point (it used to be refused), west after it (it used to
+    leave a second point, with the old zone in effect for hours)."""
+    c, _ = _app()
+    utc = {**UK, "tz": "UTC"}
+    pid = c.put("/api/prices/offpeak", json={"config": utc, "valid_from": "2026-12-01"}).json()["history"][0]["id"]
+    r = c.put("/api/prices/offpeak", json={"config": {**UK, "tz": tz}, "valid_from": "2026-12-01"})
+    assert r.status_code == 200
+    assert [(p["id"], p["valid_from"], p["config"]["tz"]) for p in r.json()["history"]] == [(pid, midnight, tz)]
+    # the day after is a new change as before, and the day before it is still refused
+    assert len(c.put("/api/prices/offpeak", json={"config": utc, "valid_from": "2026-12-02"}).json()["history"]) == 2
+    assert c.put("/api/prices/offpeak", json={"config": utc, "valid_from": "2026-12-01"}).status_code == 400
+
+
+def test_the_api_refuses_overlaps_with_a_translatable_message():
+    c, _ = _app()
+    bad = {"tz": "Europe/Berlin", "windows": [{"days": [0], "from": "22:00", "to": "06:00", "price": 0.1},
+                                              {"days": [1], "from": "05:00", "to": "07:00", "price": 0.2}]}
+    r = c.put("/api/prices/offpeak", json={"config": bad})
+    assert r.status_code == 400
+    assert r.json()["detail_i18n"]["message"].startswith("Two time windows overlap")
+    assert c.put("/api/prices/offpeak", json={"config": UK, "valid_from": "1990-01-01"}).status_code == 400
+
+
+def test_a_charge_shows_how_its_cost_was_split():
+    c, conn = _app()
+    vid = conn.execute("INSERT INTO vehicles(vin,name) VALUES('VIN','Car')").lastrowid
+    cid = conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,energy_kwh,charge_type,place_kind) "
+                       "VALUES(?,?,?,?,?,?)", (vid, "2026-12-01T21:00:00+00:00", "2026-12-02T01:00:00+00:00", 8.0, "AC", "home")).lastrowid
+    conn.commit()
+    plain = c.get(f"/api/vehicles/{vid}/charges/{cid}").json()
+    assert plain["cost_parts"] is None
+    c.put("/api/prices/offpeak", json={"config": UK, "valid_from": "2026-01-01"})
+    split = c.get(f"/api/vehicles/{vid}/charges/{cid}").json()
+    assert [p["offpeak"] for p in split["cost_parts"]] == [True, False]
+    assert split["cost"] < plain["cost"]

@@ -165,6 +165,7 @@ def charge_out(c: dict, tariff: dict, conn, book=None) -> dict:
         tariff, place = book.tariff_at(c.get("started_at")), book.place_at(place, c.get("started_at"))
     cc = costs.charge_cost(c, tariff, place)
     c["cost"], c["cost_basis"], c["place_kind_resolved"] = cc["amount"], cc["basis"], cc["kind"]
+    c["cost_parts"] = cc.get("parts")  # energy per price when cheaper home times applied (offpeak.py), else None
     c["electric_price"], c["electric_price_from"] = _price_used(c, tariff, place, cc["basis"], book)
     c["place"] = {"id": place["id"], "name": place["name"], "kind": place["kind"]} if place else None
     if tariff.get("evcc") is None:  # evcc module off: no solar figures, even stale ones

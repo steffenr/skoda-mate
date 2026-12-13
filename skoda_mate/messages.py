@@ -121,6 +121,9 @@ OFFPEAK_WINDOW = Template("Each time window needs at least one day, a start, an 
                           "per kWh (at most 7 windows).")
 OFFPEAK_OVERLAP = Template("Two time windows overlap. Every moment of the week can have only one price.")
 OFFPEAK_TIME_ZONE = Template("Unknown time zone '{name}'.")
+OFFPEAK_NO_POINT = Template("No such change of the cheaper times.")
+OFFPEAK_BEFORE_LATEST = Template("A newer change of the cheaper times already exists. Choose its date or a later one, "
+                                 "or delete that change in the price history first.")
 PLACE_PRICE_LAST_POINT = Template("The last price of a place cannot be deleted.")
 TARIFF_CURRENCY = Template("currency must be a short code such as EUR")
 TARIFF_HOME_RADIUS = Template("home radius must be 20-5000 m")

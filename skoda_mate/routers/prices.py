@@ -1,12 +1,12 @@
 """The price timeline: which electricity and fuel price applied when, and how to add, edit and remove a point."""
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import messages, pricing, recorder
+from .. import messages, offpeak, pricing, recorder
 from ..deps import ContextDep
 
 router = APIRouter()
@@ -77,7 +77,69 @@ def prices(ctx: ContextDep, vid: int | None = None):
     return {"currency": tariff["currency"],
             "current": {**{k: tariff[k] for k in pricing.ELECTRIC_KINDS},
                         "fuel": recorder.fuel_price(ctx.conn, vid) if vid is not None else None},
-            "history": list(reversed(rows))}  # newest first for the table
+            "history": list(reversed(rows)),  # newest first for the table
+            "offpeak": _offpeak(ctx)}
+
+
+def _offpeak(ctx) -> dict:
+    """The cheaper home times in effect now and every change of them, newest first."""
+    return {"current": pricing.offpeak_at(ctx.conn), "history": list(reversed(pricing.offpeak_history(ctx.conn)))}
+
+
+class OffpeakBody(BaseModel):
+    config: dict | None = None  # {tz, windows: [{days, from, to, price}]}; None or no windows: none from valid_from on
+    # default now; a plain day (YYYY-MM-DD) means its midnight in the windows' zone (when turning them off, in the zone
+    # of the times in effect), not in the browser's
+    valid_from: str | None = None
+
+
+def _offpeak_from(day_or_instant: str | None, config: dict | None, conn) -> str:
+    raw = day_or_instant
+    if raw and len(raw) == 10:
+        try:
+            tz = offpeak.zone(((config or pricing.offpeak_at(conn)) or {}).get("tz") or "UTC")
+            raw = datetime.combine(date.fromisoformat(raw), time(), tz).isoformat()
+        except ValueError:
+            raise messages.UserError(400, messages.PRICE_DATE) from None
+    return checked_date(raw)
+
+
+@router.put("/api/prices/offpeak")
+def set_offpeak(body: OffpeakBody, ctx: ContextDep):
+    try:
+        config = offpeak.clean(body.config)
+    except (ValueError, TypeError) as e:
+        raise messages.UserError(400, e) from e
+    at = _offpeak_from(body.valid_from, config, ctx.conn)
+    points = pricing.offpeak_history(ctx.conn)
+    newest = points[-1] if points else None
+    # The newest change's own day edits that change, even when its midnight moves with a corrected time zone: going
+    # east it would lie before the change and be refused, going west it would leave the old zone in effect for hours.
+    if newest and body.valid_from and len(body.valid_from) == 10 and _day_of(newest, points) == body.valid_from:
+        pricing.set_offpeak(ctx.conn, config, at, replace=newest["id"])
+        return _offpeak(ctx)
+    # The form edits the times from now on: a point before a newer one would be hidden by it at once, so the save
+    # would look as if it did nothing. Backdating stays possible up to the newest change (or by deleting it first).
+    if newest and at < newest["valid_from"]:
+        raise messages.UserError(400, messages.OFFPEAK_BEFORE_LATEST)
+    pricing.set_offpeak(ctx.conn, config, at)
+    return _offpeak(ctx)
+
+
+def _day_of(point: dict, points: list[dict]) -> str | None:
+    """The day a point was saved for: its instant in the zone of its windows (an "off" point: of the times it ended)."""
+    tz = next((p["config"].get("tz") for p in reversed(points[:points.index(point) + 1]) if p["config"]), None) or "UTC"
+    try:
+        return datetime.fromisoformat(point["valid_from"]).astimezone(offpeak.zone(tz)).date().isoformat()
+    except ValueError:
+        return None
+
+
+@router.delete("/api/prices/offpeak/{point_id}")
+def remove_offpeak(point_id: int, ctx: ContextDep):
+    if not pricing.delete_offpeak(ctx.conn, point_id):
+        raise messages.UserError(404, messages.OFFPEAK_NO_POINT)
+    return _offpeak(ctx)
 
 
 @router.post("/api/prices/history")
