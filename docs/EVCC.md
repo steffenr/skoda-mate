@@ -67,6 +67,11 @@ changing the charge mode or a SoC are refused ("Demo mode sends nothing over the
   With the feed-in tariff overridden in Mate, only the solar share is repriced: evcc's feed-in value out, Mate's in.
   evcc reports its feed-in tariff only as it is now, so that is the value taken out (none: evcc priced solar at 0).
 - A cost entered by hand always wins; evcc's metered price comes before a flat rate set on the home place (Places).
+- Cheaper home times set on the Charge prices page (a cheaper price at set times of the week) work with or without
+  evcc. evcc's price comes first wherever evcc delivered one, and it already follows evcc's own time-based or dynamic
+  tariff. Mate's times only price home charges evcc has no price for: a session without a price (no grid tariff set
+  up in evcc), a charge at a socket, or one before evcc was set up. They apply from the date they are saved with
+  (midnight in the windows' time zone), so charges before that date keep their price.
 - The charge-mode buttons on Overview and Control act on the wallbox your car is at, as evcc sees it. If it is at none
   of evcc's wallboxes, there are no buttons. With no car linked to an evcc vehicle Mate only controls evcc's single
   wallbox; with several there is no evcc control at all, as which one the car is at would be a guess.

@@ -13,7 +13,11 @@ It gives one live reading per request (20 requests/hour/car), **no history**. Th
   through `pricing.Book.place_at`; the `geofences` price columns are only the rate in effect now) or evcc's metered
   cost, then the
   `price_history` point in effect (newest `valid_from` at or before the event, one series per kind; before the first
-  point the first point is used), otherwise unknown, never zero.
+  point the first point is used), otherwise unknown, never zero. A charge priced at the home price can be split by
+  the cheaper home times in effect at its start (`offpeak_history`, `offpeak.py`, `cost_parts` on the charge, also
+  under a guessed place): only charges Mate watched start and end (not inferred or imported ones, not an
+  `end_estimated` end), and nothing applies before the first point. A new point may not lie before the newest one;
+  saving the newest one's own day edits it (also when a corrected time zone moves its midnight).
 - **Not available** (never offer, never fake): lock/unlock, honk, a real wake-up, route/speed traces, outside temperature,
   maintenance/warnings, battery health (only an *estimate*), push updates. `overview.unavailable` lists them with reasons.
   The header's *Wake up car* is a workaround and says so: command `wake_up` re-sends the car's own charge mode. Its
