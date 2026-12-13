@@ -342,6 +342,13 @@ a.card:hover { border-color: var(--control-line); }
 .pr-input { display: flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
 .pr-input input { width: 112px; text-align: right; font-size: 18px; font-weight: 600; color: var(--fg); }
 .pr-input input[readonly] { background: transparent; border-style: dashed; color: var(--muted); cursor: default; }  /* a value read from evcc */
+/* cheaper home price at set times: under the home row, its windows wrap on a phone */
+.pr-op { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.pr-op-win { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+.pr-op-win input[type="time"] { width: 120px; }
+label.field > span.pr-op-price { display: flex; align-items: center; gap: 6px; margin-bottom: 0; color: var(--muted); } .pr-op-price input { width: 110px; text-align: right; }
+.pr-op-day { border: 0; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.pr-op-day legend { padding: 0; float: left; width: 100%; } .pr-op-since { max-width: 220px; }
 /* evcc: which evcc vehicle is which car (Settings) */
 .ev-map-head, .ev-map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: center; }
 .ev-map-row { padding: 8px 0; border-top: 1px solid var(--line); }

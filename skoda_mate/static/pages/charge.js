@@ -5,7 +5,7 @@ import { asyncButton, banner, button, card, chip, empty, enableOnChange, field, 
 import { lineChart } from '../lib/charts.js';
 import { mapView } from '../lib/mapview.js';
 import * as f from '../lib/format.js';
-import { t } from '../i18n.js';
+import { t, N_ } from '../i18n.js';
 import { chargePlace, placeChip, typeChip } from './charges.js';
 
 export default async function charge(root, ctx) {
@@ -32,6 +32,10 @@ export default async function charge(root, ctx) {
     const basis = c.cost_basis;
     const kind = c.place_kind_resolved;
     let explain;
+    // Cheaper home times: the energy split by when it was charged, one line per price (also under a guessed place,
+    // whose amount is split the same way).
+    const partLines = () => (c.cost_parts || []).map((p) => h('div', null, t(p.offpeak ? N_('{kwh} at {price} per kWh in a cheaper time window') : N_('{kwh} at {price} per kWh at the home price'),
+      { kwh: f.kwh(p.kwh), price: f.money(p.price, ctx.currency, 3) })));
     if (basis === 'manual') explain = banner('info', t('Cost entered by you. It replaces the calculation.'));
     else if (basis === 'manual-price') explain = banner('info', t("Energy at the price you entered; a linked place's fee and minute price still apply."));
     else if (basis === 'evcc') {
@@ -39,9 +43,11 @@ export default async function charge(root, ctx) {
       explain = banner('info', t('Real price from evcc: {energy} metered at your wallbox, {solar} of it solar (priced at the feed-in tariff you give up), {price} per kWh.', {
         energy: f.kwh(c.evcc_kwh), solar: c.evcc_solar_pct != null ? f.pct(c.evcc_solar_pct) : '–', price: perKwh != null ? f.money(perKwh, ctx.currency, 3) : '–' }));
     }
-    else if (basis === 'tariff-guess') explain = banner('warn', t('Cost is a guess: the place is unknown, so the home price was used. Choose Home or Public, or tell Mate where home is.'));
+    else if (basis === 'tariff-guess') explain = banner('warn', t('Cost is a guess: the place is unknown, so the home price was used. Choose Home or Public, or tell Mate where home is.'), ...partLines());
     else if (basis === 'place') explain = banner('info', t('Cost uses the price of this place.'));
-    else if (basis === 'tariff') {
+    else if (basis === 'tariff' && c.cost_parts) {
+      explain = banner('info', t('Calculated by time of day: the delivered energy is split by when it was charged.'), ...partLines());
+    } else if (basis === 'tariff') {
       // The price that applied at the charge's start, never today's: a later price change must not rewrite this figure.
       const price = c.electric_price ?? (kind === 'home' ? ctx.overview?.tariff?.home_kwh : c.charge_type === 'DC' ? ctx.overview?.tariff?.public_dc_kwh : ctx.overview?.tariff?.public_ac_kwh);
       const which = kind === 'home' ? t('home price') : c.charge_type === 'DC' ? t('public DC price') : t('public AC price');
