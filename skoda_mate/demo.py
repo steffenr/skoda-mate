@@ -400,6 +400,11 @@ def seed(conn, days: int = 75, now: datetime | None = None, rng_seed: int = 7, v
     for kind, old in (("home_kwh", 0.32), ("public_ac_kwh", 0.58), ("public_dc_kwh", 0.82)):
         conn.execute("DELETE FROM price_history WHERE kind=? AND vehicle_id IS NULL AND valid_from=?", (kind, pricing.EPOCH))
         pricing.record(conn, kind, old, at=start.isoformat())
+    # Cheaper home times for the last three weeks (#94): the nightly charges since then (22:00 UTC, 23:00 in Berlin) are
+    # split at 23:30, the older ones keep the plain home price.
+    pricing.set_offpeak(conn, {"tz": "Europe/Berlin", "windows": [{"days": list(range(7)), "from": "23:30", "to": "06:00",
+                                                                     "price": 0.18}]},
+                        at=(now - timedelta(days=21)).replace(hour=0, minute=0, second=0, microsecond=0).isoformat())
 
     last: dict = {}  # the newest reading written: its time, its fields and the unrounded level behind its soc
     drain = random.Random(rng_seed + 1)  # its own stream, so trips and charges stay the same for a given seed
