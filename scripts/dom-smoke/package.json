@@ -4,6 +4,6 @@
   "type": "module",
   "description": "Headless smoke test for the dashboard (jsdom). Dev tool only.",
   "engines": { "node": ">=26" },
-  "dependencies": { "jsdom": "^31.0.1" },
-  "devDependencies": { "axe-core": "^4.10.2", "puppeteer-core": "^26.0.0" }
+  "dependencies": { "jsdom": "^31.2.0" },
+  "devDependencies": { "axe-core": "^4.10.2", "puppeteer-core": "^26.1.0" }
 }
