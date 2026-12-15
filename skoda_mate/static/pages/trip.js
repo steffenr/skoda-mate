@@ -7,6 +7,14 @@ import * as f from '../lib/format.js';
 import { t, tn } from '../i18n.js';
 import { approxChip, APPROX_TIP } from './trips.js';
 
+/** Where a trip's electricity price came from (#100), short for the cost card or as a sentence for the explanations. */
+function electricWhy(basis, short) {
+  if (basis === 'manual') return short ? t('At the price you entered') : t('Cost = energy × the price you entered for this trip.');
+  if (basis === 'home') return short ? t('Home price plus charging losses') : t('Cost = energy × your home price, plus charging losses: no charge with a known price came before this trip.');
+  if (basis === 'charges') return short ? t('What the energy in the battery cost') : t('Cost = energy × what a kWh in the battery cost: the charges before this trip, charging losses included.');
+  return null;
+}
+
 export default async function trip(root, ctx) {
   const id = +ctx.params[0];
   ctx.setTitle(`${t('Trip')} #${id}`);
@@ -73,7 +81,7 @@ export default async function trip(root, ctx) {
     card(null, stat(t('Cost'), x.cost != null ? f.money(x.cost, ctx.currency) : '–', { ic: 'coin',
       sub: x.cost_partial ? t('some prices missing')
         : x.electric_cost != null && x.fuel_cost != null ? `${t('Electric')} ${f.money(x.electric_cost, ctx.currency)} · ${t('Fuel')} ${f.money(x.fuel_cost, ctx.currency)}`
-          : x.cost != null && x.fuel_cost == null ? t('at home price') : null })),
+          : x.cost != null && x.fuel_cost == null ? electricWhy(x.price_basis?.electric, true) : null })),
     x.start_soc != null || x.end_soc != null ? card(null, stat(t('Battery start → end'), `${f.pct(x.start_soc)} → ${f.pct(x.end_soc)}`, { ic: 'battery' })) : null);
 
   // ---- map
@@ -116,18 +124,18 @@ export default async function trip(root, ctx) {
     why.push(cap ? banner('info', t('Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings' }, t('Set battery capacity')))
       : banner('info', p.has_fuel ? t('Fuel use is unknown because the tank size was not reported. Enter it in Settings to get fuel consumption and costs.') : t('Energy is unknown because the battery level was not reported at the start or end of this trip.')));
   } else {
-    if (x.energy_kwh != null) why.push(banner('info', x.energy_basis === 'mixed' ? t('Energy is estimated from the battery level and, for the fuel part, from the fuel level. It is not measured.') : t('Energy is estimated from the change in battery level and your battery capacity. It is not measured.'), ' ', t('Cost = energy × your home price per kWh.')));
+    if (x.energy_kwh != null) why.push(banner('info', x.energy_basis === 'mixed' ? t('Energy is estimated from the battery level and, for the fuel part, from the fuel level. It is not measured.') : t('Energy is estimated from the change in battery level and your battery capacity. It is not measured.'), ' ', electricWhy(x.price_basis?.electric, false)));
     if (x.fuel_l != null) why.push(banner('info', t('Fuel use is estimated from the fuel level and the tank size. It is not measured.'), ' ', t('Cost = fuel × your fuel price.')));
   }
   const whyCard = why.length ? card(t('About these numbers'), h('div', { class: 'stack' }, ...why), { ic: 'info' }) : null;
 
-  // ---- this trip's own price: a rate typed here wins over the price history for this drive only
+  // ---- this trip's own price: a rate typed here wins over the calculated price for this drive only
   const basis = x.price_basis || {};
   const priceHint = (kind, from) => {
     if (basis[kind] === 'manual') return t('Using the price you entered.');
-    if (basis[kind] === 'history' && from) return kind === 'fuel'
-      ? t('Using the fuel price that applied from {date}.', { date: f.date(from) })
-      : t('Using the home price that applied from {date}.', { date: f.date(from) });
+    if (kind === 'electric' && basis.electric === 'charges' && from) return t('What the energy in the battery cost after the charge of {date}.', { date: f.date(from) });
+    if (kind === 'electric' && basis.electric === 'home' && from) return t('Your home price from {date}, plus charging losses.', { date: f.date(from) });
+    if (kind === 'fuel' && basis.fuel === 'history' && from) return t('Using the fuel price that applied from {date}.', { date: f.date(from) });
     if (basis[kind] === 'none') return t('No price is known for this date.');
     return null;
   };
@@ -146,13 +154,13 @@ export default async function trip(root, ctx) {
     toast(t('Price saved'), 'good');
     trip(root, ctx);
   }, { kind: 'primary', ic: 'check' });
-  const useDated = asyncButton(t('Use the price of the date'), async () => {
+  const useDated = asyncButton(t('Use the calculated price'), async () => {
     await ctx.api.put(`/api/trips/${id}/price`, { clear: true });
     toast(t('Price saved'), 'good');
     trip(root, ctx);
   }, { ic: 'refresh', size: 'sm' });
   const priceCard = eIn || fIn ? card(t('Price override for this trip'), h('div', { class: 'stack' },
-    eIn ? field(t('Home price per kWh'), eIn, priceHint('electric', x.electric_price_from)) : null,
+    eIn ? field(t('Price per kWh'), eIn, priceHint('electric', x.electric_price_from)) : null,
     fIn ? field(t('Fuel price per {unit}', { unit: fuelUnit }), fIn, priceHint('fuel', x.fuel_price_from)) : null,
     h('div', { class: 'row tight' }, savePrice, basis.electric === 'manual' || basis.fuel === 'manual' ? useDated : null)),
   { ic: 'coin', actions: h('a', { class: 'btn sm', href: '#/prices' }, t('Price history')) }) : null;

@@ -66,7 +66,7 @@ export default async function trips(root, ctx) {
     try {
       const r = await ctx.api.get(`/api/vehicles/${ctx.vid}/trips?${p}`);
       if (my !== seq) return;
-      S.items = r.items; S.total = r.total;
+      S.items = r.items; S.total = r.total; S.charged = r.charged_cost;
     } catch (e) { if (my !== seq) return; S.error = e.message || String(e); }
     S.loaded = true; S.shown = PAGE;
     paintBody();
@@ -112,8 +112,17 @@ export default async function trips(root, ctx) {
       cons != null ? card(null, stat(t('Average consumption'), f.num(f.getUnits() === 'mi' ? cons / 0.621371 : cons, 1), { unit: f.consUnit(), ic: 'gauge' })) : null,
       fCons != null ? card(null, stat(t('Average fuel use'), f.num(f.per100(fCons), 1), { unit: f.fuelConsUnit(ctx.overview?.profile?.fuel_unit), ic: 'fuel' })) : null,
       withE.length || withF.length ? card(null, stat(t('Total cost'), f.money(sum(items, 'cost'), ctx.currency), { ic: 'coin',
-        sub: withE.length && withF.length ? t('Costs are estimated at your home tariff and fuel price.')
-          : withF.length ? t('Cost = fuel × your fuel price.') : t('Costs use your prices from Charge prices; charges away from your home position count as public.') })) : null);
+        sub: costNote(items) })) : null);
+  }
+
+  // What the trips total is, and how it relates to the Charges page (#100): trips cost what the energy in the battery
+  // cost, so their total is not the charged total. Compared only for the same days and every trip of them.
+  function costNote(items) {
+    const withE = items.some((x) => x.energy_kwh != null && x.distance_km > 0), withF = items.some((x) => x.fuel_l != null && x.distance_km > 0);
+    const what = withE && withF ? t('Electricity costs what the energy in the battery cost, fuel your fuel price.')
+      : withF ? t('Cost = fuel × your fuel price.') : t('Each trip costs what the energy in the battery cost: your charges before it, charging losses included.');
+    const comparable = withE && S.charged != null && !S.q && !S.min && S.total === items.length;
+    return comparable ? h('span', null, what, ' ', t('Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.', { cost: f.money(S.charged, ctx.currency) })) : what;
   }
 
   const row = (x) => h('a', { class: ['a-row', x.approx ? 'approx' : ''], href: `#/trips/${x.id}` },
