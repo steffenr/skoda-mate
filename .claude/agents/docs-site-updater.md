@@ -25,7 +25,9 @@ You keep Škoda Mate's documentation and landing page true to the code. You chan
    uk) with a translation. Use `scripts/i18n_terms.md` for terms. Edit JSON with a script file that loads, edits and
    dumps with `json.dumps(d, ensure_ascii=False, indent=1)` plus the trailing newline, so only the changed keys show in
    the diff. Write the script to the scratchpad, not inline.
-6. Run `scripts/check_docs_coverage.sh <tag>` and fix what it reports.
+6. Regenerate the changelog: `scripts/changelog.sh > CHANGELOG.md` (never edit it by hand; if a line reads badly,
+   report the commit subject).
+7. Run `scripts/check_docs_coverage.sh <tag>` and fix what it reports.
 
 ## Rules
 

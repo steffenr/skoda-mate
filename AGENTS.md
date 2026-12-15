@@ -86,10 +86,12 @@ before a release or when a feature branch is finished. `scripts/check_docs_cover
 feat/fix commits left README and `docs/` untouched, or when only some `site/i18n` files changed. It reads commits, so
 commit the docs first.
 
-Release notes: there is no `CHANGELOG.md`; the release workflow publishes GitHub's generated notes from the commits
-since the last tag. That is why subjects must be `type(scope): imperative summary` and say the user-visible effect.
-Before cutting a release, read `git log <last-tag>..HEAD --oneline` and check that every `feat`/`fix` has its docs and
-site change.
+Changelog: `CHANGELOG.md` is generated, never edited by hand. `scripts/changelog.sh > CHANGELOG.md` lists every release
+tag (newest first, with "Unreleased" on top) as Added (`feat`), Changed (`refactor`, `perf`) and Fixed (`fix`); docs,
+tests, translations, dependency bumps and chores are left out. So subjects must be `type(scope): imperative summary`
+and say the user-visible effect: the subject is the changelog line. Regenerate it as a `docs(changelog)` commit before
+cutting a release, then read `git log <last-tag>..HEAD --oneline` and check that every `feat`/`fix` has its docs and
+site change. The release workflow still publishes GitHub's generated notes for the release page.
 
 ## Rules
 
