@@ -26,7 +26,7 @@ def efficiency(conn, vid: int) -> float:
     return recorder.measured_efficiency(conn, vid) or recorder.DEFAULT_EFFICIENCY
 
 
-def _soc_points(conn, vid: int) -> list[tuple[str, float]]:
+def soc_points(conn, vid: int) -> list[tuple[str, float]]:
     """Every known battery level with its time, oldest first: trip starts and ends, charge ends."""
     pts: list[tuple[str, float]] = []
     for r in conn.execute("SELECT started_at, ended_at, start_soc, end_soc FROM trips WHERE vehicle_id=?", (vid,)):
@@ -41,7 +41,7 @@ def _soc_points(conn, vid: int) -> list[tuple[str, float]]:
     return pts
 
 
-def _level_before(pts: list[tuple[str, float]], at: str) -> float | None:
+def level_before(pts: list[tuple[str, float]], at: str) -> float | None:
     i = bisect_right(pts, (at, float("inf")))
     return pts[i - 1][1] if i else None
 
@@ -52,7 +52,7 @@ def steps(conn, vid: int, book) -> list[dict]:
     eff = efficiency(conn, vid)
     has_fuel = profile.load(conn, vid).has_fuel
     by_id = {p["id"]: p for p in places.list_places(conn)}
-    pts = _soc_points(conn, vid)
+    pts = soc_points(conn, vid)
     events: list[tuple[str, int, dict]] = []
     for r in conn.execute("SELECT * FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL", (vid,)):
         events.append((r["ended_at"], 0, dict(r)))
@@ -76,7 +76,7 @@ def steps(conn, vid: int, book) -> list[dict]:
         start_at = row["started_at"]
         place = book.place_at(by_id.get(row.get("geofence_id")), start_at)
         cost = costs.charge_cost(row, book.tariff_at(start_at), place)["amount"]
-        start = row["start_soc"] if row["start_soc"] is not None else _level_before(pts, start_at)
+        start = row["start_soc"] if row["start_soc"] is not None else level_before(pts, start_at)
         gained = _gained(conn, row, capacity, eff)
         battery = row["energy_battery_kwh"] or (gained * capacity / 100 if gained and capacity else None) \
             or ((row["energy_kwh"] or 0) * eff) or None

@@ -312,3 +312,13 @@ def test_the_second_demo_car_has_no_render_url():
     with client_for(create_app(cfg, schema.connect(":memory:"))) as c:
         second = c.get("/api/vehicles/2/overview").json()["sections"]["info"]
     assert second["render_url"] is None
+
+
+def test_the_demo_trips_page_balances_what_was_charged():
+    """#99: the Trips total explains itself against the charges; the demo has levels, prices and a capacity for it."""
+    with demo_client() as c:
+        vid = c.get("/api/vehicles").json()[0]["id"]
+        b = c.get(f"/api/vehicles/{vid}/trips?limit=500").json()["balance"]
+    assert b is not None and set(b) == {"charged", "trips", "parked", "battery", "rest"}
+    assert abs(b["charged"] - b["trips"] - b["parked"] - b["battery"] - b["rest"]) < 0.02
+    assert b["trips"] > 0 and abs(b["rest"]) < b["charged"]  # the rest is the exception, not the bulk

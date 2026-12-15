@@ -180,3 +180,32 @@ def test_steps_are_empty_without_charges(conn):
     vid = _vid(conn)
     assert blend.steps(conn, vid, pricing.Book(conn, costs.load_tariff(conn))) == []
     assert blend.price_at([], "2027-01-01T00:00:00+00:00") is None
+
+
+def _balance(conn, vid, frm=None, to=None):
+    from skoda_mate import balance
+
+    tariff = costs.load_tariff(conn)
+    book = pricing.Book(conn, tariff)
+    return balance.balance(conn, vid, book, tariff, frm, to, "2027-02-01T00:00:00+00:00", 10.0)
+
+
+def test_the_money_adds_up_charged_equals_trips_plus_what_is_left_in_the_battery(conn):
+    vid = _vid(conn)
+    charge(conn, vid, "2027-01-01T10:00:00+00:00", "2027-01-01T11:00:00+00:00", 0, 100, 10.0)  # 50 kWh at 0.20
+    trip(conn, vid, "2027-01-02T08:00:00+00:00", "2027-01-02T09:00:00+00:00", 100, 60)  # 20 kWh = 4.00
+    assert _balance(conn, vid) == {"charged": 10.0, "trips": 4.0, "parked": 0.0, "battery": 6.0, "rest": 0.0}
+
+
+def test_a_rise_no_charge_explains_ends_up_in_the_rest(conn):
+    vid = _vid(conn)
+    charge(conn, vid, "2027-01-01T10:00:00+00:00", "2027-01-01T11:00:00+00:00", 0, 100, 10.0)
+    trip(conn, vid, "2027-01-02T08:00:00+00:00", "2027-01-02T09:00:00+00:00", 100, 60)
+    trip(conn, vid, "2027-01-03T08:00:00+00:00", "2027-01-03T09:00:00+00:00", 90, 50)  # 30 points nobody charged
+    b = _balance(conn, vid)
+    assert (b["trips"], b["battery"], b["rest"]) == (8.0, 5.0, -3.0)  # used 8.00, 30 points = 3.00 were never paid for
+
+
+def test_the_balance_is_empty_without_a_known_battery_level_or_cost(conn):
+    vid = _vid(conn)
+    assert _balance(conn, vid) is None

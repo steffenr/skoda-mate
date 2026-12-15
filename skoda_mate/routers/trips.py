@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import importer, merge, messages, pricing
+from .. import balance, importer, merge, messages, pricing
 from ..deps import ContextDep
 from ..presenters import charge_out, local_bound, rows, trip_out, vehicle
 
@@ -65,8 +65,10 @@ def trips(vid: int, ctx: ContextDep, frm: str | None = Query(None, alias="from")
         cargs.append(local_bound(to, tz_offset, end=True))
     charged = [charge_out(c, tariff, ctx.conn, book=book)["cost"]
                for c in rows(ctx.conn.execute(f"SELECT * FROM charges WHERE {' AND '.join(cw)}", cargs))]
-    return {"total": total, "items": [trip_out(t, tariff, book=book) for t in items],
-            "charged_cost": round(sum(c for c in charged if c is not None), 2) if charged else None}
+    charged_cost = round(sum(c for c in charged if c is not None), 2) if charged else None
+    return {"total": total, "items": [trip_out(t, tariff, book=book) for t in items], "charged_cost": charged_cost,
+            "balance": balance.balance(ctx.conn, vid, book, tariff, local_bound(frm, tz_offset),
+                                       local_bound(to, tz_offset, end=True), ctx.now_iso(), charged_cost)}
 
 
 @router.get("/api/vehicles/{vid}/trips/{tid}")
