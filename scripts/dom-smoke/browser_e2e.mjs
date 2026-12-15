@@ -1034,6 +1034,13 @@ check('the Trips total says what it is and what the charges of the same days cos
   /Each trip costs what the energy in the battery cost/.test(tripsNote.text) && /Charged on these days: /.test(tripsNote.text) && /Not explained: /.test(tripsNote.text)
     && !/charges away from your home position count as public/.test(tripsNote.text) && tripsNote.sw <= tripsNote.iw,
   `scrollWidth=${tripsNote.sw}/${tripsNote.iw} ${tripsNote.text.slice(0, 300)}`);
+// A date that does not exist (31.11.) is an empty field to the browser: the filter must say so, not drop silently (#99)
+await op360.evaluate(() => document.querySelector('#main input[type=date]').focus());
+await op360.keyboard.type('11312026');
+await op360.evaluate(() => document.activeElement.blur());
+const badDate = await op360.evaluate(() => { const i = document.querySelector('#main input[type=date]'); return { bad: i.validity.badInput, msg: i.validationMessage, aria: i.getAttribute('aria-invalid'), value: i.value }; });
+check('a date that does not exist (31.11.) is flagged on the Trips filter instead of silently ignored',
+  badDate.bad && badDate.msg === 'This date does not exist.' && badDate.aria === 'true' && badDate.value === '', JSON.stringify(badDate));
 await op360.close();
 
 // ---------------------------------------------------------------- 4. a place's own rate explains a charge's cost
