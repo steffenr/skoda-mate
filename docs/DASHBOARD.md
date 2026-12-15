@@ -28,7 +28,12 @@ It gives one live reading per request (20 requests/hour/car), **no history**. Th
   price of that date ÷ the charging efficiency (`"home"`, measured else 0.90). A trip's own price (`"manual"`) and an
   explicit total still win; fuel is unchanged. Computed on read in `pricing.Book.battery`, so the trips list and detail,
   the overview, the trip CSV, Home Assistant's `last_trip_cost` and parked loss agree, and a corrected charge changes
-  the trips after it. `GET …/trips` also returns `charged_cost`: what the charges of the same days cost.
+  the trips after it. `GET …/trips` also returns `charged_cost`: what the charges of the same days cost, and `balance` (`balance.py`):
+  `charged = trips + parked + change in the battery's value + rest`, where the battery's value is its level × capacity ×
+  the price of its energy. `rest` is what no known charge paid for (a rise Mate did not see, a charge without a cost,
+  rounding of the level). The Trips page shows it when all trips of the chosen days are listed. Charges are inferred
+  over the whole history at start and after an import (`recorder.INFER_BACKFILL_DAYS`), and a charge that only starts
+  where a rise ends (a public charge read off the next trip) does not explain that rise.
 - **Not available** (never offer, never fake): lock/unlock, honk, a real wake-up, route/speed traces, outside temperature,
   maintenance/warnings, battery health (only an *estimate*), push updates. `overview.unavailable` lists them with reasons.
   The header's *Wake up car* is a workaround and says so: command `wake_up` re-sends the car's own charge mode. Its
