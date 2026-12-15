@@ -153,6 +153,21 @@ export default async function prices(root, ctx) {
     h('label', { class: 'b-check', style: { marginTop: '6px' } }, feedinCheck, h('span', { class: 'small' }, t('Override feed-in tariff'))), feedinWarn);
   feedinRow.hidden = !evccOn(E);  // part of the evcc module: only while evcc is set up (Settings)
 
+  // ---- evcc's grid price (evcc module): read-only, display only. evcc prices what it metered at the price of the time
+  // the charge ran; the fixed home price above is only for the home charges it did not meter. No link to evcc: Mate
+  // only knows an address it can reach itself, which the browser may not (a Docker-internal host name).
+  const gridKwh = E?.status?.grid_kwh;
+  const gridRow = h('div', { class: 'pr-row info', 'data-evcc-grid': '' },
+    h('div', { class: 'pr-ic' }, icon('bolt', { size: 22 })),
+    h('div', { class: 'pr-text' }, h('strong', null, t('Grid price in evcc')),
+      h('div', { class: 'small muted' }, t('Set in evcc. Home charges evcc metered use the price of the time they ran, not this one.'))),
+    h('div', { class: 'pr-input' }, gridKwh != null
+      ? [h('span', { class: 'pr-value' }, f.money(gridKwh, String(d.currency).trim().toUpperCase() || 'EUR', 3)), h('span', { class: 'pr-unit' }, t('/ kWh now'))]
+      : h('span', { class: 'small' }, t('No grid price from evcc'))));
+  gridRow.hidden = !evccOn(E);
+  const homeRow = priceRow(ROWS[0]);
+  if (evccOn(E)) homeRow.querySelector('.pr-text').append(h('div', { class: 'small', role: 'note' }, t('Used for home charges evcc did not meter (a socket, charges before evcc).')));
+
   // ---- cheaper home price at set times (offpeak.py): one window every day, or one per weekday. Saved as one change
   // with its date, like a price; charges before that date keep their price.
   const opBox = h('div', { class: 'pr-op' });
@@ -162,7 +177,7 @@ export default async function prices(root, ctx) {
   function drawOp(focusKey) {
     const parts = [h('label', { class: 'b-check' }, opCheck('on', op.on, (v) => { op.on = v; }), h('strong', null, t('Cheaper price at certain times')))];
     // evcc prices the charges it meters itself (time-based tariffs included); these times are only the fallback
-    if (evccOn(E)) parts.push(h('div', { class: 'tiny muted', role: 'note' }, t('With evcc set up, charges it priced keep evcc’s price, which follows its own time-based tariff. These times apply only to home charges evcc has no price for, such as at a socket.')));
+    if (evccOn(E)) parts.push(h('div', { class: 'tiny muted', role: 'note' }, t('With evcc set up, its price wins for the charges it metered, and it follows evcc’s own time-based or dynamic tariff: set a night rate in evcc, not here. These times apply only to home charges evcc has no price for, such as at a socket.')));
     // a change dated ahead: the form shows it, and until its day the times before it stay in effect
     if (pendingOp) parts.push(h('div', { class: 'tiny muted', role: 'note' }, t('This is a change from {date}. Until then the times before it stay in effect.', { date: f.date(`${opMin}T12:00:00`) })));
     if (op.on) {
@@ -202,7 +217,7 @@ export default async function prices(root, ctx) {
   }
   const pricesCard = card(t('Prices per kWh'), h('div', { class: 'stack' },
     h('div', { class: 'pr-currency' }, field(t('Currency'), els.currency)),
-    h('div', { class: 'pr-rows' }, priceRow(ROWS[0]), opBox, feedinRow, ...ROWS.slice(1).map(priceRow))), { ic: 'coin' });
+    h('div', { class: 'pr-rows' }, homeRow, opBox, gridRow, feedinRow, ...ROWS.slice(1).map(priceRow))), { ic: 'coin' });
 
   // A car that burns fuel needs one price per litre/kilogram, not a wallbox tariff. A PHEV needs both cards.
   const fuelRow = hasFuel ? (() => {
