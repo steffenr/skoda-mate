@@ -1007,6 +1007,33 @@ const opForm = await op360.evaluate(() => {
 });
 check('the prices page shows the cheaper home times and fits 360 px',
   opForm.on && opForm.times.join() === '23:30,06:00' && opForm.zone === 'Europe/Berlin' && opForm.sw <= opForm.iw, JSON.stringify(opForm));
+
+// Trip costs (#100): a demo trip after its charges costs what the energy in the battery cost; the detail says so and
+// names the charge, and the Trips page relates its total to the charges of the same days. Both fit 360 px.
+const blendTrip = await d.evaluate(async () => {
+  const list = await fetch('/api/vehicles/1/trips?limit=50').then((r) => r.json());
+  const x = (list.items || []).find((t) => t.price_basis?.electric === 'charges' && t.electric_cost != null && t.fuel_cost == null);
+  return x ? { id: x.id, cost: x.cost, price: x.electric_price, kwh: x.energy_kwh } : null;
+});
+if (blendTrip) {
+  await op360.goto(`${BASE}/#/trips/${blendTrip.id}`, { waitUntil: 'networkidle0' });
+  await sleep(1000);
+  const bt = await op360.evaluate(() => ({ text: document.getElementById('main').innerText, sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+  check('a trip after priced charges explains its price from the battery and fits 360 px',
+    /What the energy in the battery cost/.test(bt.text) && /charges before this trip, charging losses included/.test(bt.text)
+      && /after the charge of/.test(bt.text) && !/home price per kWh|at home price/i.test(bt.text)
+      && Math.abs(blendTrip.kwh * blendTrip.price - blendTrip.cost) < 0.011 && bt.sw <= bt.iw,
+    `id=${blendTrip.id} ${JSON.stringify(blendTrip)} scrollWidth=${bt.sw}/${bt.iw}`);
+} else {
+  check('a trip after priced charges explains its price from the battery and fits 360 px', false, 'no trip priced from charges in the demo');
+}
+await op360.goto(`${BASE}/?e2e=${Date.now()}#/trips?view=month`, { waitUntil: 'networkidle0' });
+await sleep(1200);
+const tripsNote = await op360.evaluate(() => ({ text: document.getElementById('main').innerText, sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+check('the Trips total says what it is and what the charges of the same days cost, and fits 360 px',
+  /Each trip costs what the energy in the battery cost/.test(tripsNote.text) && /Charged on these days: /.test(tripsNote.text)
+    && !/charges away from your home position count as public/.test(tripsNote.text) && tripsNote.sw <= tripsNote.iw,
+  `scrollWidth=${tripsNote.sw}/${tripsNote.iw} ${tripsNote.text.slice(0, 300)}`);
 await op360.close();
 
 // ---------------------------------------------------------------- 4. a place's own rate explains a charge's cost
