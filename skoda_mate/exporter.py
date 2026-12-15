@@ -168,8 +168,9 @@ def trip_csv(conn, vid: int, tz_name: str = "UTC") -> str:
         t = dict(row)
         t_tariff, fuel_price, _ = book.trip(vid, t)  # each trip at its own date, like the dashboard
         c = trip_cost(t, t_tariff, fuel_price)  # the dashboard's figure, not only an imported one
-        t.update(cost=c["cost"], electric_cost=c["electric_cost"], fuel_cost=c["fuel_cost"],
-                 electric_price=t_tariff.get("home_kwh") if c["electric_cost"] is not None else None,
+        # the price of the energy in the battery (blend.py), rounded like the trip API's `electric_price`
+        e_price = round(t_tariff["home_kwh"], 4) if c["electric_cost"] is not None and t_tariff.get("home_kwh") is not None else None
+        t.update(cost=c["cost"], electric_cost=c["electric_cost"], fuel_cost=c["fuel_cost"], electric_price=e_price,
                  fuel_price=fuel_price if c["fuel_cost"] is not None else None)
         w.writerow(_phev_row(t, tz, currency) if phev else _app_row(t, tz))
     return buf.getvalue()

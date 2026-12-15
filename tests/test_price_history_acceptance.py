@@ -30,8 +30,9 @@ def test_upgrading_and_then_changing_prices_leaves_every_existing_figure_as_it_w
     vid = _seed_events(conn)
     # Before the upgrade: no timeline, so every figure comes from the flat current prices, as the old code did.
     assert pricing.Book(conn, {"home_kwh": 0.27}).effective("home_kwh")[1] == "current"
-    trip_cost = round(10 * 0.27, 2) + round(3 * 1.70, 2)
-    before = (trip_cost, 2.7, 5.1, 5.4)  # charge: 20 kWh at the home price (no home set: priced as a guess at home)
+    # #100: the trip's electricity is the home price plus charging losses (no priced charge before it, default 0.90).
+    trip_cost = round(10 * 0.27 / 0.9, 2) + round(3 * 1.70, 2)
+    before = (trip_cost, 3.0, 5.1, 5.4)  # charge: 20 kWh at the home price (no home set: priced as a guess at home)
     conn.close()
 
     app, conn = make_app(db_path=db)  # the upgrade: start-up seeds the timeline at 1970

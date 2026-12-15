@@ -76,9 +76,10 @@ def test_book_prices_a_trip_at_its_start(conn):
     book = pricing.Book(conn, {**costs.DEFAULT_TARIFF, "home_kwh": 0.42})
     t = {"vehicle_id": vid, "started_at": "2026-05-31T22:00:00Z", "energy_kwh": 10.0, "fuel_l": 2.0}
     tariff, fuel, basis = book.trip(vid, t)
-    assert (tariff["home_kwh"], fuel) == (0.30, 1.80)
-    assert basis == {"electric": "history", "fuel": "history"}
-    assert costs.trip_cost(t, tariff, fuel) == {"electric_cost": 3.0, "fuel_cost": 3.6, "cost": 6.6, "cost_partial": False}
+    # no priced charge yet: the home price of the trip's date, plus the default charging losses (blend.py)
+    assert (tariff["home_kwh"], fuel) == (pytest.approx(0.30 / 0.9), 1.80)
+    assert basis == {"electric": "home", "fuel": "history"}
+    assert costs.trip_cost(t, tariff, fuel) == {"electric_cost": 3.33, "fuel_cost": 3.6, "cost": 6.93, "cost_partial": False}
 
 
 def test_book_prefers_a_manual_trip_price_for_its_own_kind(conn):
@@ -177,7 +178,8 @@ def test_trip_out_reports_the_price_it_used_and_its_basis(conn):
     t = {"id": 1, "vehicle_id": vid, "started_at": "2026-02-01T10:00:00+00:00", "ended_at": "2026-02-01T11:00:00+00:00",
          "energy_kwh": 10.0, "cost": None, "route_json": None, "merged_json": None, "fuel_l": None, "distance_km": 50.0}
     out = presenters.trip_out(t, book.tariff, book=book)
-    assert (out["electric_price"], out["cost"], out["price_basis"]) == (0.30, 3.0, {"electric": "history", "fuel": "none"})
+    assert (out["electric_price"], out["cost"], out["price_basis"]) == (0.3333, 3.33, {"electric": "home", "fuel": "none"})
+    assert out["electric_price_from"] == "2026-01-01T00:00:00+00:00"
 
 
 def test_trip_out_still_works_without_a_book():

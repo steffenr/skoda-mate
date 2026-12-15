@@ -87,7 +87,7 @@ def test_trips_listing_filters_costs_and_detail():
     assert r["total"] == 2 and r["items"][0]["started_at"].startswith("2027-03-05")  # newest first
     t = r["items"][0]
     assert t["distance_km"] == 40 and t["start_place"] == "Home" and t["end_place"] == "Work" and t["approx"] == 0
-    assert t["cost"] == round(t["energy_kwh"] * 0.30, 2) and "route_json" not in t
+    assert t["cost"] == round(t["energy_kwh"] * 0.30 / 0.9, 2) and "route_json" not in t  # home price + losses (#100)
     assert c.get(f"/api/vehicles/{vid}/trips?from=2027-03-01").json()["total"] == 1
     assert c.get(f"/api/vehicles/{vid}/trips?q=work").json()["total"] == 2 and c.get(f"/api/vehicles/{vid}/trips?q=zzz").json()["total"] == 0
     assert c.get(f"/api/vehicles/{vid}/trips?min_km=100").json()["total"] == 0
@@ -717,7 +717,7 @@ def test_a_price_change_leaves_an_old_trip_alone():
     tid = add_trip(conn, vid, started_at="2026-01-10T08:00:00+00:00", energy_kwh=10.0)
     c.put("/api/settings", json={"tariff": {"home_kwh": 0.60}})
     t = c.get(f"/api/vehicles/{vid}/trips/{tid}").json()
-    assert (t["cost"], t["electric_price"]) == (3.0, 0.30)
+    assert (t["cost"], t["electric_price"]) == (3.33, 0.3333)  # the home price of its date, plus charging losses (#100)
 
 
 def test_a_price_change_leaves_an_old_charge_alone_and_prices_a_new_one():
@@ -750,7 +750,7 @@ def test_a_trip_prices_one_drive_without_touching_others():
     assert (after["electric_price"], after["price_basis"]["electric"]) == (0.20, "manual")
     assert after["cost"] == round(before["energy_kwh"] * 0.20, 2)
     assert c.put(f"/api/trips/{tid}/price", json={"clear": True}).json() == {"ok": True}
-    assert c.get(f"/api/vehicles/{vid}/trips/{tid}").json()["price_basis"]["electric"] == "history"
+    assert c.get(f"/api/vehicles/{vid}/trips/{tid}").json()["price_basis"]["electric"] == "home"
 
 
 

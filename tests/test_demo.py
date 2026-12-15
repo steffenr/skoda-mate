@@ -73,7 +73,7 @@ def test_the_demo_shows_a_price_history():
         assert len([p for p in history if p["kind"] == "home_kwh"]) >= 2
         assert all(p["valid_from"] > "2000" for p in history)  # the demo has no 1970 seed row on show
         trip = c.get(f"/api/vehicles/{vid}/trips?limit=1").json()["items"][0]
-        assert trip["price_basis"]["electric"] == "history"
+        assert trip["price_basis"]["electric"] == "charges"  # the demo's charges price the energy in the battery
 
 
 def test_demo_three_cars_cover_bev_phev_and_diesel():

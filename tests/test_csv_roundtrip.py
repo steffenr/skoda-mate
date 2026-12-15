@@ -148,8 +148,9 @@ def test_an_explicit_total_is_exported_with_its_energy_split():
     add_trip(conn, vid, started_at="2026-11-29T09:00:00+00:00", ended_at="2026-11-29T10:00:00+00:00",
              distance_km=100.0, energy_kwh=10.0, fuel_l=2.0, cost=4.0)
     row = next(csv.DictReader(io.StringIO(exporter.trip_csv(conn, vid, "Europe/Berlin"))))
-    assert (row["Total cost"], row["Electricity cost"], row["Fuel cost"]) == ("4", "1.82", "2.18")
-    assert (row["Electricity price per kWh"], row["Fuel price per litre"]) == ("0.3", "1.8")
+    # the electricity is the home price plus charging losses (#100): 10 kWh × 0.30 / 0.9 = 3.33 against 3.60 of fuel
+    assert (row["Total cost"], row["Electricity cost"], row["Fuel cost"]) == ("4", "1.92", "2.08")
+    assert (row["Electricity price per kWh"], row["Fuel price per litre"]) == ("0.3333", "1.8")
 
 
 def test_phev_csv_round_trip_keeps_fuel_and_basis():

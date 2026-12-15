@@ -103,6 +103,7 @@ class Book:
         self._rows: dict[tuple[str, int | None], list[dict]] = {}
         self._places: dict[int, list[dict]] = {}
         self._offpeak: list[dict] | None = None
+        self._blend: dict[int, tuple[list[dict], float]] = {}
 
     def _series(self, kind: str, vehicle_id: int | None) -> list[dict]:
         key = (kind, vehicle_id)
@@ -156,17 +157,37 @@ class Book:
     def fuel_at(self, vid: int, at: str | None) -> float | None:
         return self.effective("fuel", at, vehicle_id=vid)[0]
 
+    def battery(self, vid: int, at: str | None) -> tuple[float | None, dict]:
+        """What one kWh in the car's battery cost at `at` (blend.py) and where that came from:
+        {"electric": "charges", "charge_at": …} after a priced charge, else the home price of `at` plus charging losses
+        ({"electric": "home"}), else {"electric": "none"}."""
+        from . import blend  # costs imports this module, and blend needs costs
+
+        if vid not in self._blend:
+            self._blend[vid] = (blend.steps(self.conn, vid, self), blend.efficiency(self.conn, vid))
+        series, eff = self._blend[vid]
+        step = blend.price_at(series, at)
+        if step is not None:
+            return step["price"], {"electric": "charges", "charge_at": step["charge_at"]}
+        home = self.effective("home_kwh", at)[0]
+        if home is None:
+            return None, {"electric": "none"}
+        return home / eff, {"electric": "home"}
+
     def trip(self, vid: int, trip: dict) -> tuple[dict, float | None, dict]:
-        """The tariff and fuel price for one trip, plus where each part came from."""
+        """The tariff and fuel price for one trip, plus where each part came from. `tariff["home_kwh"]` carries the
+        trip's electric price: the price of the energy in the battery at the trip's start (`battery`), or the price
+        typed on the trip."""
         at = trip.get("started_at") or trip.get("ended_at")
-        tariff = self.tariff_at(at)  # already holds the home price of that date
-        electric_from = self.effective("home_kwh", at)[1]
+        tariff = self.tariff_at(at)
         if trip.get("electric_price_manual") is not None:
-            tariff["home_kwh"], electric_from = trip["electric_price_manual"], "manual"
+            tariff["home_kwh"], electric = trip["electric_price_manual"], {"electric": "manual"}
+        else:
+            tariff["home_kwh"], electric = self.battery(vid, at)
         fuel, fuel_from = self.effective("fuel", at, vehicle_id=vid)
         if trip.get("fuel_price_manual") is not None:
             fuel, fuel_from = trip["fuel_price_manual"], "manual"
-        basis = {"electric": electric_from, "fuel": fuel_from}
+        basis = {**electric, "fuel": fuel_from}
         if trip.get("cost") is not None:
             basis["total"] = "manual"
         return tariff, fuel, basis

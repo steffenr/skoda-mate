@@ -387,8 +387,7 @@ def _runs(conn, vid: int, from_iso: str, to_iso: str) -> list[list]:
     return runs
 
 
-def _session(conn, run: list, capacity_kwh: float | None, tariff: dict, known_places: list[dict],
-             book=None) -> dict:
+def _session(conn, vid: int, run: list, capacity_kwh: float | None, known_places: list[dict], book=None) -> dict:
     first, last = run[0], run[-1]
     hours = (_dt(last["recorded_at"]) - _dt(first["recorded_at"])).total_seconds() / 3600
     delta = first["soc"] - last["soc"]
@@ -399,16 +398,11 @@ def _session(conn, run: list, capacity_kwh: float | None, tariff: dict, known_pl
     match = places.match(conn, lat, lon, known_places) if located else None
     cost, basis = None, "none"
     if kwh is not None and warning is None:
-        # Energy only: the minutes of a stand are not charging minutes, and no session was started. The stand is priced
-        # at its own start, not at today's tariff.
-        at = book.tariff_at(first["recorded_at"]) if book is not None else tariff
-        rate = book.place_at(match, first["recorded_at"]) if book is not None else match
-        priced = costs.energy_cost({"energy_kwh": kwh, "lat": lat, "lon": lon}, at, rate)
-        cost, basis = priced["amount"], priced["basis"]
-        if cost is None:
-            # A stand below the floor has no amount to price, but it sits at a place or under a tariff like any
-            # other: name the basis that would have priced one measurable kWh there.
-            basis = costs.energy_cost({"energy_kwh": 1.0, "lat": lat, "lon": lon}, at, rate)["basis"]
+        # Energy that left the battery costs what the energy in the battery cost (blend.py), wherever the car stood;
+        # priced at the stand's own start, not at today's price.
+        price, src = book.battery(vid, first["recorded_at"]) if book is not None else (None, {"electric": "none"})
+        basis = src["electric"]
+        cost = round(kwh * price, 2) if price is not None and kwh > 0 else None
     return {"start": first["recorded_at"], "end": last["recorded_at"], "hours": round(hours, 2),
             "place": match["name"] if match else None, "start_soc": first["soc"], "end_soc": last["soc"],
             "soc_delta": delta, "kwh": kwh,
@@ -486,6 +480,6 @@ def parked_loss(conn, vid: int, from_iso: str, to_iso: str, min_hours: float = 6
         i = bisect.bisect_right(busy_ends, start)
         if i < len(busy) and busy[i][0] < end:
             continue
-        sessions.append(_session(conn, run, capacity_kwh, tariff, known_places, book))
+        sessions.append(_session(conn, vid, run, capacity_kwh, known_places, book))
     return {"sessions": sessions, "aggregates": _aggregates(sessions, to_iso), "min_hours": min_hours,
             "detection_floor_kwh": round(capacity_kwh / 100, 2) if capacity_kwh else None}

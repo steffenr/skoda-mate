@@ -123,41 +123,35 @@ def test_min_hours_filters_short_stands():
     assert [s["hours"] for s in out["sessions"]] == [5.0, 8.0]
 
 
-def test_home_tariff_and_place_price_choose_cost_basis():
-    conn, vid = _setup()
-    places.create(conn, {"name": "Home", "kind": "home", "lat": 50.0, "lon": 8.0, "radius_m": 150})
-    places.create(conn, {"name": "Garage", "kind": "public", "lat": 51.0, "lon": 9.0, "radius_m": 150,
-                         "price_kwh": 0.5})
-    _stand(conn, vid, 0, 12, 80, 70, lat=50.0, lon=8.0)  # delta 10 -> 6 kWh
-    _stand(conn, vid, 14, 26, 70, 60, lat=51.0, lon=9.0)  # 6 kWh
-    out = activity.parked_loss(conn, vid, FROM, "2027-03-03T00:00:00+00:00", capacity_kwh=60.0,
-                               tariff=costs.load_tariff(conn))
-    home, garage = out["sessions"]
-    assert (home["place"], home["cost_basis"], home["cost"]) == ("Home", "tariff", 1.8)
-    assert (garage["place"], garage["cost_basis"], garage["cost"]) == ("Garage", "place", 3.0)
-    assert out["aggregates"]["cost"] == 4.8
-
-
-def test_parked_loss_prices_energy_only_never_minutes_or_a_session_fee():
-    """A stand is energy that left the battery, not a charging session: no per-minute price, no session fee."""
+def test_parked_loss_costs_what_the_energy_in_the_battery_cost_wherever_the_car_stands():
+    """#100: energy that left the battery was paid when it was charged, so a stand is priced like a trip (blend.py),
+    not by the place it stands at: no place rate, no per-minute price, no session fee, no free place."""
     conn, vid = _setup()
     places.create(conn, {"name": "Garage", "kind": "public", "lat": 51.0, "lon": 9.0, "radius_m": 150,
                          "price_kwh": 0.5, "price_minute": 0.1, "session_fee": 1.0})
-    places.create(conn, {"name": "Mall", "kind": "place", "lat": 52.0, "lon": 10.0, "radius_m": 150,
-                         "session_fee": 2.0})
-    places.create(conn, {"name": "Office", "kind": "work", "lat": 53.0, "lon": 11.0, "radius_m": 150,
-                         "price_minute": 0.2, "free": True})
-    _stand(conn, vid, 0, 12, 80, 78, lat=51.0, lon=9.0)  # 2 points -> 1.2 kWh, 12 h at 0.10/min would be 72.00
-    _stand(conn, vid, 14, 26, 78, 76, lat=52.0, lon=10.0)  # 1.2 kWh, session fee only
-    _stand(conn, vid, 28, 40, 76, 74, lat=53.0, lon=11.0)  # 1.2 kWh at a free place
-    tariff = costs.load_tariff(conn)
-    out = activity.parked_loss(conn, vid, FROM, "2027-03-03T00:00:00+00:00", capacity_kwh=60.0, tariff=tariff)
-    garage, mall, office = out["sessions"]
-    assert (garage["place"], garage["cost_basis"], garage["cost"]) == ("Garage", "place", 0.6)
-    assert (mall["place"], mall["cost_basis"], mall["cost"]) == ("Mall", "tariff",
-                                                                  round(1.2 * tariff["public_ac_kwh"], 2))
-    assert (office["place"], office["cost_basis"], office["cost"]) == ("Office", "place", 0.0)
-    assert out["aggregates"]["cost"] == round(0.6 + 1.2 * tariff["public_ac_kwh"], 2)
+    places.create(conn, {"name": "Office", "kind": "work", "lat": 53.0, "lon": 11.0, "radius_m": 150, "free": True})
+    _stand(conn, vid, 0, 12, 80, 70, lat=51.0, lon=9.0)  # delta 10 -> 6 kWh
+    _stand(conn, vid, 14, 26, 70, 60, lat=53.0, lon=11.0)  # 6 kWh at a free place
+    out = activity.parked_loss(conn, vid, FROM, "2027-03-03T00:00:00+00:00", capacity_kwh=60.0,
+                               tariff=costs.load_tariff(conn))
+    garage, office = out["sessions"]
+    # no priced charge yet: the home price (0.30) plus the default charging losses (0.90)
+    assert (garage["place"], garage["cost_basis"], garage["cost"]) == ("Garage", "home", 2.0)
+    assert (office["place"], office["cost_basis"], office["cost"]) == ("Office", "home", 2.0)
+    assert out["aggregates"]["cost"] == 4.0
+
+
+def test_a_priced_charge_before_the_stand_sets_its_price():
+    conn, vid = _setup()
+    # 20 % -> 80 %, 36 kWh reached the battery for 3.60: 0.10 per battery kWh, blended with what was in it before
+    conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,start_soc,end_soc,energy_kwh,energy_battery_kwh,"
+                 "cost_manual,source) VALUES(?,?,?,?,?,?,?,?,?)",
+                 (vid, "2027-02-28T18:00:00+00:00", "2027-02-28T22:00:00+00:00", 20, 80, 40.0, 36.0, 3.6, "detected"))
+    conn.commit()
+    _stand(conn, vid, 0, 12, 80, 70)  # 6 kWh
+    s = activity.parked_loss(conn, vid, FROM, TO, capacity_kwh=60.0, tariff=costs.load_tariff(conn))["sessions"][0]
+    price = (20 * 0.30 / 0.9 + 60 * 0.10) / 80
+    assert (s["cost_basis"], s["cost"]) == ("charges", round(6 * price, 2))
 
 
 def test_missing_capacity_keeps_kwh_null():
@@ -296,18 +290,14 @@ def test_the_median_of_an_even_number_of_stands_is_the_mean_of_the_middle_two():
     assert (agg["count"], agg["median_kwh_per_day"], agg["mean_kwh_per_day"]) == (2, 2.4, 2.4)
 
 
-def test_the_cost_basis_of_a_zero_kwh_stand_names_the_place_or_tariff_that_would_price_it():
+def test_a_zero_kwh_stand_has_no_cost_but_names_the_price_that_would_apply():
     conn, vid = _setup()
-    places.create(conn, {"name": "Garage", "kind": "public", "lat": 51.0, "lon": 9.0, "radius_m": 150,
-                         "price_kwh": 0.5})
-    _stand(conn, vid, 0, 12, 80, 80, lat=51.0, lon=9.0)    # below the floor at a place with a per-kWh price
-    _stand(conn, vid, 14, 26, 80, 80)                      # below the floor, nowhere in particular
-    _stand(conn, vid, 28, 40, 80, 78, lat=51.0, lon=9.0)   # a measurable loss at the same place
-    garage0, nowhere, garage2 = activity.parked_loss(conn, vid, FROM, "2027-03-03T00:00:00+00:00", capacity_kwh=60.0,
-                                                     tariff=costs.load_tariff(conn))["sessions"]
-    assert garage2["cost_basis"] == "place" and garage2["cost"] == 0.6
-    assert (garage0["cost_basis"], garage0["cost"]) == ("place", None)
-    assert (nowhere["cost_basis"], nowhere["cost"]) == ("tariff-guess", None)
+    _stand(conn, vid, 0, 12, 80, 80)   # below the floor
+    _stand(conn, vid, 14, 26, 80, 78)  # a measurable loss
+    zero, measured = activity.parked_loss(conn, vid, FROM, "2027-03-03T00:00:00+00:00", capacity_kwh=60.0,
+                                          tariff=costs.load_tariff(conn))["sessions"]
+    assert (zero["cost_basis"], zero["cost"]) == ("home", None)
+    assert (measured["cost_basis"], measured["cost"]) == ("home", round(1.2 * 0.30 / 0.9, 2))
 
 
 # ---------------------------------------------------------------- pages
