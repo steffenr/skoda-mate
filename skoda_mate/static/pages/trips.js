@@ -1,7 +1,7 @@
 // Trips: derived trips grouped by day, filters kept in the URL hash, month calendar, totals for the filtered set, CSV export.
 import { h, mount, debounce } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
-import { banner, button, card, chip, empty, field, loading, seg, stat } from '../lib/ui.js';
+import { banner, button, card, chip, empty, dateFilter, field, loading, seg, stat } from '../lib/ui.js';
 import * as f from '../lib/format.js';
 import { isoDay } from '../lib/dates.js';
 import { t, tn, N_ } from '../i18n.js';
@@ -74,12 +74,12 @@ export default async function trips(root, ctx) {
 
   // ---- filter bar
   const search = h('input', { type: 'search', value: S.q, placeholder: t('Search places and notes'), maxlength: 80, oninput: debounce((e) => { S.q = e.target.value.trim(); sync(); load(); }, 300) });
-  const from = h('input', { type: 'date', value: S.from, onchange: (e) => { S.from = e.target.value; sync(); load(); } });
-  const to = h('input', { type: 'date', value: S.to, onchange: (e) => { S.to = e.target.value; sync(); load(); } });
+  const from = dateFilter(S.from, (v) => { S.from = v; sync(); load(); });
+  const to = dateFilter(S.to, (v) => { S.to = v; sync(); load(); });
   const min = h('input', { type: 'number', min: 0, step: 1, inputmode: 'decimal', value: S.min, placeholder: f.distUnit(),
     oninput: debounce((e) => { const v = parseFloat(e.target.value); S.min = Number.isFinite(v) && v > 0 ? String(f.getUnits() === 'mi' ? +(v / 0.621371).toFixed(2) : v) : ''; sync(); load(); }, 300) });
   if (S.min) min.value = f.getUnits() === 'mi' ? String(+(S.min * 0.621371).toFixed(1)) : S.min;
-  const reset = () => { Object.assign(S, { q: '', from: '', to: '', min: '' }); search.value = ''; from.value = ''; to.value = ''; min.value = ''; sync(); load(); };
+  const reset = () => { Object.assign(S, { q: '', from: '', to: '', min: '' }); search.value = ''; from.clear(); to.clear(); min.value = ''; sync(); load(); };
   const onView = (v) => { S.view = v; sync(); load(); };
   const segBox = h('div');
   const drawSeg = () => mount(segBox, seg([['list', t('List')], ['month', t('Month')]], S.view, onView));

@@ -2,7 +2,7 @@
 // noticed between readings (locks, doors, plug, charging, trips, commands), filterable and grouped by day.
 import { h, mount, debounce } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
-import { banner, button, card, chip, empty, field, loading, seg } from '../lib/ui.js';
+import { banner, button, card, chip, dateFilter, empty, field, loading, seg } from '../lib/ui.js';
 import * as f from '../lib/format.js';
 import { barBox, clockAt, dayStartMs, isoDay } from '../lib/dates.js';
 import { actionLabel, checkLabel } from '../lib/quality.js';
@@ -66,10 +66,10 @@ async function listTab(root, ctx) {
   const info = h('div', { class: 'small muted', 'aria-live': 'polite' });
 
   const qInput = h('input', { type: 'search', value: flt.q, placeholder: t('Search'), oninput: debounce((e) => { flt.q = e.target.value.trim(); load(true); }, 300) });
-  const fromInput = h('input', { type: 'date', value: flt.from, onchange: (e) => { flt.from = e.target.value; load(true); } });
-  const toInput = h('input', { type: 'date', value: flt.to, onchange: (e) => { flt.to = e.target.value; load(true); } });
+  const fromInput = dateFilter(flt.from, (v) => { flt.from = v; load(true); });
+  const toInput = dateFilter(flt.to, (v) => { flt.to = v; load(true); });
   const clearBtn = button(t('Clear filters'), { ic: 'x', size: 'sm', onClick: () => {
-    flt.kind = flt.q = flt.from = flt.to = ''; qInput.value = ''; fromInput.value = ''; toInput.value = ''; load(true);
+    flt.kind = flt.q = flt.from = flt.to = ''; qInput.value = ''; fromInput.clear(); toInput.clear(); load(true);
   } });
 
   function drawChips() {

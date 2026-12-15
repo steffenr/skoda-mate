@@ -1,7 +1,7 @@
 // Charges: derived charging sessions with totals, filter chips, a pinned running session and CSV export.
 import { h, mount } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
-import { banner, button, card, chip, empty, field, loading, stat } from '../lib/ui.js';
+import { banner, button, card, chip, empty, dateFilter, field, loading, stat } from '../lib/ui.js';
 import * as f from '../lib/format.js';
 import { t, tn } from '../i18n.js';
 import { setQuery } from './trips.js';
@@ -58,13 +58,13 @@ export default async function charges(root, ctx) {
     S.loaded = true; if (!silent) S.shown = PAGE; paint();
   }
 
-  const from = h('input', { type: 'date', value: S.from, onchange: (e) => { S.from = e.target.value; sync(); load(); } });
-  const to = h('input', { type: 'date', value: S.to, onchange: (e) => { S.to = e.target.value; sync(); load(); } });
+  const from = dateFilter(S.from, (v) => { S.from = v; sync(); load(); });
+  const to = dateFilter(S.to, (v) => { S.to = v; sync(); load(); });
   const chipBox = h('div', { class: 'row tight', role: 'group', 'aria-label': t('Filter charges') });
   const drawChips = () => mount(chipBox, ...FILTERS.map(([k, label]) => h('button', { type: 'button', class: 'a-fchip', 'aria-pressed': String(S.kind === k), onclick: () => { S.kind = k; drawChips(); sync(); load(); } }, t(label))));
   drawChips();
   const csv = h('a', { class: 'btn', href: `/api/vehicles/${ctx.vid}/export/charges.csv`, download: 'skoda-mate-charges.csv' }, icon('download', { size: 16 }), h('span', null, t('Export CSV')));
-  const reset = () => { Object.assign(S, { kind: '', from: '', to: '' }); from.value = ''; to.value = ''; drawChips(); sync(); load(); };
+  const reset = () => { Object.assign(S, { kind: '', from: '', to: '' }); from.clear(); to.clear(); drawChips(); sync(); load(); };
 
   const filters = card(null, h('div', { class: 'stack' }, chipBox, h('div', { class: 'a-filters two' }, field(t('From'), from), field(t('To'), to),
     h('div', { class: 'a-filter-actions' }, button(t('Reset filters'), { onClick: reset, ic: 'x', size: 'sm' })))), { cls: 'flat' });

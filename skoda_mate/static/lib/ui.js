@@ -59,6 +59,24 @@ export function field(label, input, hint) {
   return h('label', { class: 'field' }, h('span', null, label), input, hint ? h('div', { class: 'tiny muted', style: { marginTop: '3px' } }, hint) : null);
 }
 
+// A date filter. The browser reports a date that does not exist (31.11.) as an empty field, which would drop the
+// filter without a word: say so instead, and keep the filter the page had until a real date is typed (#99).
+export function dateFilter(value, onChange) {
+  const input = h('input', { type: 'date', value });
+  const check = () => {
+    const bad = !input.value && input.validity.badInput;
+    input.setCustomValidity(bad ? t('This date does not exist.') : '');
+    input.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    if (bad) input.reportValidity();
+    return !bad;
+  };
+  input.addEventListener('input', check);
+  input.addEventListener('blur', check);
+  input.addEventListener('change', () => { if (check()) onChange(input.value); });
+  input.clear = () => { input.value = ''; check(); };  // the Reset button: also forgets a date that did not exist
+  return input;
+}
+
 export function seg(options, value, onChange, label) {
   const wrap = h('div', { class: 'seg', role: 'group', 'aria-label': label || null });
   const draw = (v) => {
