@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from .. import importer, merge, messages, pricing
 from ..deps import ContextDep
-from ..presenters import local_bound, rows, trip_out, vehicle
+from ..presenters import charge_out, local_bound, rows, trip_out, vehicle
 
 router = APIRouter()
 MAX_IMPORT_CHARS, MAX_IMPORT_FILES = 8_000_000, 12
@@ -53,7 +53,20 @@ def trips(vid: int, ctx: ContextDep, frm: str | None = Query(None, alias="from")
                                   [*args, limit, offset]))
     tariff = ctx.tariff()
     book = pricing.Book(ctx.conn, tariff)
-    return {"total": total, "items": [trip_out(t, tariff, book=book) for t in items]}
+    # What the charges of the same days cost, so the Trips page can say how its total relates to the Charges page.
+    # Same day bounds and charges as the Charges page (by start, running ones included).
+    cw: list[str] = ["vehicle_id=?"]
+    cargs: list = [vid]
+    if frm:
+        cw.append("started_at >= ?")
+        cargs.append(local_bound(frm, tz_offset))
+    if to:
+        cw.append("started_at < ?")
+        cargs.append(local_bound(to, tz_offset, end=True))
+    charged = [charge_out(c, tariff, ctx.conn, book=book)["cost"]
+               for c in rows(ctx.conn.execute(f"SELECT * FROM charges WHERE {' AND '.join(cw)}", cargs))]
+    return {"total": total, "items": [trip_out(t, tariff, book=book) for t in items],
+            "charged_cost": round(sum(c for c in charged if c is not None), 2) if charged else None}
 
 
 @router.get("/api/vehicles/{vid}/trips/{tid}")

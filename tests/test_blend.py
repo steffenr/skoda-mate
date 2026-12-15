@@ -161,6 +161,21 @@ def test_the_trips_page_the_csv_export_and_home_assistant_agree(conn):
     assert float(row["Total cost"]) == page["cost"] == ha["last_trip_cost"]
 
 
+def test_the_trips_list_reports_what_the_charges_of_the_same_days_cost():
+    from .test_web import add_charge, add_trip, connected
+
+    c, conn, api, vid = connected()
+    add_charge(conn, vid, started_at="2027-03-01T18:00:00+00:00", ended_at="2027-03-01T20:00:00+00:00",
+               energy_kwh=10.0, cost_manual=4.0)
+    add_charge(conn, vid, started_at="2027-03-10T18:00:00+00:00", ended_at="2027-03-10T20:00:00+00:00",
+               energy_kwh=10.0, cost_manual=6.0)
+    add_trip(conn, vid, started_at="2027-03-02T08:00:00+00:00", ended_at="2027-03-02T09:00:00+00:00", energy_kwh=5.0)
+    conn.commit()
+    assert c.get(f"/api/vehicles/{vid}/trips").json()["charged_cost"] == 10.0
+    assert c.get(f"/api/vehicles/{vid}/trips?from=2027-03-01&to=2027-03-05").json()["charged_cost"] == 4.0
+    assert c.get(f"/api/vehicles/{vid}/trips?from=2027-04-01").json()["charged_cost"] is None
+
+
 def test_steps_are_empty_without_charges(conn):
     vid = _vid(conn)
     assert blend.steps(conn, vid, pricing.Book(conn, costs.load_tariff(conn))) == []
