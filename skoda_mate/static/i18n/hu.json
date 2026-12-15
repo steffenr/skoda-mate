@@ -187,7 +187,7 @@
  "Charge target": "Töltési cél",
  "Charge type": "Töltés típusa",
  "Charged": "Töltve",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Töltve ezeken a napokon: {cost}. A különbség a parkolás közben fogyott energia, az akkumulátorban még meglévő energia és azok a töltések, amelyeket a Mate nem látott.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Ezeken a napokon töltve: {charged}. Utakra használva: {trips}. Parkolás közben elveszett: {parked}. Az akkumulátor változása: {battery}. Nem magyarázott: {rest} (olyan energia, amelyet egy Mate által ismert töltés sem fizetett ki, kerekítés).",
  "Charges": "Töltések",
  "Charges are detected while the car reports that it is charging.": "A töltések felismerése akkor történik, amikor az autó töltést jelez.",
  "Charges at this place from that date recalculate with the price before it.": "Az ezen a helyen ettől a dátumtól történt töltések az előző árral számolódnak újra.",

@@ -187,7 +187,7 @@
  "Charge target": "Ladeziel",
  "Charge type": "Ladeart",
  "Charged": "Geladen",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Geladen an diesen Tagen: {cost}. Der Unterschied ist Energie, die im Stand verbraucht wurde, Energie, die noch in der Batterie ist, und Ladevorgänge, die Mate nicht gesehen hat.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "An diesen Tagen geladen: {charged}. Auf Fahrten verbraucht: {trips}. Beim Parken verloren: {parked}. Änderung im Akku: {battery}. Nicht erklärt: {rest} (Energie, für die keine Ladung bezahlt hat, die Mate kennt, Rundung).",
  "Charges": "Ladevorgänge",
  "Charges are detected while the car reports that it is charging.": "Ladevorgänge werden erkannt, solange das Auto meldet, dass es lädt.",
  "Charges at this place from that date recalculate with the price before it.": "Ladevorgänge an diesem Ort ab diesem Datum werden mit dem Preis davor neu berechnet.",

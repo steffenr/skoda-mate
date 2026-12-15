@@ -187,7 +187,7 @@
  "Charge target": "Цільовий рівень заряду",
  "Charge type": "Тип заряджання",
  "Charged": "Заряджено",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Заряджено в ці дні: {cost}. Різниця — це енергія, витрачена на стоянці, енергія, що ще в батареї, і заряджання, яких Mate не бачив.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Заряджено в ці дні: {charged}. Використано в поїздках: {trips}. Втрачено під час стоянки: {parked}. Зміна в батареї: {battery}. Не пояснено: {rest} (енергія, за яку не заплатила жодна відома Mate зарядка, округлення).",
  "Charges": "Заряджання",
  "Charges are detected while the car reports that it is charging.": "Заряджання визначають, поки авто повідомляє, що заряджається.",
  "Charges at this place from that date recalculate with the price before it.": "Заряджання в цьому місці з цієї дати перераховуються з попередньою ціною.",

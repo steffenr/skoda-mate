@@ -1031,7 +1031,7 @@ await op360.goto(`${BASE}/?e2e=${Date.now()}#/trips?view=month`, { waitUntil: 'n
 await sleep(1200);
 const tripsNote = await op360.evaluate(() => ({ text: document.getElementById('main').innerText, sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
 check('the Trips total says what it is and what the charges of the same days cost, and fits 360 px',
-  /Each trip costs what the energy in the battery cost/.test(tripsNote.text) && /Charged on these days: /.test(tripsNote.text)
+  /Each trip costs what the energy in the battery cost/.test(tripsNote.text) && /Charged on these days: /.test(tripsNote.text) && /Not explained: /.test(tripsNote.text)
     && !/charges away from your home position count as public/.test(tripsNote.text) && tripsNote.sw <= tripsNote.iw,
   `scrollWidth=${tripsNote.sw}/${tripsNote.iw} ${tripsNote.text.slice(0, 300)}`);
 await op360.close();

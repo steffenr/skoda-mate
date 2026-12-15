@@ -187,7 +187,7 @@
  "Charge target": "Latausraja",
  "Charge type": "Lataustyyppi",
  "Charged": "Ladattu",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Ladattu näinä päivinä: {cost}. Ero johtuu pysäköitynä kuluneesta energiasta, akussa yhä olevasta energiasta ja latauksista, joita Mate ei nähnyt.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Ladattu näinä päivinä: {charged}. Kulutettu ajoihin: {trips}. Menetetty pysäköinnin aikana: {parked}. Akun muutos: {battery}. Selittämättä: {rest} (energia, jonka mikään Maten tuntema lataus ei maksanut, pyöristys).",
  "Charges": "Lataukset",
  "Charges are detected while the car reports that it is charging.": "Lataukset havaitaan, kun auto ilmoittaa latautuvansa.",
  "Charges at this place from that date recalculate with the price before it.": "Tämän paikan lataukset tästä päivästä alkaen lasketaan uudelleen edellisellä hinnalla.",

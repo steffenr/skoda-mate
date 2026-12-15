@@ -187,7 +187,7 @@
  "Charge target": "Objetivo de carga",
  "Charge type": "Tipo de carga",
  "Charged": "Cargado",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Cargado en estos días: {cost}. La diferencia es la energía gastada con el coche aparcado, la energía que sigue en la batería y las cargas que Mate no vio.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Cargado estos días: {charged}. Usado en viajes: {trips}. Perdido durante el estacionamiento: {parked}. Cambio en la batería: {battery}. Sin explicar: {rest} (energía que no pagó ninguna carga que Mate conozca, redondeo).",
  "Charges": "Cargas",
  "Charges are detected while the car reports that it is charging.": "Las cargas se detectan mientras el coche informa de que está cargando.",
  "Charges at this place from that date recalculate with the price before it.": "Las cargas en este lugar desde esa fecha se recalculan con el precio anterior.",

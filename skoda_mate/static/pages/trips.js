@@ -66,7 +66,7 @@ export default async function trips(root, ctx) {
     try {
       const r = await ctx.api.get(`/api/vehicles/${ctx.vid}/trips?${p}`);
       if (my !== seq) return;
-      S.items = r.items; S.total = r.total; S.charged = r.charged_cost;
+      S.items = r.items; S.total = r.total; S.balance = r.balance;
     } catch (e) { if (my !== seq) return; S.error = e.message || String(e); }
     S.loaded = true; S.shown = PAGE;
     paintBody();
@@ -121,8 +121,8 @@ export default async function trips(root, ctx) {
     const withE = items.some((x) => x.energy_kwh != null && x.distance_km > 0), withF = items.some((x) => x.fuel_l != null && x.distance_km > 0);
     const what = withE && withF ? t('Electricity costs what the energy in the battery cost, fuel your fuel price.')
       : withF ? t('Cost = fuel × your fuel price.') : t('Each trip costs what the energy in the battery cost: your charges before it, charging losses included.');
-    const comparable = withE && S.charged != null && !S.q && !S.min && S.total === items.length;
-    return comparable ? h('span', null, what, ' ', t('Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.', { cost: f.money(S.charged, ctx.currency) })) : what;
+    const comparable = withE && S.balance && !S.q && !S.min && S.total === items.length;
+    return comparable ? h('span', null, what, ' ', t('Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).', Object.fromEntries(['charged', 'trips', 'parked', 'battery', 'rest'].map((k) => [k, f.money(S.balance[k], ctx.currency)])))) : what;
   }
 
   const row = (x) => h('a', { class: ['a-row', x.approx ? 'approx' : ''], href: `#/trips/${x.id}` },

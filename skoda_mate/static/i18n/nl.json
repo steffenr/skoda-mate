@@ -187,7 +187,7 @@
  "Charge target": "Laadlimiet",
  "Charge type": "Laadtype",
  "Charged": "Geladen",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Geladen op deze dagen: {cost}. Het verschil is energie die geparkeerd is verbruikt, energie die nog in de accu zit en laadsessies die Mate niet heeft gezien.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Opgeladen op deze dagen: {charged}. Gebruikt op ritten: {trips}. Verloren tijdens parkeren: {parked}. Verandering in de accu: {battery}. Onverklaard: {rest} (energie waarvoor geen laadbeurt die Mate kent heeft betaald, afronding).",
  "Charges": "Laadsessies",
  "Charges are detected while the car reports that it is charging.": "Laadsessies worden herkend zolang de auto meldt dat hij aan het laden is.",
  "Charges at this place from that date recalculate with the price before it.": "Laadsessies op deze plaats vanaf die datum worden opnieuw berekend met de prijs ervoor.",

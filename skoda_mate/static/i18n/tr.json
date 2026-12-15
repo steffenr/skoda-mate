@@ -187,7 +187,7 @@
  "Charge target": "Şarj hedefi",
  "Charge type": "Şarj tipi",
  "Charged": "Şarj edildi",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Bu günlerde şarj edilen: {cost}. Fark, park hâlindeyken harcanan enerjiden, hâlâ bataryada olan enerjiden ve Mate'in görmediği şarjlardan gelir.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Bu günlerde şarj edilen: {charged}. Yolculuklarda kullanılan: {trips}. Park halindeyken kaybedilen: {parked}. Bataryadaki değişim: {battery}. Açıklanamayan: {rest} (Mate'in bildiği hiçbir şarjın bedelini ödemediği enerji, yuvarlama).",
  "Charges": "Şarjlar",
  "Charges are detected while the car reports that it is charging.": "Şarjlar, araç şarj olduğunu bildirdiği sırada algılanır.",
  "Charges at this place from that date recalculate with the price before it.": "Bu yerdeki o tarihten itibaren yapılan şarjlar önceki fiyatla yeniden hesaplanır.",

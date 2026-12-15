@@ -187,7 +187,7 @@
  "Charge target": "Objectiu de càrrega",
  "Charge type": "Tipus de càrrega",
  "Charged": "Carregat",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Carregat aquests dies: {cost}. La diferència és l'energia gastada amb el cotxe aparcat, l'energia que encara és a la bateria i les càrregues que Mate no va veure.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Carregat aquests dies: {charged}. Gastat en trajectes: {trips}. Perdut amb el cotxe aparcat: {parked}. Canvi a la bateria: {battery}. Sense explicar: {rest} (energia que cap càrrega coneguda per Mate ha pagat, arrodoniments).",
  "Charges": "Càrregues",
  "Charges are detected while the car reports that it is charging.": "Les càrregues es detecten mentre el cotxe informa que s’està carregant.",
  "Charges at this place from that date recalculate with the price before it.": "Les càrregues en aquest lloc des d'aquesta data es recalculen amb el preu anterior.",

@@ -187,7 +187,7 @@
  "Charge target": "Laddningsgräns",
  "Charge type": "Laddningstyp",
  "Charged": "Laddat",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Laddat de här dagarna: {cost}. Skillnaden är energi som gick åt när bilen stod parkerad, energi som fortfarande finns i batteriet och laddningar som Mate inte såg.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Laddat dessa dagar: {charged}. Använt på resor: {trips}. Förlorat under parkering: {parked}. Förändring i batteriet: {battery}. Oförklarat: {rest} (energi som ingen laddning som Mate känner till har betalat, avrundning).",
  "Charges": "Laddningar",
  "Charges are detected while the car reports that it is charging.": "Laddningar upptäcks medan bilen rapporterar att den laddar.",
  "Charges at this place from that date recalculate with the price before it.": "Laddningar på den här platsen från det datumet räknas om med priset före.",

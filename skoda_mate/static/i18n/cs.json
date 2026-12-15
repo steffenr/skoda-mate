@@ -187,7 +187,7 @@
  "Charge target": "Cíl nabití",
  "Charge type": "Typ nabíjení",
  "Charged": "Nabito",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Nabito v těchto dnech: {cost}. Rozdíl tvoří energie spotřebovaná při parkování, energie, která je stále v baterii, a nabíjení, která Mate neviděl.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Nabito v těchto dnech: {charged}. Spotřebováno na jízdách: {trips}. Ztraceno při parkování: {parked}. Změna v baterii: {battery}. Nevysvětleno: {rest} (energie, kterou nezaplatilo žádné nabíjení známé Mate, zaokrouhlování).",
  "Charges": "Nabíjení",
  "Charges are detected while the car reports that it is charging.": "Nabíjení se rozpozná, když auto hlásí, že se nabíjí.",
  "Charges at this place from that date recalculate with the price before it.": "Nabíjení na tomto místě od tohoto data se přepočítají s předchozí cenou.",

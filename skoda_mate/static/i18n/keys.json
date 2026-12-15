@@ -508,7 +508,7 @@
   "Charge prices": {"files":["pages/settings.js"]},
   "Charge target": {"files":["pages/charge.js"]},
   "Charged": {"files":["pages/events.js","pages/place.js","pages/stats.js"]},
-  "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": {"files":["pages/trips.js"]},
+  "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": {"files":["pages/trips.js"]},
   "Charges": {"files":["app.js","lib/insight-charging.js","pages/charges.js","pages/settings.js"]},
   "Charges are detected while the car reports that it is charging.": {"files":["pages/charges.js","pages/overview.js"]},
   "Charges at this place from that date recalculate with the price before it.": {"files":["pages/place.js"]},

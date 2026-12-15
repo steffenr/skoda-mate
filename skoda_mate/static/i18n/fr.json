@@ -187,7 +187,7 @@
  "Charge target": "Cible de charge",
  "Charge type": "Type de charge",
  "Charged": "Rechargé",
- "Charged on these days: {cost}. The two differ by energy used while parked, energy still in the battery and charges Mate did not see.": "Rechargé ces jours-là : {cost}. La différence vient de l'énergie consommée à l'arrêt, de l'énergie encore dans la batterie et des recharges que Mate n'a pas vues.",
+ "Charged on these days: {charged}. Used on trips: {trips}. Lost while parked: {parked}. Change in the battery: {battery}. Not explained: {rest} (energy that no charge Mate knows paid for, rounding).": "Rechargé ces jours-ci : {charged}. Utilisé en trajets : {trips}. Perdu pendant le stationnement : {parked}. Variation de la batterie : {battery}. Non expliqué : {rest} (énergie qu'aucune recharge connue de Mate n'a payée, arrondis).",
  "Charges": "Recharges",
  "Charges are detected while the car reports that it is charging.": "Les recharges sont détectées lorsque la voiture indique qu’elle est en charge.",
  "Charges at this place from that date recalculate with the price before it.": "Les charges à ce lieu à partir de cette date sont recalculées avec le prix précédent.",
