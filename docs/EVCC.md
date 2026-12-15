@@ -27,7 +27,7 @@ wallbox also costs no Škoda request, unlike the car's own charge limit. Anythin
 | What | evcc endpoint | Purpose |
 |---|---|---|
 | Charging sessions | `GET /api/sessions` | Metered energy, price and solar share of each wallbox session, matched to Mate's charges |
-| Loadpoint state | `GET /api/state` | evcc's version, site name and `apiReady` (to confirm evcc answers and is ready), the current charge mode, Target and Min SoC, whether the car is connected or charging, evcc's feed-in tariff and its vehicle list |
+| Loadpoint state | `GET /api/state` | evcc's version, site name and `apiReady` (to confirm evcc answers and is ready), the current charge mode, Target and Min SoC, whether the car is connected or charging, evcc's feed-in tariff, its current grid price (`tariffGrid`, display only) and its vehicle list |
 | Charge mode | `POST /api/loadpoints/{id}/mode/{mode}` | The three basic modes, Off / Smart / Fast, on Overview and Control |
 | Target SoC | `POST /api/loadpoints/{id}/limitsoc/{soc}` | evcc's charge limit for the current session (Control); once the car is unplugged evcc falls back to the vehicle's own limit |
 | Min SoC | `POST /api/vehicles/{name}/minsoc/{soc}` | The evcc vehicle's minimum, charged at full power even without sun (Control) |
@@ -67,6 +67,12 @@ changing the charge mode or a SoC are refused ("Demo mode sends nothing over the
   With the feed-in tariff overridden in Mate, only the solar share is repriced: evcc's feed-in value out, Mate's in.
   evcc reports its feed-in tariff only as it is now, so that is the value taken out (none: evcc priced solar at 0).
 - A cost entered by hand always wins; evcc's metered price comes before a flat rate set on the home place (Places).
+- The Charge prices page, with evcc set up, says which price applies to which home charge. The fixed home price is
+  labelled "Used for home charges evcc did not meter" (a socket, charges before evcc), and a read-only row shows evcc's
+  current grid price from `tariffGrid`, with the note that charges evcc metered use the price of the time they ran. It
+  is a snapshot as of the last sync (every 5 minutes), shown for transparency only: no charge is priced from it. An evcc
+  without a grid tariff, or one that does not report it, shows "No grid price from evcc". There is no link to evcc's
+  own interface, as the address Mate has may be one only the server can reach (a Docker-internal host name).
 - Cheaper home times set on the Charge prices page (a cheaper price at set times of the week) work with or without
   evcc. evcc's price comes first wherever evcc delivered one, and it already follows evcc's own time-based or dynamic
   tariff. Mate's times only price home charges evcc has no price for: a session without a price (no grid tariff set
