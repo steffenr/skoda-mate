@@ -26,7 +26,7 @@ no shared code.
 | Page | Content |
 |---|---|
 | **Overview** | Car render, battery or fuel level, electric and total range, charging state, doors/windows/lock, climate, position, last trip and charge, 48 h chart |
-| **Trips** | Derived trips, day/month views, search, map, notes, electric and fuel use, refuel flag, cost, CSV export in the MyŠkoda app's layout for the car — BEV or PHEV (so it can be imported again), and import of the app's trip CSV (duplicate-safe) |
+| **Trips** | Derived trips, day/month views, search, map, notes, electric and fuel use, refuel flag, cost, CSV export in the MyŠkoda app's layout for the car — BEV or PHEV (so it can be imported again), and import of the app's trip CSV (duplicate-safe). A trip costs what the energy in the battery cost, and the Trips total is balanced against the charges of the same days |
 | **Charges** | Sessions with energy, AC/DC, Home/Public, charging curve, cost, CSV export |
 | **Prices** | Your kWh prices (home, public AC, public DC) and a fuel price per litre or kilogram, with a price history so a past trip keeps the price of its date; a trip or a charge can carry its own price. A cheaper home price at set times of the week (night rate, per weekday if needed) splits home charges by when they ran. Also home position; costs recalculate everywhere. A trip costs what the energy in the battery cost: every charge before it, DC stops, solar and cheaper times included, with charging losses. Optional [evcc](https://evcc.io) link prices home charges with their real cost and solar share |
 | **Battery** | SoC history, charging settings and profiles, capacity estimate from charges, projected range at 100 % ([how it is computed](docs/INSIGHTS.md#projected-range)) |
