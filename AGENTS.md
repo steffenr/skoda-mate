@@ -49,6 +49,41 @@
   commit when they cover several changes. Run the gates at HEAD before pushing (`ruff`, `mypy`, `pytest`, i18n,
   contract check) and report the result in the PR.
 
+## Documentation and site after a change
+
+A user-visible change is not done until the places below say the same thing. Do it in the same branch, as its own
+`docs:` commit (the site as `docs(site):`), before the release is cut. Check each row; "nothing to change" is a valid
+answer, but look.
+
+| What changed | Update |
+|---|---|
+| Feature, price or cost rule, page, setting | `README.md` feature table and the section that explains it; the matching file in `docs/` (`DASHBOARD.md`, `EVCC.md`, `PLACES.md`, `INSIGHTS.md`); `docs/FEATURE-PARITY.md` when a feature lands or is ruled out |
+| MQTT / Home Assistant entity or topic | `docs/HOME-ASSISTANT.md` **and** `site/docs/home-assistant.html` (hand-written HTML, keep it identical in meaning) |
+| Webhook event or payload | `docs/WEBHOOKS.md` **and** `site/docs/webhooks.html` |
+| Env var, port, data path, image name | `README.md`, `docs/UNRAID.md`, `unraid/`, `docker-compose.yml`, `ca_profile.xml` (see Docs in sync) |
+| Anything a visitor of the landing page would want to know | `site/index.html` plus **all 15** `site/i18n/*.json` files |
+
+Site rules:
+
+- The landing page is static HTML in `site/`; the English text lives twice, as the fallback in `site/index.html` and as
+  `en.json`. Change both, with the same words. Texts are keyed (`data-i18n="c4_p"`); a new card needs a new key in every
+  language file, never an English string left in another language's file.
+- Keep each card to one or two sentences; detail belongs in `docs/`, not on the landing page.
+- Edit the JSON with a script that round-trips the file (`json.dumps(d, ensure_ascii=False, indent=1)` plus the trailing
+  newline) so the diff shows only the changed keys. Translate in the voice of the existing text (de/fi/sv etc. use the
+  same terms as the app, see `scripts/i18n_terms.md`).
+- Pages deploys from `main` when `site/**` changes (`.github/workflows/pages.yml`); nothing to run by hand.
+
+Tools: the `docs-site-updater` subagent (`.claude/agents/`) does the walk above for everything since the last tag; run it
+before a release or when a feature branch is finished. `scripts/check_docs_coverage.sh [tag]` is the gate: it fails when
+feat/fix commits left README and `docs/` untouched, or when only some `site/i18n` files changed. It reads commits, so
+commit the docs first.
+
+Release notes: there is no `CHANGELOG.md`; the release workflow publishes GitHub's generated notes from the commits
+since the last tag. That is why subjects must be `type(scope): imperative summary` and say the user-visible effect.
+Before cutting a release, read `git log <last-tag>..HEAD --oneline` and check that every `feat`/`fix` has its docs and
+site change.
+
 ## Rules
 
 - **Official API only.** Talk to `public.api.connect.skoda-auto.cz` through `client.py`; offer only operations in its
