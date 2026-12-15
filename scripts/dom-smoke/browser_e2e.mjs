@@ -1007,6 +1007,30 @@ const opForm = await op360.evaluate(() => {
 });
 check('the prices page shows the cheaper home times and fits 360 px',
   opForm.on && opForm.times.join() === '23:30,06:00' && opForm.zone === 'Europe/Berlin' && opForm.sw <= opForm.iw, JSON.stringify(opForm));
+// Without evcc the page has no evcc rows. With evcc set up (the demo cannot, so the answer is faked) the Home row says
+// what its fixed price is for, evcc's grid price is read-only below it, and all of it fits 360 px. No grid price: a hint.
+const noEvcc = await op360.evaluate(() => ({ grid: !document.querySelector('[data-evcc-grid]')?.offsetParent, text: document.getElementById('main').innerText }));
+check('the prices page shows nothing about the evcc grid price without evcc', noEvcc.grid && !/did not meter/.test(noEvcc.text), noEvcc.text.slice(0, 80));
+for (const grid of [0.264, null]) {
+  await op360.setRequestInterception(true);
+  const onRequest = (req) => {
+    if (!/\/api\/evcc$/.test(req.url())) { req.continue(); return; }
+    req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ config: { enabled: true, url: 'http://evcc.local:7070', vehicles: {}, vehicle: '', feedin_kwh: null },
+      status: { state: 'ok', feedin_kwh: 0.08, grid_kwh: grid, vehicles: [] }, cars: [], map: {} }) });
+  };
+  op360.on('request', onRequest);
+  await op360.goto(`${BASE}/?e2e=${Date.now()}#/prices`, { waitUntil: 'networkidle0' });
+  await sleep(800);
+  const ev = await op360.evaluate(() => {
+    const row = document.querySelector('[data-evcc-grid]');
+    return { shown: !!row?.offsetParent, text: row?.innerText.replace(/\s+/g, ' ') || '', page: document.getElementById('main').innerText, sw: document.documentElement.scrollWidth, iw: window.innerWidth };
+  });
+  check(`the prices page names evcc's grid price (${grid ?? 'none'}), what the home price is for, and fits 360 px`,
+    ev.shown && /Grid price in evcc/.test(ev.text) && /Set in evcc/.test(ev.text) && /did not meter/.test(ev.page) && /set a night rate in evcc/.test(ev.page)
+      && (grid == null ? /No grid price from evcc/.test(ev.text) : /0[.,]264/.test(ev.text) && /\/ kWh now/.test(ev.text)) && ev.sw <= ev.iw, JSON.stringify(ev));
+  op360.off('request', onRequest);
+  await op360.setRequestInterception(false);
+}
 
 // Trip costs (#100): a demo trip after its charges costs what the energy in the battery cost; the detail says so and
 // names the charge, and the Trips page relates its total to the charges of the same days. Both fit 360 px.
