@@ -153,3 +153,22 @@ def test_statistics_keep_inferred_energy_apart_from_measured_ac_dc():
     assert m["public_kwh"] == 0 and m["home_kwh"] == 0 and m["unknown_place_kwh"] == m["charged_kwh"]
     t = stats.totals(conn, vid, costs.DEFAULT_TARIFF)
     assert t["charges"] == 1 and t["inferred_charges"] == 1 and t["charged_kwh"] > 20
+
+
+def test_a_charge_that_starts_when_the_rise_ends_does_not_explain_the_rise():
+    """#99: a public charge read off a trip export starts with that trip. The overnight rise before the trip only touches
+    it at an edge, so it still needs its own inferred charge; dropping it left energy no charge accounts for."""
+    conn, vid = make()
+    trip(conn, vid, "2026-11-20T17:48:00+00:00", "2026-11-20T17:59:00+00:00", 66, 65)
+    trip(conn, vid, "2026-11-21T06:05:00+00:00", "2026-11-21T08:45:00+00:00", 90, 80)  # +25 points overnight
+    conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,source) VALUES(?,?,?,'import-trip')",
+                 (vid, "2026-11-21T06:05:00+00:00", "2026-11-21T08:45:00+00:00"))
+    conn.commit()
+    assert recorder.infer_charges(conn, vid) == 1
+    (inferred,) = [c for c in charges(conn) if c["source"] == "inferred"]
+    assert (inferred["start_soc"], inferred["end_soc"]) == (65, 90)
+    # a charge that really overlaps the rise still explains it
+    conn.execute("UPDATE charges SET started_at='2026-11-21T01:00:00+00:00' WHERE source='import-trip'")
+    conn.commit()
+    recorder.infer_charges(conn, vid)
+    assert [c for c in charges(conn) if c["source"] == "inferred"] == []

@@ -440,6 +440,7 @@ def _repair_charge(conn, c) -> int:
 INFER_MIN_RISE = 3.0  # percentage points: smaller rises are rounding noise
 DEFAULT_EFFICIENCY = 0.90  # wall energy -> battery energy, used only when no real charge has measured it yet
 INFER_WINDOW_DAYS = 45
+INFER_BACKFILL_DAYS = 3650  # at start and after an import: every rise in the history, so the charges account for it
 
 
 def _anchors(conn, vid, since_iso):
@@ -506,7 +507,9 @@ def infer_charges(conn, vid: int, days: int = INFER_WINDOW_DAYS) -> int:
     keep, n = set(), 0
     for c in cands:
         t0, t1 = c["a"]["t"], c["b"]["t"]
-        if any(rs <= t1 and re >= t0 for rs, re in real):  # a live-detected charge already explains this rise
+        # A charge that overlaps the rise explains it. One that only starts where the rise ends (a public charge read
+        # off the next trip) or ends where it starts does not: the rise happened outside of it (#99).
+        if any(rs < t1 and re > t0 for rs, re in real):
             continue
         batt = round(c["rise"] * kwh / 100, 2) if kwh else None
         place = places.match(conn, c["a"]["lat"], c["a"]["lon"])

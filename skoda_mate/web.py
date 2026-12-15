@@ -45,7 +45,7 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
     recorder.repair_petrol_soc(conn)  # once: a hybrid's petrol level stored as battery SoC (issue #75)
     recorder.repair_repeated_reports(conn)  # once: a sleeping car's repeated "charging" report counted again at each poll
     for v in conn.execute("SELECT id FROM vehicles").fetchall():  # backfill charges that can be read off existing trips/readings
-        recorder.infer_charges(conn, v["id"])
+        recorder.infer_charges(conn, v["id"], days=recorder.INFER_BACKFILL_DAYS)  # the whole history, not only 45 days (#99)
     places.assign_all(conn)  # once per start: link rows stored before places existed (or before a place was moved)
     clear_when_off(conn)  # the evcc module's data exists only while evcc is set up
     pricing.ensure(conn, costs.load_tariff(conn))  # seed the timeline once, at EPOCH, from the current prices
