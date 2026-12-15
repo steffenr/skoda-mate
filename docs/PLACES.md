@@ -110,8 +110,9 @@ So a charge at a place with 0.50 per kWh, 0.02 per minute and a 1.00 session fee
 20 × 0.50 + 60 × 0.02 + 1.00 = 12.20. If a needed value is missing, the cost is unknown, not zero: a per-kWh price
 with no energy, or a per-minute price with no duration, gives no number. A session fee alone still costs the fee.
 
-A place's rate applies to charges at that place; a charge's own price per kWh wins over it. Trip costs use the home
-price from **Prices** that was in effect when the trip started, unless the trip carries its own price.
+A place's rate applies to charges at that place; a charge's own price per kWh wins over it. A trip, and energy lost
+while parked, cost what the energy in the battery cost, so a place's rate reaches them only through the charges made
+there (see `DASHBOARD.md`, issue #100), unless the trip carries its own price.
 
 ### A place's price history
 

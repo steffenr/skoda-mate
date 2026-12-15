@@ -18,6 +18,17 @@ It gives one live reading per request (20 requests/hour/car), **no history**. Th
   under a guessed place): only charges Mate watched start and end (not inferred or imported ones, not an
   `end_estimated` end), and nothing applies before the first point. A new point may not lie before the newest one;
   saving the newest one's own day edits it (also when a corrected time zone moves its midnight).
+- **Trips and parked loss cost what the energy in the battery cost** (`blend.py`, issue #100). Per car, every finished
+  charge with a known cost blends its rate (cost ÷ kWh that reached the battery, so charging losses are in the price)
+  into the price of what was already in the battery, weighted by the battery level: `p' = (start_soc·p + gained·rate) /
+  end_soc`. A charge without a cost leaves the price alone, one that cost 0 € moves it; a charge without levels (an
+  imported public charge) starts from the last known level before it. On a car with a fuel tank a rise during a drive
+  enters at 0 € (the fuel paid for it). A trip uses the price at its start (`price_basis.electric = "charges"`,
+  `electric_price_from` = the start of the charge that last moved it); before the first priced charge it is the home
+  price of that date ÷ the charging efficiency (`"home"`, measured else 0.90). A trip's own price (`"manual"`) and an
+  explicit total still win; fuel is unchanged. Computed on read in `pricing.Book.battery`, so the trips list and detail,
+  the overview, the trip CSV, Home Assistant's `last_trip_cost` and parked loss agree, and a corrected charge changes
+  the trips after it. `GET …/trips` also returns `charged_cost`: what the charges of the same days cost.
 - **Not available** (never offer, never fake): lock/unlock, honk, a real wake-up, route/speed traces, outside temperature,
   maintenance/warnings, battery health (only an *estimate*), push updates. `overview.unavailable` lists them with reasons.
   The header's *Wake up car* is a workaround and says so: command `wake_up` re-sends the car's own charge mode. Its
