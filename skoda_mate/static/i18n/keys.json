@@ -1414,6 +1414,7 @@
   "This car supports no remote operations.": {"files":["pages/system.js"]},
   "This charge does not exist": {"files":["pages/charge.js"]},
   "This charge has no known location.": {"files":["pages/charge.js"]},
+  "This date does not exist.": {"files":["lib/ui.js"]},
   "This device is offline. The dashboard shows the last data and continues when the connection is back.": {"files":["app.js"]},
   "This is a change from {date}. Until then the times before it stay in effect.": {"files":["pages/prices.js"]},
   "This is an estimate, not battery health.": {"files":["pages/battery.js"]},
