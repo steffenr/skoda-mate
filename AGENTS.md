@@ -48,6 +48,12 @@
 - **Tests belong with the change they prove** (or in a directly following commit named for them); docs may be their own
   commit when they cover several changes. Run the gates at HEAD before pushing (`ruff`, `mypy`, `pytest`, i18n,
   contract check) and report the result in the PR.
+- **Hooks enforce the mechanical part.** Once per clone run `git config core.hooksPath .githooks`. `commit-msg` rejects a
+  subject that is not `type(scope): summary`, says nothing (`wip`, `more`, `fix`) or runs past 100 characters (a note
+  from 73); `pre-commit` refuses staged live data and secrets (`data/`, databases, `secret.key`, `.env`,
+  `settings.local.json`). Never bypass them with `--no-verify`.
+- **`/commit-split`** (`.claude/commands/`) groups the uncommitted changes into the commits above, shows the plan with
+  subjects and paths, and commits only after approval. It never pushes or rewrites history.
 
 ## Documentation and site after a change
 
@@ -61,6 +67,7 @@ answer, but look.
 | MQTT / Home Assistant entity or topic | `docs/HOME-ASSISTANT.md` **and** `site/docs/home-assistant.html` (hand-written HTML, keep it identical in meaning) |
 | Webhook event or payload | `docs/WEBHOOKS.md` **and** `site/docs/webhooks.html` |
 | Env var, port, data path, image name | `README.md`, `docs/UNRAID.md`, `unraid/`, `docker-compose.yml`, `ca_profile.xml` (see Docs in sync) |
+| Developer workflow: a command, gate, hook, script, agent or CI job | `README.md` "Development", `AGENTS.md` "Commands" and "Commits" (including the check counts such as "53 source files"), `docs/DASHBOARD.md` for frontend helpers and shell contract |
 | Anything a visitor of the landing page would want to know | `site/index.html` plus **all 15** `site/i18n/*.json` files |
 
 Site rules:

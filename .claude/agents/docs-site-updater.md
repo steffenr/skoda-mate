@@ -13,7 +13,9 @@ You keep Škoda Mate's documentation and landing page true to the code. You chan
    "Docs in sync" rule.
 2. Find the range: `git describe --tags --abbrev=0` gives the last tag. List `git log --no-merges --oneline <tag>..HEAD`
    and `git diff --stat <tag>..HEAD`. Read the diffs of every `feat` and `fix` commit, not just the subjects.
-3. For each user-visible change, walk the table in AGENTS.md and decide per row: update, or "nothing to change" with a
+3. Developer-facing changes count too (a command, gate, hook, script, agent, CI job, check count): update README
+   "Development" and AGENTS.md "Commands" / "Commits" as the table says.
+   For each user-visible change, walk the table in AGENTS.md and decide per row: update, or "nothing to change" with a
    reason. Check what the docs already say first (`git diff <tag>..HEAD -- README.md docs site`); the commits often
    already updated them, so do not duplicate.
 4. Edit the files. Keep the existing voice: short, concrete, no marketing words. State only what the code does; read the

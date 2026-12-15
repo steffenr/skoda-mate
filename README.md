@@ -322,6 +322,13 @@ two or more a car switcher appears in the header. Try it: `DEMO=1 DEMO_CARS=3` f
   in jsdom against a demo server, `a11y_axe.mjs` and `a11y_contrast.mjs` are the accessibility
   checks. CI runs the fast checks on every push; the accessibility audit runs on demand
   (**Actions → Accessibility → Run workflow**) and files its findings as GitHub issues.
+- Commits: one logical change each, subject `type(scope): imperative summary`. Run `git config core.hooksPath .githooks`
+  once per clone: `commit-msg` checks the subject and `pre-commit` refuses staged live data and secrets. In Claude Code,
+  `/commit-split` groups uncommitted work into such commits and asks before committing.
+- Docs and site: a user-visible change also updates the README, `docs/` and the landing page (`site/`, 15 languages).
+  Before a release, run `scripts/check_docs_coverage.sh` (it compares the commits since the last tag with the changed
+  docs); the `docs-site-updater` agent in `.claude/agents/` does the editing. The table of what belongs where is in
+  [AGENTS.md](AGENTS.md).
 - Agent instructions: [AGENTS.md](AGENTS.md). Feature comparison: [docs/FEATURE-PARITY.md](docs/FEATURE-PARITY.md).
 
 ### Releasing
