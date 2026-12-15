@@ -290,6 +290,26 @@ def test_the_sync_reads_evccs_feed_in_tariff_for_the_prices_page():
         assert c.get("/api/settings").json()["tariff"]["evcc"] == {"feedin_kwh": None, "evcc_feedin_kwh": 0.08}  # evcc's own prices count
 
 
+def test_the_sync_reads_evccs_grid_price_for_display_only():
+    assert evcc.grid_of({"tariffGrid": 0.264}) == 0.264 and evcc.grid_of({"tariffGrid": -0.02}) == -0.02  # dynamic: below 0
+    assert evcc.grid_of({}) is None and evcc.grid_of({"tariffGrid": "x"}) is None and evcc.grid_of({"tariffGrid": 1001}) is None
+    app, conn = make_app()
+    app.state.ctx.evcc.transport = httpx.MockTransport(
+        lambda r: httpx.Response(200, json={**STATE, "tariffGrid": 0.264} if r.url.path == "/api/state" else SESSIONS))
+    with client_for(app) as c:
+        sign_up(c)
+        r = c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070"}).json()
+        assert r["status"]["grid_kwh"] == 0.264
+        assert c.get("/api/settings").json()["tariff"]["evcc"] == {"feedin_kwh": None, "evcc_feedin_kwh": None}  # no figure changes
+    app, conn = make_app()  # an evcc without a grid tariff (or an older one): none, not an error
+    app.state.ctx.evcc.transport = httpx.MockTransport(
+        lambda r: httpx.Response(200, json=STATE if r.url.path == "/api/state" else SESSIONS))
+    with client_for(app) as c:
+        sign_up(c)
+        r = c.put("/api/evcc", json={"enabled": True, "url": "http://evcc.local:7070"}).json()
+        assert r["status"]["state"] == "ok" and r["status"]["grid_kwh"] is None
+
+
 def test_the_sync_lists_evccs_vehicles_for_the_settings_dropdown():
     state = {**STATE, "vehicles": {"db:16": {"title": " Skoda Enyaq 60"}, "db:3": {"title": "Oma's Zoe"}, "ev": {}}}
     assert evcc.vehicles_of(state) == ["Oma's Zoe", "Skoda Enyaq 60", "ev"]  # trimmed titles, the name when there is none

@@ -229,6 +229,13 @@ def feedin_of(state: dict) -> float | None:
     return v if v is not None and 0 <= v <= 1000 else None
 
 
+def grid_of(state: dict) -> float | None:
+    """The grid price evcc uses right now (`tariffGrid`, per kWh), or None when evcc has no grid tariff or an older evcc
+    does not report it. Dynamic tariffs can dip below 0, so that is allowed. Shown on the Prices page, never used to price."""
+    v = _num(state.get("tariffGrid"))
+    return v if v is not None and -1000 <= v <= 1000 else None
+
+
 def vehicles_of(state: dict) -> list[str]:
     """The vehicles configured in evcc, by the title evcc shows (for the vehicle choice in Settings)."""
     v = state.get("vehicles")
@@ -465,7 +472,7 @@ class EvccSync:
             try:
                 # first make sure it is evcc that answers (its state carries the version), then read the sessions
                 state = await fetch_state(conf["url"], self.transport)
-                status.update(**identity_of(state), feedin_kwh=feedin_of(state), vehicles=vehicles_of(state))
+                status.update(**identity_of(state), feedin_kwh=feedin_of(state), grid_kwh=grid_of(state), vehicles=vehicles_of(state))
                 sessions = for_vehicles(parse_sessions(await fetch_sessions(conf["url"], self.transport)), vehicle_map(self.conn))
                 matched = assign(self.conn, sessions)
                 status.update(ok=True, error=None, error_i18n=None, last_ok=time.time(), sessions=len(sessions), matched=matched)
@@ -486,6 +493,7 @@ class EvccSync:
                 "last_try": st.get("last_try"), "sessions": st.get("sessions"), "matched": st.get("matched"),
                 "version": st.get("version"), "site": st.get("site"),  # who answered: shown next to Connected
                 "feedin_kwh": st.get("feedin_kwh"),  # evcc's own feed-in tariff, None when evcc has none
+                "grid_kwh": st.get("grid_kwh"),  # evcc's grid price right now (display only), None when evcc has none
                 "vehicles": st.get("vehicles") or []}  # the vehicles evcc knows, for the choice in Settings
 
     def poke(self) -> None:
