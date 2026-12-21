@@ -16,7 +16,7 @@ try {
   const entry = join(root, 'AGENTS.md');
 
   writeFileSync(entry, '[Data](docs/knowledge/data.md#secrets)');
-  writeFileSync(join(dir, 'data.md'), '## Secrets\n[Backend](backend.md)\n`[example](missing.md)`');
+  writeFileSync(join(dir, 'data.md'), '## Secrets\n[Backend](backend.md)\n`[example](missing.md)`\n<!-- [commented](missing.md) -->');
   writeFileSync(join(dir, 'backend.md'), '[Data](data.md)\n[Local](#local)\n## Local\n[Web](https://example.org)');
   const ok = run();
   assert.equal(ok.status, 0, ok.stderr);

@@ -12,7 +12,14 @@ const links = new Map([entry, ...pages].map(file => [file, []]));
 const errors = [];
 
 function markdown(file) {
-  return readFileSync(file, 'utf8').replace(/^ *(```|~~~).*?^ *\1[ \t]*\r?$/gms, '').replace(/<!--.*?-->/gs, '');
+  let text = readFileSync(file, 'utf8').replace(/^ *(```|~~~).*?^ *\1[ \t]*\r?$/gms, '');
+  // Repeat until stable: a single pass can leave "<!--" behind in nested comments (CodeQL flags the one pass).
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<!--.*?-->/gs, '');
+  } while (text !== previous);
+  return text;
 }
 
 // shortcut: GitHub-style ATX headings and inline links, extend if knowledge pages adopt other Markdown forms.
