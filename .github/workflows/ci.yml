@@ -67,9 +67,9 @@ jobs:
           # The browser job runs the real demo server, so backend code reaches it too
           browser=$frontend
           echo "$files" | grep -qE '^(skoda_mate/.*\.py|pyproject\.toml|uv\.lock)$' && browser=true
-          # The docs site (VitePress): the build fails on dead links
+          # The docs site (VitePress; the build fails on dead links) and the agent knowledge links
           docs=false
-          echo "$files" | grep -qE '^(docs-site/|docs/screenshots/|scripts/docs_redirects\.sh|\.nvmrc|\.github/workflows/ci\.yml)' && docs=true
+          echo "$files" | grep -qE '^(docs-site/|docs/screenshots/|docs/knowledge/|AGENTS\.md|CLAUDE\.md|scripts/check-knowledge\.(mjs|test\.mjs)|scripts/docs_redirects\.sh|\.nvmrc|\.github/workflows/ci\.yml)' && docs=true
           echo "backend=$backend" >> "$GITHUB_OUTPUT"; echo "frontend=$frontend" >> "$GITHUB_OUTPUT"; echo "browser=$browser" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
 
@@ -93,6 +93,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+
+      - name: Agent guidance links and reachable knowledge pages
+        run: |
+          node scripts/check-knowledge.test.mjs
+          node scripts/check-knowledge.mjs
 
   test:
     name: lint, types, pytest
