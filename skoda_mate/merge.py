@@ -70,7 +70,10 @@ def merge(conn, vid: int, ids: list[int]) -> int:
     litres = _total(rows, "fuel_l")
     minutes = max(1, round((_dt(last["ended_at"]) - _dt(first["started_at"])).total_seconds() / 60))
     notes = " · ".join(dict.fromkeys(r["note"].strip() for r in rows if r.get("note") and r["note"].strip())) or None
-    route = [p for p in (json.loads(r["route_json"]) if r.get("route_json") else [] for r in rows) for p in p]
+    route: list = []
+    for r in rows:
+        if r.get("route_json"):
+            route += json.loads(r["route_json"])
     new = {
         "ended_at": last["ended_at"], "distance_km": km, "duration_min": minutes,
         "avg_speed_kmh": round(km / minutes * 60, 1) if km else None, "energy_kwh": kwh,
