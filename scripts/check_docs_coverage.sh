@@ -8,7 +8,7 @@
 # Warns (exit 0) when feat commits exist but docs-site/ did not change. The README holds only a pitch and a quick start, so a
 # feature's explanation belongs in docs-site/.
 # It is a heuristic: it cannot tell that the *right* sentence was written. The docs-site-updater
-# agent (.claude/agents/) does that part; AGENTS.md lists what belongs where.
+# agent (.claude/agents/) does that part; docs/knowledge/contributing.md lists what belongs where.
 set -euo pipefail
 
 base="${1:-$(git describe --tags --abbrev=0)}"

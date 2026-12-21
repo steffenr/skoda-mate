@@ -38,7 +38,7 @@ DEMO=1 DB_PATH=/tmp/demo.db .venv/bin/uvicorn --factory skoda_mate.web:app   # h
   changes); `docs/` holds the developer docs.
   Before a release, run `scripts/check_docs_coverage.sh` (it compares the commits since the last tag with the changed
   docs); the `docs-site-updater` agent in `.claude/agents/` does the editing. The table of what belongs where is in
-  [AGENTS.md](AGENTS.md).
+  [docs/knowledge/contributing.md](docs/knowledge/contributing.md).
 - Docs site: VitePress in `docs-site/`, published as the GitHub Pages site by the Pages workflow (`scripts/docs_redirects.sh` keeps the old `/docs/` addresses alive). Preview with
   `npm install` and `npm run dev` there (Node 26); `npm run build` fails on dead links and runs in CI.
 - Agent instructions: [AGENTS.md](AGENTS.md). Feature comparison: [feature parity](https://steffenr.github.io/skoda-mate/getting-started/feature-parity).

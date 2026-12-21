@@ -1,9 +1,9 @@
 ---
-description: Split the uncommitted changes into logical commits per AGENTS.md, show the plan, commit after approval
+description: Split the uncommitted changes into logical commits per docs/knowledge/contributing.md, show the plan, commit after approval
 allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git add:*), Bash(git restore --staged:*), Bash(git commit:*), Read, Grep, Glob
 ---
 
-Commit the uncommitted work in this repository the way AGENTS.md ("Commits") requires. Extra instructions from the
+Commit the uncommitted work in this repository the way `docs/knowledge/contributing.md` ("Commits") requires. Extra instructions from the
 user: $ARGUMENTS
 
 ## 1. Look

@@ -3,7 +3,7 @@
 #
 #   scripts/changelog.sh > CHANGELOG.md
 #
-# Sorting by commit subject (AGENTS.md, "Commits"):
+# Sorting by commit subject (docs/knowledge/contributing.md, "Commits"):
 #   feat                      -> Added
 #   fix                       -> Fixed
 #   refactor, perf            -> Changed
