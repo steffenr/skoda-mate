@@ -1065,6 +1065,40 @@ await op360.evaluate(() => document.activeElement.blur());
 const badDate = await op360.evaluate(() => { const i = document.querySelector('#main input[type=date]'); return { bad: i.validity.badInput, msg: i.validationMessage, aria: i.getAttribute('aria-invalid'), value: i.value }; });
 check('a date that does not exist (31.11.) is flagged on the Trips filter instead of silently ignored',
   badDate.bad && badDate.msg === 'This date does not exist.' && badDate.aria === 'true' && badDate.value === '', JSON.stringify(badDate));
+// Nothing may overlap on a phone: two boxes that share more than a pixel (#108)
+const overlapping = (rects) => {
+  const out = [];
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const [a, b] = [rects[i], rects[j]];
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${a.name} ↔ ${b.name}`);
+  }
+  return out;
+};
+await op360.goto(`${BASE}/?e2e=${Date.now()}#/trips`, { waitUntil: 'networkidle0' });
+await sleep(1200);
+const tripRows = await op360.evaluate(() => {
+  const box = (e, name) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, name }; };
+  const text = (e) => { const rg = document.createRange(); rg.selectNodeContents(e); return rg.getBoundingClientRect(); };
+  const rows = [...document.querySelectorAll('#main .a-row')].slice(0, 6).map((row) => [...row.querySelectorAll('.a-metrics dd')].map((dd) => box(dd, dd.textContent)));
+  // a value whose text is wider than its own box runs into its neighbour even when the boxes do not overlap
+  const spill = [...document.querySelectorAll('#main .a-row .a-metrics dd')].filter((dd) => text(dd).right > dd.parentElement.getBoundingClientRect().right + 1).map((dd) => dd.textContent);
+  const card = document.querySelector('#main .a-filters').closest('.card').getBoundingClientRect();
+  const fields = [...document.querySelectorAll('#main .a-filters input')].map((i) => box(i, i.type));
+  return { rows, spill, fields, card: { left: card.left, right: card.right } };
+});
+const rowHits = tripRows.rows.flatMap(overlapping);
+check('360 px: a trip row\'s values (consumption, cost) neither overlap nor spill into each other',
+  tripRows.rows.length > 0 && rowHits.length === 0 && tripRows.spill.length === 0, [...rowHits, ...tripRows.spill].slice(0, 3).join(' | '));
+const outside = tripRows.fields.filter((x) => x.left < tripRows.card.left || x.right > tripRows.card.right).map((x) => x.name);
+check('360 px: the Trips filter fields stay inside their card and do not overlap',
+  tripRows.fields.length >= 3 && outside.length === 0 && overlapping(tripRows.fields).length === 0, [...outside, ...overlapping(tripRows.fields)].join(' | '));
+await op360.evaluate(() => [...document.querySelectorAll('.tabbar button')].find((b) => /More/.test(b.textContent)).click());
+await sleep(400);
+const moreBtns = await op360.evaluate(() => [...document.querySelectorAll('.modal .more-menu .btn')].map((b) => {
+  const r = b.getBoundingClientRect();
+  return { left: r.left - 4, right: r.right + 4, top: r.top - 4, bottom: r.bottom + 4, name: b.textContent.trim() };  // 4 px each: at least 8 px apart
+}));
+check('360 px: the "More" menu buttons keep a gap between them', moreBtns.length >= 5 && overlapping(moreBtns).length === 0, overlapping(moreBtns).slice(0, 3).join(' | '));
 await op360.close();
 
 // ---------------------------------------------------------------- 4. a place's own rate explains a charge's cost
@@ -1274,6 +1308,29 @@ if (threeCars) {
   }
   await d.evaluate(() => localStorage.setItem('vid', '1'));
 }
+
+// ---------------------------------------------------------------- the command log on a 360 px phone (after the commands above)
+const cl360 = await browser.newPage();
+watch(cl360);
+await cl360.setViewport({ width: 360, height: 800, isMobile: true, hasTouch: true });
+await cl360.goto(`${BASE}/?e2e=${Date.now()}#/control`, { waitUntil: 'networkidle0' });
+await cl360.waitForSelector('#main table.t', { timeout: 8000 }).catch(() => null);
+// a table cell breaks between words, never inside one: a narrow table scrolls sideways instead (#108)
+const brokenWords = await cl360.evaluate(() => {
+  const out = [];
+  for (const td of document.querySelectorAll('#main table.t td')) {
+    const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      for (const m of n.textContent.matchAll(/\S+/g)) {
+        const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+        if (new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size > 1) out.push(m[0]);
+      }
+    }
+  }
+  return { tables: document.querySelectorAll('#main table.t').length, out };
+});
+check('360 px: the command log keeps its words whole (scrolls sideways instead)', brokenWords.tables > 0 && brokenWords.out.length === 0, JSON.stringify(brokenWords).slice(0, 200));
+await cl360.close();
 
 // ---------------------------------------------------------------- Settings → Automation (webhooks), on a 360 px phone
 const au = await browser.newPage();
