@@ -149,7 +149,7 @@ table.t td { padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-
 table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: var(--surface-2); }
 table.t td.num, table.t th.num { text-align: right; }
 .scroll-x { overflow-x: auto; }
-.more-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.more-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 
 .banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid transparent; }
 .banner.warn { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
