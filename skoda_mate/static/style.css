@@ -136,16 +136,20 @@ input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(
   color: var(--fg); font: inherit; min-height: 38px; }
 input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; }
 input[type="range"] { padding: 0; accent-color: var(--accent); }
+input[type="date"], input[type="time"], input[type="datetime-local"] { min-width: 0; }  /* Safari on iOS: as wide as the box, not the picker */
 .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg button { border: 0; background: none; color: var(--muted); padding: 6px 12px; border-radius: 8px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
 
 table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.t th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-table.t td { padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+/* break-word, not the card's anywhere: words stay whole and a narrow table scrolls sideways instead of squeezing a
+   column to one letter per line */
+table.t td { padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: break-word; }
 table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: var(--surface-2); }
 table.t td.num, table.t th.num { text-align: right; }
 .scroll-x { overflow-x: auto; }
+.more-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 
 .banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid transparent; }
 .banner.warn { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }

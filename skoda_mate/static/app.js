@@ -163,7 +163,7 @@ function paintShell() {
 function moreMenu() {
   let close = null;
   // A link closes the menu itself (its key listener goes with it), also when it points at the page already open.
-  const body = h('div', { class: 'stack' }, ...NAV.filter((page) => allowed(page) && !TABS.includes(page.path)).map((page) =>
+  const body = h('div', { class: 'more-menu' }, ...NAV.filter((page) => allowed(page) && !TABS.includes(page.path)).map((page) =>
     h('a', { class: 'btn', href: `#/${page.path}`, onclick: () => close?.() }, icon(page.icon, { size: 18 }), t(page.label))),
     h('button', { class: 'btn danger', type: 'button', onclick: signOut }, icon('logout', { size: 18 }), t('Sign out')));
   close = modal(t('More'), body, (done) => [button(t('Close'), { onClick: done })]);
