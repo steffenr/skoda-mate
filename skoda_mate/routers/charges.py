@@ -84,7 +84,7 @@ def patch_charge(vid: int, cid: int, body: ChargePatch, ctx: ContextDep):
     if body.clear_cost:
         sets.append("cost_manual=NULL")
     elif body.cost_manual is not None:
-        if not 0 <= body.cost_manual <= 10000:
+        if not 0 <= body.cost_manual <= 1_000_000:
             raise messages.UserError(400, messages.COST_OUT_OF_RANGE)
         sets.append("cost_manual=?")
         args.append(body.cost_manual)
