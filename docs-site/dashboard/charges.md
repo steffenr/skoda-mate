@@ -36,7 +36,8 @@ Costs are estimates based on your prices unless you enter the real total.
 - **Cost** and how it was calculated: your manual total, evcc's real price with its solar share, the place's price,
   your tariff, or the split by cheaper times. See [What a charge costs](/how-it-works/costs#what-a-charge-costs).
 - **Where was this charged?** Auto, Home or Public. **This is where home is** sets the home position from this charge.
-- **Set cost** enters the real total; **Set price per kWh** a price for this charge only. Both can be cleared again.
+- **Set cost** enters the real total, up to 1 000 000; **Set price per kWh** a price for this charge only. Both can be
+  cleared again.
 - **Note** and **Location** on a map.
 
 An inferred charge, or one read from a trip export, explains which values are missing and why: the API reports the

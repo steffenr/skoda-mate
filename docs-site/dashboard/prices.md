@@ -19,7 +19,8 @@ on. Earlier trips and charges keep the price of their date.
 
 ## Fuel price
 
-Per litre, or per kilogram for CNG, and per car. Without it, fuel cost and trip totals show as unknown.
+Per litre, or per kilogram for CNG, and per car, between 0 and 1000. Without it, fuel cost and trip totals show as
+unknown.
 
 ## Cheaper price at certain times
 
