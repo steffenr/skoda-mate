@@ -140,7 +140,7 @@ Such a rise of at least 3 points becomes an *inferred* charge:
 - Your edits (note, place, cost) keep it.
 
 Inferred charges cover the last 45 days at every new rise, and the whole history at start and after a CSV import.
-Saving the battery capacity recalculates the energy of all of them.
+Saving the battery capacity recalculates the energy of all of them, and of the trips Mate recorded itself.
 
 ## Markers
 

@@ -17,7 +17,8 @@ energy, consumption and cost.
 - **Default for new vehicles**: used for electric cars without their own value, never for a plug-in hybrid (see
   [Drivetrains](/how-it-works/drivetrains#what-each-drivetrain-needs-in-settings)).
 
-Saving recalculates the energy of every charge Mate read off the battery level, back to the start.
+Saving recalculates the energy of every trip and charge Mate worked out from the battery level, back to the start. Trips
+from the MyŠkoda app's export keep the car's own figures.
 
 ## Fuel
 
