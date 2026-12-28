@@ -107,7 +107,7 @@ export default async function overview(root, ctx) {
           h('div', { class: 'row-base' },
             h('div', { class: 'value', style: { fontSize: '44px', marginTop: 0 } }, shownSoc != null ? `${live ? '≈ ' : ''}${Math.round(shownSoc)}` : '–', h('small', null, '%')),
             s.range_km != null ? h('span', { class: 'range' }, hasFuel ? `${t('Electric range')}: ${f.km(s.range_km)}` : t('{distance} range', { distance: f.km(s.range_km) })) : null), estNote),
-        socBar(shownSoc, s.target_soc, { togo: togo && shownSoc < s.target_soc }),
+        socBar(shownSoc, s.target_soc, { togo: togo && shownSoc < s.target_soc, flow: !view.stale }),
         showLimit ? h('div', { class: 'limit-lbl' }, h('span', { class: s.target_soc > 88 ? 'end' : '', style: s.target_soc > 88 ? null : { left: `${s.target_soc}%` } }, `${t('Charge limit')} ${Math.round(s.target_soc)} %`)) : null) : null,
       fuel ? h('div', { class: 'stack' }, stat(t('Fuel'), s.fuel_pct != null ? `${Math.round(s.fuel_pct)}` : '–', { unit: '%', ic: 'gauge',
         sub: s.fuel_range_km != null ? t('{distance} range', { distance: f.km(s.fuel_range_km) }) : null }),

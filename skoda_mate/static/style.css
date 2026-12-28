@@ -402,7 +402,12 @@ div > .chip, summary .chip { max-width: 100%; white-space: normal; }
 /* overview hero: battery number with range on the same baseline, striped "still to charge" stretch, one charging block */
 .row-base { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .row-base .range { font-size: 14px; font-weight: 600; color: var(--muted); }
-.bar > u { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--accent) 55%, transparent) 0 6px, color-mix(in srgb, var(--accent) 20%, transparent) 6px 12px); background-size: 17px 100%; }
+.bar > u { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--accent) 55%, transparent) 0 6px, color-mix(in srgb, var(--accent) 20%, transparent) 6px 12px); background-size: 13.24px 100%; }  /* 12px period / sin 115°: tiles without a seam */
+@media (prefers-reduced-motion: no-preference) {
+  /* charging: the stripes drift by one tile towards the limit */
+  .bar > u.flow { animation: togo-flow .8s linear infinite; }
+  @keyframes togo-flow { to { background-position-x: 13.24px; } }
+}
 .limit-lbl { position: relative; height: 20px; font-size: 12px; color: var(--muted); }
 .limit-lbl span { position: absolute; top: 5px; transform: translateX(-50%); white-space: nowrap; }
 .limit-lbl span::before { content: ""; position: absolute; left: 50%; top: -6px; height: 5px; width: 1px; background: var(--muted); }

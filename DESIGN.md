@@ -95,6 +95,8 @@ Small and quick: `--t-fast` 120ms for colour and transform, `--t-med` 200ms for 
 (`cubic-bezier(.16, 1, .3, 1)`). Motion explains something and nothing else: one entrance per navigation (`.page`), a press
 scale of .98, dialogs and toasts arriving from where they sit, a bar that grows because its value changed. No looping
 decoration — no pulsing glows, shimmer, drifting stripes, hover lifts or attention shakes; a poll refresh must not animate.
+The one exception is state, not decoration: while the car is charging, the "still to charge" stripes of the battery bar
+drift towards the limit. They stand still when the report is stale, and a redraw keeps their phase.
 Everything animated turns off under `prefers-reduced-motion`.
 
 ## Interaction and accessibility

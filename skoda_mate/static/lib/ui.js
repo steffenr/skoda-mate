@@ -95,14 +95,18 @@ export function kv(pairs) {
   return dl;
 }
 
-/** Battery bar with an optional marker for the charge limit. */
-export function socBar(soc, limit, { togo = false } = {}) {
+const FLOW_MS = 800;  // one stripe period, the same as in style.css (.bar > u.flow)
+
+/** Battery bar with an optional marker for the charge limit. `flow` lets the "still to charge" stripes run. */
+export function socBar(soc, limit, { togo = false, flow = false } = {}) {
   const cls = soc == null ? '' : soc < 15 ? 'low' : soc < 30 ? 'mid' : '';
   const from = Math.max(0, Math.min(100, soc ?? 0));
   return h('div', { class: ['bar', cls], role: 'img', 'aria-label': soc == null ? t('Battery unknown') : `${t('Battery')} ${Math.round(soc)} %` },
     h('i', { style: { width: `${from}%` } }),
     // striped stretch between now and the limit while charging: what is still to come
-    togo ? h('u', { style: { left: `${from}%`, width: `${Math.min(100, limit) - from}%` } }) : null,
+    // A redraw rebuilds the bar: the negative delay takes the phase from the clock, so the stripes do not jump.
+    togo ? h('u', { class: flow ? 'flow' : null, style: { left: `${from}%`, width: `${Math.min(100, limit) - from}%`,
+      animationDelay: flow ? `-${Date.now() % FLOW_MS}ms` : null } }) : null,
     limit != null ? h('b', { style: { left: `calc(${limit}% - 1.5px)` }, title: `${t('Charge limit')} ${limit} %` }) : null);
 }
 
