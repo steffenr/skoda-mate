@@ -7,6 +7,7 @@ from skoda_mate import merge, recorder, schema, web
 from skoda_mate.config import Config
 
 from .fixtures import VIN
+from .helpers import client_for, make_app, sign_up
 
 DAY = "2026-07-01T"
 
@@ -129,3 +130,34 @@ def test_a_charge_first_seen_midway_starts_at_the_lower_level_read_while_driving
     read(conn, vid, "08:00", 29, 1000, moving=True)
     read(conn, vid, "08:20", 35, 1010, charging=True)  # arrived with 29 % or less, first seen after some charging
     assert conn.execute("SELECT start_soc FROM charges").fetchone()[0] == 29
+
+
+def test_saving_the_capacity_recalculates_the_trips_mate_recorded():
+    app, conn = make_app()
+    vid = recorder.upsert_vehicle(conn, VIN, "Enyaq", None, 77.0)
+    lone = leg(conn, vid, "06:00", "07:00", 100, 50, 40, 7.7)
+    merged = merge.merge(conn, vid, [leg(conn, vid, "08:00", "09:00", 40, 80, 70, 7.7),
+                                     leg(conn, vid, "10:00", "11:00", 100, 56, 54, 1.54)])
+    charge(conn, vid, "09:05", "10:30", 27, 80)  # still running when the second part began
+    imported = leg(conn, vid, "13:00", "14:00", 50, 49, 45, 9.0, source="import")
+    other = leg(conn, vid, "15:00", "16:00", 50, 45, 41, 9.9)
+    conn.execute("UPDATE trips SET cloud_id='12345' WHERE id=?", (other,))  # the old private API's: the car's own figure
+    conn.commit()
+
+    with client_for(app) as c:
+        sign_up(c)
+        assert c.put(f"/api/vehicles/{vid}", json={"battery_kwh": 73}).status_code == 200
+
+    got = {r["id"]: (r["energy_kwh"], r["avg_kwh_100km"]) for r in conn.execute("SELECT * FROM trips")}
+    assert got == {lone: (7.3, 7.3), merged: (26.28, 18.8), imported: (9.0, 18.0), other: (9.9, 19.8)}
+
+
+def test_saving_the_default_capacity_recalculates_cars_without_their_own():
+    app, conn = make_app()
+    vid = recorder.upsert_vehicle(conn, VIN)
+    leg(conn, vid, "06:00", "07:00", 100, 50, 40, 7.7)
+    conn.commit()
+    with client_for(app) as c:
+        sign_up(c)
+        assert c.put("/api/settings", json={"battery_kwh_default": 73}).status_code == 200
+    assert energy(conn) == [(7.3, 7.3)]

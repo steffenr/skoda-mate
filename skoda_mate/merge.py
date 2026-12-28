@@ -151,19 +151,51 @@ def unmerge(conn, vid: int, trip_id: int) -> list[int]:
 REPAIRED_ENERGY_KEY = "repaired_trip_energy"
 
 
-def _recharged(conn, vid: int, t: dict, cap: float | None) -> dict | None:
-    """The energy columns of a recorded trip (or part) with a charge on the way, if they differ from what is stored."""
-    if t.get("source") == "import" or not cap or t.get("start_soc") is None or not t.get("ended_at"):
-        return None  # the app's own figures are the car's: never replaced
+def _recalculated(conn, vid: int, t: dict, cap: float | None, every: bool) -> dict | None:
+    """The energy columns of a trip (or part) Mate recorded, worked out again, if they differ from what is stored.
+    Without `every`, only a trip with a charge on the way is looked at. The car's own figures (the app's export, the
+    old private API) are never replaced."""
+    recorded = t.get("source") != "import" and str(t.get("cloud_id") or "").startswith(("drv-", "odo-"))
+    if not recorded or not cap or t.get("start_soc") is None or not t.get("ended_at"):
+        return None
     charged = recorder.charged_soc(conn, vid, t["started_at"], t["ended_at"], t["start_soc"])
-    if not charged:
+    if not (every or charged):
         return None
     energy = recorder.trip_energy(profile.load(conn, vid), cap, t["start_soc"], t.get("end_soc"), charged)
     if energy == t.get("energy_kwh"):
         return None
-    km = t.get("distance_km")
-    return {"energy_kwh": energy, "avg_kwh_100km": round(energy / km * 100, 1) if energy is not None and km and km >= 2 else None,
+    return {"energy_kwh": energy, "avg_kwh_100km": _consumption(energy, t.get("distance_km")),
             "energy_basis": recorder.energy_basis(energy, t.get("fuel_l"))}
+
+
+def _recalculate(conn, t: dict, every: bool) -> bool:
+    """Work out a stored trip's energy again, a merged one from its parts. True when the row changed."""
+    vid = t["vehicle_id"]
+    cap = recorder.battery_kwh(conn, vid)
+    if not t["merged_json"]:
+        new = _recalculated(conn, vid, t, cap, every)
+    else:
+        parts = json.loads(t["merged_json"])
+        # a total the app's export replaced is the car's own: only one that is still the parts' sum is Mate's
+        if t["source"] == "import" and t["energy_kwh"] != _sum(parts, "energy_kwh"):
+            return False
+        for p in parts:
+            p.update(_recalculated(conn, vid, p, cap, every) or {})
+        kwh = _energy(conn, vid, parts)
+        new = None if kwh == t["energy_kwh"] else {
+            "merged_json": json.dumps(parts), "energy_kwh": kwh, "avg_kwh_100km": _consumption(kwh, t["distance_km"]),
+            "energy_basis": recorder.energy_basis(kwh, t["fuel_l"])}
+    if new:
+        conn.execute(f"UPDATE trips SET {', '.join(f'{k}=?' for k in new)} WHERE id=?", (*new.values(), t["id"]))
+    return bool(new)
+
+
+def rerate_trips(conn, vid: int) -> int:
+    """The energy of the car's recorded trips with the capacity as it is set now, as recorder.rerate_energy does for
+    charges. Returns how many trips changed."""
+    with store.transaction(conn):
+        rows = conn.execute("SELECT * FROM trips WHERE vehicle_id=? AND ended_at IS NOT NULL", (vid,)).fetchall()
+        return sum(_recalculate(conn, dict(r), every=True) for r in rows)
 
 
 def repair_trip_energy(conn) -> int:
@@ -171,28 +203,9 @@ def repair_trip_energy(conn) -> int:
     their parts (issue #115). Returns how many trips changed."""
     if conn.execute("SELECT 1 FROM settings WHERE key=?", (REPAIRED_ENERGY_KEY,)).fetchone():
         return 0
-    n = 0
     with store.transaction(conn):
-        for row in conn.execute("SELECT * FROM trips WHERE ended_at IS NOT NULL").fetchall():
-            t, vid = dict(row), row["vehicle_id"]
-            cap = recorder.battery_kwh(conn, vid)
-            if not t["merged_json"]:
-                new = _recharged(conn, vid, t, cap)
-            else:
-                parts = json.loads(t["merged_json"])
-                new = None
-                # only a total that is still the old sum of the parts: one the app's export replaced is the car's own
-                if t["energy_kwh"] == _sum(parts, "energy_kwh"):
-                    for p in parts:
-                        p.update(_recharged(conn, vid, p, cap) or {})
-                    kwh = _energy(conn, vid, parts)
-                    if kwh != t["energy_kwh"]:
-                        new = {"merged_json": json.dumps(parts), "energy_kwh": kwh,
-                               "avg_kwh_100km": _consumption(kwh, t["distance_km"]),
-                               "energy_basis": recorder.energy_basis(kwh, t["fuel_l"])}
-            if new:
-                conn.execute(f"UPDATE trips SET {', '.join(f'{k}=?' for k in new)} WHERE id=?", (*new.values(), t["id"]))
-                n += 1
+        rows = conn.execute("SELECT * FROM trips WHERE ended_at IS NOT NULL").fetchall()
+        n = sum(_recalculate(conn, dict(r), every=False) for r in rows)
         store.set_setting(conn, REPAIRED_ENERGY_KEY, "1")
     return n
 

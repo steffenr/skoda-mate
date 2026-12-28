@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from .. import commands, costs, features, messages, pricing, profile, recorder, store
+from .. import commands, costs, features, merge, messages, pricing, profile, recorder, store
 from ..deps import ContextDep
 from ..presenters import HIDDEN_SECTIONS, charge_out, rows, snap_out, trip_out, vehicle
 
@@ -61,8 +61,10 @@ def update_vehicle(vid: int, body: dict, ctx: ContextDep):
         ctx.conn.execute("UPDATE vehicles SET fuel_unit=? WHERE id=?", (unit, vid))
     ctx.conn.commit()
     if kwh is not None or "battery_kwh" in body:
-        # every save, even of the same value: charges read off the battery level get their kWh from it (whole history)
-        return {"ok": True, "recalculated": recorder.rerate_energy(ctx.conn, vid)}
+        # every save, even of the same value: trips and charges read off the battery level get their kWh from it (whole history)
+        recalculated = recorder.rerate_energy(ctx.conn, vid)
+        merge.rerate_trips(ctx.conn, vid)
+        return {"ok": True, "recalculated": recalculated}
     return {"ok": True}
 
 

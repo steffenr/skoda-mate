@@ -6,7 +6,7 @@ from dataclasses import asdict
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from .. import costs, languages, messages, places, recorder, store
+from .. import costs, languages, merge, messages, places, recorder, store
 from ..deps import ContextDep
 from ..poller import AUTO_WAKE_DEFAULT_MIN, AUTO_WAKE_MAX_MIN, AUTO_WAKE_MIN_MIN, AUTO_WAKE_PER_DAY
 from ..presenters import rows
@@ -91,6 +91,7 @@ def put_settings(body: SettingsBody, ctx: ContextDep):
     if body.battery_kwh_default is not None:  # cars without their own capacity use the default: recompute their kWh
         for (vid,) in conn.execute("SELECT id FROM vehicles WHERE battery_kwh IS NULL OR battery_kwh=0").fetchall():
             recorder.rerate_energy(conn, vid)
+            merge.rerate_trips(conn, vid)
     p = ctx.poller
     if p:
         for rt in p.rt.values():
