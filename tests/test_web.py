@@ -430,10 +430,27 @@ def test_manual_charge_total_fits_large_denomination_currencies():
     assert c.get(url).json()["cost"] == 1_000_000
 
 
+def test_fuel_price_fits_large_denomination_currencies():
+    """Issue 113: petrol is about 600 Ft per litre; all three routes that take a fuel price capped it at 100."""
+    c, conn, api, vid = connected()
+    seed_trip(conn, vid)
+    tid = c.get(f"/api/vehicles/{vid}/trips").json()["items"][0]["id"]
+    requests = (
+        lambda price: c.put(f"/api/vehicles/{vid}", json={"fuel_price": price}),
+        lambda price: c.post("/api/prices/history", json={"kind": "fuel", "price": price, "vehicle_id": vid}),
+        lambda price: c.put(f"/api/trips/{tid}/price", json={"fuel_price": price}),
+    )
+    for send in requests:
+        for price in (600, 1000):
+            assert send(price).status_code == 200, price
+        for price in (-1, 1001):
+            assert send(price).status_code == 400, price
+
+
 def test_browser_and_server_agree_on_the_amount_limits():
     js = (Path(costs.__file__).parent / "static" / "lib" / "limits.js").read_text(encoding="utf-8")
     browser = {name: int(value) for name, value in re.findall(r"export const (MAX_\w+) = (\d+);", js)}
-    assert browser == {"MAX_CHARGE_COST": costs.MAX_CHARGE_COST}
+    assert browser == {"MAX_CHARGE_COST": costs.MAX_CHARGE_COST, "MAX_FUEL_PRICE": costs.MAX_FUEL_PRICE}
 
 
 def test_place_day_count_uses_the_browser_offset():

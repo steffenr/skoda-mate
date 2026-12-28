@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import messages, offpeak, pricing, recorder
+from .. import costs, messages, offpeak, pricing, recorder
 from ..deps import ContextDep
 
 router = APIRouter()
@@ -36,7 +36,7 @@ def _validated(kind: str, price: float | None, valid_from: str | None, vehicle_i
         raise messages.UserError(400, messages.PRICE_FUEL_VEHICLE)
     if kind != "fuel" and vehicle_id is not None:
         raise messages.UserError(400, messages.PRICE_ELECTRIC_NO_VEHICLE)
-    lo, hi = (0.0, 100.0) if kind == "fuel" else (0.0, 1000.0)
+    lo, hi = (0.0, float(costs.MAX_FUEL_PRICE)) if kind == "fuel" else (0.0, 1000.0)
     if price is None:
         if kind != "fuel":  # only "no fuel price from here on" may be empty
             raise messages.UserError(400, messages.PRICE_RANGE(lo=lo, hi=hi))

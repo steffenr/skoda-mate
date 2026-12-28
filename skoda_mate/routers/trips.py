@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import balance, importer, merge, messages, pricing
+from .. import balance, costs, importer, merge, messages, pricing
 from ..deps import ContextDep
 from ..presenters import charge_out, local_bound, rows, trip_out, vehicle
 
@@ -128,7 +128,7 @@ def trip_price(tid: int, body: TripPriceBody, ctx: ContextDep):
         return {"ok": True}
     sets: list[str] = []
     args: list = []
-    for field, column, hi in (("electric_price", "electric_price_manual", 1000), ("fuel_price", "fuel_price_manual", 100)):
+    for field, column, hi in (("electric_price", "electric_price_manual", 1000), ("fuel_price", "fuel_price_manual", costs.MAX_FUEL_PRICE)):
         if field not in body.model_fields_set:
             continue
         value = getattr(body, field)

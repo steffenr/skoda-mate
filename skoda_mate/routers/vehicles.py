@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from .. import commands, features, messages, pricing, profile, recorder, store
+from .. import commands, costs, features, messages, pricing, profile, recorder, store
 from ..deps import ContextDep
 from ..presenters import HIDDEN_SECTIONS, charge_out, rows, snap_out, trip_out, vehicle
 
@@ -47,7 +47,7 @@ def update_vehicle(vid: int, body: dict, ctx: ContextDep):
 
     kwh = number("battery_kwh", 10, 200)
     tank = number("tank_capacity", 10, 200)
-    price = number("fuel_price", 0, 100)
+    price = number("fuel_price", 0, costs.MAX_FUEL_PRICE)
     if kwh is not None or "battery_kwh" in body:
         ctx.conn.execute("UPDATE vehicles SET battery_kwh=? WHERE id=?", (kwh, vid))
     if tank is not None or "tank_capacity" in body:

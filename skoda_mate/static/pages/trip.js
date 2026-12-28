@@ -4,6 +4,7 @@ import { icon } from '../lib/icons.js';
 import { asyncButton, banner, button, card, chip, confirmDialog, empty, enableOnChange, field, kv, loading, stat, toast } from '../lib/ui.js';
 import { mapView } from '../lib/mapview.js';
 import * as f from '../lib/format.js';
+import { MAX_FUEL_PRICE } from '../lib/limits.js';
 import { t, tn } from '../i18n.js';
 import { approxChip, APPROX_TIP } from './trips.js';
 
@@ -145,7 +146,7 @@ export default async function trip(root, ctx) {
     return input;
   };
   const eIn = x.energy_kwh != null ? priceInput(x.electric_price, 1000) : null;
-  const fIn = x.fuel_l != null ? priceInput(x.fuel_price, 100) : null;
+  const fIn = x.fuel_l != null ? priceInput(x.fuel_price, MAX_FUEL_PRICE) : null;
   const savePrice = asyncButton(t('Save price'), async () => {
     const body = {};
     if (eIn) body.electric_price = eIn.value === '' ? null : +eIn.value;

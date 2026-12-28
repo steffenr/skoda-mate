@@ -66,7 +66,7 @@ def test_fuel_settings_are_validated_and_can_be_cleared():
         assert c.put(f"/api/vehicles/{vid}", json={"fuel_price": 0}).status_code == 200
         assert recorder.fuel_price(conn, vid) == 0.0
         assert c.put(f"/api/vehicles/{vid}", json={"fuel_price": 1.8}).status_code == 200
-        for body in ({"tank_capacity": 5}, {"tank_capacity": 201}, {"fuel_price": -1}, {"fuel_price": 101},
+        for body in ({"tank_capacity": 5}, {"tank_capacity": 201}, {"fuel_price": -1}, {"fuel_price": 1001},
                      {"fuel_unit": "gal"}):
             assert c.put(f"/api/vehicles/{vid}", json=body).status_code == 400
         assert tuple(conn.execute("SELECT tank_capacity, fuel_price, fuel_unit FROM vehicles WHERE id=?", (vid,)).fetchone()) == (45.0, 1.8, "l")

@@ -6,6 +6,7 @@ import { icon } from '../lib/icons.js';
 import { asyncButton, banner, button, card, confirmDialog, field, modal, seg, table, toast } from '../lib/ui.js';
 import * as f from '../lib/format.js';
 import { isoDay, utcOfLocalDate } from '../lib/dates.js';
+import { MAX_FUEL_PRICE } from '../lib/limits.js';
 import { t, tn, N_ } from '../i18n.js';
 
 const DEFAULTS = { home: 0.30, ac: 0.55, dc: 0.79 };
@@ -221,7 +222,7 @@ export default async function prices(root, ctx) {
 
   // A car that burns fuel needs one price per litre/kilogram, not a wallbox tariff. A PHEV needs both cards.
   const fuelRow = hasFuel ? (() => {
-    els.fuel = h('input', { type: 'number', min: 0, max: 100, step: 0.01, inputmode: 'decimal', value: d.fuel,
+    els.fuel = h('input', { type: 'number', min: 0, max: MAX_FUEL_PRICE, step: 0.01, inputmode: 'decimal', value: d.fuel,
       'aria-label': `${t('Fuel price')} — ${fuelUnit}`, oninput: (e) => { d.fuel = e.target.value; syncBar(); } });
     return h('div', { class: 'pr-row warn' },
       h('div', { class: 'pr-ic' }, icon('fuel', { size: 22 })),
@@ -245,11 +246,11 @@ export default async function prices(root, ctx) {
   function pointDialog(row) {
     const editing = !!row;
     let kind = row?.kind || (canCharge ? 'home_kwh' : 'fuel');
-    const priceIn = h('input', { type: 'number', min: '0', max: kind === 'fuel' ? '100' : '1000', step: '0.001', inputmode: 'decimal', value: row?.price != null ? String(row.price) : '' });
+    const priceIn = h('input', { type: 'number', min: '0', max: kind === 'fuel' ? String(MAX_FUEL_PRICE) : '1000', step: '0.001', inputmode: 'decimal', value: row?.price != null ? String(row.price) : '' });
     const dateIn = h('input', { type: 'date', min: '2000-01-01', max: localDateOf(new Date(Date.now() + 730 * 864e5).toISOString()), value: localDateOf(row?.valid_from || new Date().toISOString()) });
     const options = canCharge ? [['home_kwh', t('Home')], ['public_ac_kwh', t('Public AC')], ['public_dc_kwh', t('Public DC')]] : [];
     if (hasFuel) options.push(['fuel', t('Fuel')]);
-    const kindField = editing ? field(t('What'), h('div', null, t(KIND_LABEL[kind]))) : field(t('What'), seg(options, kind, (v) => { kind = v; priceIn.max = v === 'fuel' ? '100' : '1000'; }, t('What')));
+    const kindField = editing ? field(t('What'), h('div', null, t(KIND_LABEL[kind]))) : field(t('What'), seg(options, kind, (v) => { kind = v; priceIn.max = v === 'fuel' ? String(MAX_FUEL_PRICE) : '1000'; }, t('What')));
     const closeDialog = modal(editing ? t('Edit a price change') : t('Add a price change'),
       h('div', { class: 'stack' }, kindField, field(t('Date'), dateIn), field(t('Price'), priceIn)),
       (close) => [button(t('Cancel'), { onClick: close }), asyncButton(t('Save price'), async () => {
