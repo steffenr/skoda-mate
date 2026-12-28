@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from . import messages, places, store
+from . import messages, places, profile, recorder, store
 
 MAX_GAP_H = 6.0
 MAX_PARTS = 12
@@ -43,6 +43,37 @@ def _per_100km(parts, k):
     return round(sum(p[k] * p["distance_km"] for p in parts) / sum(p["distance_km"] for p in parts), 1)
 
 
+def _idle(p) -> bool:
+    """A part that took nothing out of the battery: the level held, or rose by no more than rounding noise."""
+    s0, s1 = p.get("start_soc"), p.get("end_soc")
+    return s0 is not None and s1 is not None and 0 <= s1 - s0 < recorder.INFER_MIN_RISE
+
+
+def _energy(conn, vid: int, parts: list[dict]) -> float | None:
+    """The merged trip's energy: never a sum of only some parts, which would be spread over all the kilometres (#115).
+
+    With a part unknown, the levels at both ends and the charges in between still give it, provided a charge was
+    recorded next to every such part."""
+    unknown = [i for i, p in enumerate(parts) if p.get("energy_kwh") is None and not _idle(p)]
+    if not unknown:
+        return _sum(parts, "energy_kwh")
+    first, last = parts[0], parts[-1]
+    cap = recorder.battery_kwh(conn, vid)
+    if first.get("start_soc") is None or last.get("end_soc") is None:
+        return None
+    for i in unknown:  # from the end of the part before to the start of the part after
+        since = parts[i - 1]["ended_at"] if i else parts[i]["started_at"]
+        until = parts[i + 1]["started_at"] if i + 1 < len(parts) else parts[i]["ended_at"]
+        if not recorder.charged_soc(conn, vid, since, until, 0):
+            return None
+    charged = recorder.charged_soc(conn, vid, first["started_at"], last["ended_at"], first["start_soc"])
+    return recorder.trip_energy(profile.load(conn, vid), cap, first["start_soc"], last["end_soc"], charged)
+
+
+def _consumption(kwh, km) -> float | None:
+    return round(kwh / km * 100, 1) if kwh and km and km >= 2 else None
+
+
 def merge(conn, vid: int, ids: list[int]) -> int:
     """Merge the given trips into the earliest one. Returns its id."""
     ids = list(dict.fromkeys(int(i) for i in ids))
@@ -66,7 +97,7 @@ def merge(conn, vid: int, ids: list[int]) -> int:
         merged_before = json.loads(r["merged_json"]) if r.get("merged_json") else None
         parts += merged_before if merged_before else [{k: r.get(k) for k in PART_COLS}]
     km = _sum(rows, "distance_km")
-    kwh = _sum(rows, "energy_kwh")
+    kwh = _energy(conn, vid, parts)
     litres = _total(rows, "fuel_l")
     minutes = max(1, round((_dt(last["ended_at"]) - _dt(first["started_at"])).total_seconds() / 60))
     notes = " · ".join(dict.fromkeys(r["note"].strip() for r in rows if r.get("note") and r["note"].strip())) or None
@@ -77,7 +108,7 @@ def merge(conn, vid: int, ids: list[int]) -> int:
     new = {
         "ended_at": last["ended_at"], "distance_km": km, "duration_min": minutes,
         "avg_speed_kmh": round(km / minutes * 60, 1) if km else None, "energy_kwh": kwh,
-        "avg_kwh_100km": round(kwh / km * 100, 1) if kwh and km and km >= 2 else None,
+        "avg_kwh_100km": _consumption(kwh, km),
         "end_soc": last["end_soc"], "end_place": last["end_place"], "end_lat": last["end_lat"], "end_lon": last["end_lon"],
         "odo_end": last["odo_end"], "driving_min": _sum(rows, "driving_min"), "note": notes,
         "public_stops": int(_sum(rows, "public_stops") or 0), "public_soc_gained": _sum(rows, "public_soc_gained") or 0,

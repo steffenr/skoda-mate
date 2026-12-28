@@ -1,7 +1,7 @@
 """Energy of a trip the car was charged on (issue #115)."""
 from __future__ import annotations
 
-from skoda_mate import recorder, schema
+from skoda_mate import merge, recorder, schema
 
 from .fixtures import VIN
 
@@ -28,6 +28,14 @@ def charge(conn, vid, start, end, s0, s1, source="detected"):
                  (vid, at(start), at(end), s0, s1, source))
 
 
+def leg(conn, vid, start, end, km, s0, s1, kwh=None, source=None):
+    per100 = None if kwh is None else round(kwh / km * 100, 1)
+    return conn.execute(
+        "INSERT INTO trips(vehicle_id,cloud_id,started_at,ended_at,distance_km,start_soc,end_soc,energy_kwh,avg_kwh_100km,"
+        "energy_basis,source) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (vid, f"drv-{start}", at(start), at(end), km, s0, s1, kwh, per100, "none" if kwh is None else "soc_delta", source)).lastrowid
+
+
 def energy(conn):
     return [(r["energy_kwh"], r["avg_kwh_100km"]) for r in conn.execute("SELECT * FROM trips ORDER BY started_at")]
 
@@ -51,3 +59,27 @@ def test_only_the_part_of_a_charge_after_the_start_level_counts():
     recorder._finish(conn, vid, None, {"soc": 30, "mileage_km": 1100}, start_iso=at("08:00"), end_iso=at("09:00"), km=100,
                      odo_start=1000, start_soc=50, start_fuel=None, start=(None, None, None), approx=0)
     assert energy(conn) == [(23.1, 23.1)]  # 50 - 30 + (60 - 50)
+
+
+def test_a_merged_trip_with_a_part_of_unknown_energy_has_none():
+    conn, vid = setup()
+    ids = [leg(conn, vid, "08:00", "09:00", 40, 36, 27, 6.93), leg(conn, vid, "09:30", "11:00", 150, 27, 55),
+           leg(conn, vid, "11:30", "12:00", 31, 55, 49, 4.62)]
+    merge.merge(conn, vid, ids)
+    assert energy(conn) == [(None, None)]
+
+
+def test_a_charge_at_the_end_of_a_part_is_counted_over_the_whole_merged_trip():
+    """The first reading at the charger came mid-charge, so the part before it seems to have gained charge."""
+    conn, vid = setup()
+    ids = [leg(conn, vid, "08:00", "09:00", 40, 36, 60), leg(conn, vid, "09:45", "12:00", 181, 80, 49, 23.87)]
+    charge(conn, vid, "09:01", "09:40", 27, 80)
+    merge.merge(conn, vid, ids)
+    assert energy(conn) == [(30.8, 13.9)]
+
+
+def test_a_part_that_did_not_use_the_battery_counts_as_zero():
+    conn, vid = setup()
+    ids = [leg(conn, vid, "08:00", "09:00", 40, 50, 40, 7.7), leg(conn, vid, "09:30", "10:00", 20, 40, 41)]
+    merge.merge(conn, vid, ids)
+    assert energy(conn) == [(7.7, 12.8)]
