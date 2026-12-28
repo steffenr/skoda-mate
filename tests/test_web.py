@@ -2,8 +2,10 @@ import csv
 import io
 import itertools
 import json
+import re
 import sqlite3
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -402,6 +404,28 @@ def test_price_caps_cover_every_supported_currency():
     # And the caps still stop magnitude typos.
     r = c.put("/api/settings", json={"tariff": {"home_kwh": 1001}})
     assert r.status_code == 400 and r.json()["detail"] == "home_kwh must be between 0 and 1000 per kWh"
+
+
+def test_manual_charge_total_fits_large_denomination_currencies():
+    """Issue 113: a HUF charge of 15 000 Ft is ordinary; the old cap of 10 000 rejected it."""
+    c, conn, api, vid = connected()
+    seed_charge(conn, vid)
+    cid = c.get(f"/api/vehicles/{vid}/charges").json()["items"][0]["id"]
+    url = f"/api/vehicles/{vid}/charges/{cid}"
+    for total in (0, 15_000, 1_000_000):
+        r = c.patch(url, json={"cost_manual": total})
+        assert r.status_code == 200 and r.json()["cost"] == total
+    # The cap still stops magnitude typos, and a rejected value leaves the stored one alone.
+    for total in (-1, 1_000_001):
+        r = c.patch(url, json={"cost_manual": total})
+        assert r.status_code == 400 and r.json()["detail"] == "cost out of range"
+    assert c.get(url).json()["cost"] == 1_000_000
+
+
+def test_browser_and_server_agree_on_the_amount_limits():
+    js = (Path(costs.__file__).parent / "static" / "lib" / "limits.js").read_text(encoding="utf-8")
+    browser = {name: int(value) for name, value in re.findall(r"export const (MAX_\w+) = (\d+);", js)}
+    assert browser == {"MAX_CHARGE_COST": costs.MAX_CHARGE_COST}
 
 
 def test_place_day_count_uses_the_browser_offset():

@@ -5,6 +5,7 @@ import { asyncButton, banner, button, card, chip, empty, enableOnChange, field, 
 import { lineChart } from '../lib/charts.js';
 import { mapView } from '../lib/mapview.js';
 import * as f from '../lib/format.js';
+import { MAX_CHARGE_COST } from '../lib/limits.js';
 import { t, N_ } from '../i18n.js';
 import { chargePlace, placeChip, typeChip } from './charges.js';
 
@@ -57,10 +58,10 @@ export default async function charge(root, ctx) {
     const placeSeg = seg([['', t('Auto')], ['home', t('Home')], ['public', t('Public')]], c.place_kind || '', async (v) => {
       try { await patch({ place_kind: v }, t('Place saved')); } catch (e) { toast(e.message, 'bad'); draw(); }
     });
-    const amount = h('input', { type: 'number', min: 0, max: 1000000, step: '0.01', inputmode: 'decimal', value: c.cost_manual != null ? String(c.cost_manual) : '', placeholder: ctx.currency });
+    const amount = h('input', { type: 'number', min: 0, max: MAX_CHARGE_COST, step: '0.01', inputmode: 'decimal', value: c.cost_manual != null ? String(c.cost_manual) : '', placeholder: ctx.currency });
     const setCost = asyncButton(t('Set cost'), async () => {
       const v = parseFloat(amount.value);
-      if (!Number.isFinite(v) || v < 0 || v > 1000000) { toast(t('Enter a valid amount'), 'bad'); return; }
+      if (!Number.isFinite(v) || v < 0 || v > MAX_CHARGE_COST) { toast(t('Enter a valid amount'), 'bad'); return; }
       await patch({ cost_manual: v }, t('Cost saved'));
     }, { kind: 'primary', ic: 'check' });
     setCost.disabled = amount.value.trim() === ''; amount.addEventListener('input', () => { setCost.disabled = amount.value.trim() === ''; });  // no amount, nothing to set

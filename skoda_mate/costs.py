@@ -17,6 +17,10 @@ DEFAULT_TARIFF = {"currency": "EUR", "home_kwh": 0.30, "public_ac_kwh": 0.55, "p
 # A place may set its own rate; any price field being set (or free) takes precedence over the tariff.
 PLACE_PRICE_FIELDS = ("price_kwh", "price_minute", "session_fee")
 
+# The largest amounts the API accepts; static/lib/limits.js holds the same numbers for the inputs. They stop magnitude
+# typos and sit above ordinary amounts in large-denomination currencies such as HUF (#113).
+MAX_CHARGE_COST = 1_000_000  # a charge's manual total
+
 # Charges that were read off other data, not measured while charging.
 INFERRED_SOURCES = ("inferred", "import-trip")
 
