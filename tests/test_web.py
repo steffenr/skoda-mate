@@ -39,6 +39,13 @@ def connected(api=None, charging=False, **kw):
     return c, conn, holder["api"], vid
 
 
+def date_connection_reading(conn, vid):
+    """The connection poll is stamped with the real time, while seeded data has fixed dates. Once today came within the
+    45-day inference window of them, that reading turned into an extra inferred charge: date it like the fixture."""
+    conn.execute("UPDATE snapshots SET recorded_at='2026-11-23T07:00:00+00:00' WHERE vehicle_id=?", (vid,))
+    conn.commit()
+
+
 def seed_trip(conn, vid, day="2027-02-10"):
     def s(h, m, **k):
         return {"ts": f"{day}T{h:02d}:{m:02d}:00+00:00", "charging": False, **k}
@@ -246,6 +253,7 @@ def test_a_non_finite_coordinate_stored_earlier_no_longer_breaks_the_dashboard()
 
 def test_statistics_and_battery_estimate():
     c, conn, api, vid = connected()
+    date_connection_reading(conn, vid)
     seed_trip(conn, vid)
     seed_charge(conn, vid, start=20, end=80)  # 30 kWh for 60 % -> 50 kWh per 100 % at the wall
     s = c.get(f"/api/vehicles/{vid}/stats").json()
@@ -766,6 +774,7 @@ def test_monthly_fuel_cost_uses_each_trips_price():
 
 def test_a_trip_prices_one_drive_without_touching_others():
     c, conn, api, vid = connected()
+    date_connection_reading(conn, vid)
     seed_trip(conn, vid)
     tid = conn.execute("SELECT id FROM trips WHERE vehicle_id=? ORDER BY id DESC LIMIT 1", (vid,)).fetchone()[0]
     before = c.get(f"/api/vehicles/{vid}/trips/{tid}").json()
