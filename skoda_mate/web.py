@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from . import costs, demo, messages, places, pricing, recorder, schema
+from . import costs, demo, merge, messages, places, pricing, recorder, schema
 from .auth import Auth
 from .client import SkodaApi
 from .cloud import Cloud
@@ -46,6 +46,7 @@ def create_app(cfg: Config | None = None, conn=None, poller: Poller | None = Non
     recorder.repair_repeated_reports(conn)  # once: a sleeping car's repeated "charging" report counted again at each poll
     for v in conn.execute("SELECT id FROM vehicles").fetchall():  # backfill charges that can be read off existing trips/readings
         recorder.infer_charges(conn, v["id"], days=recorder.INFER_BACKFILL_DAYS)  # the whole history, not only 45 days (#99)
+    merge.repair_trip_energy(conn)  # once: a charge on the way was not counted into a trip's energy (issue #115)
     places.assign_all(conn)  # once per start: link rows stored before places existed (or before a place was moved)
     clear_when_off(conn)  # the evcc module's data exists only while evcc is set up
     pricing.ensure(conn, costs.load_tariff(conn))  # seed the timeline once, at EPOCH, from the current prices

@@ -1,7 +1,10 @@
 """Energy of a trip the car was charged on (issue #115)."""
 from __future__ import annotations
 
-from skoda_mate import merge, recorder, schema
+import json
+
+from skoda_mate import merge, recorder, schema, web
+from skoda_mate.config import Config
 
 from .fixtures import VIN
 
@@ -83,3 +86,39 @@ def test_a_part_that_did_not_use_the_battery_counts_as_zero():
     ids = [leg(conn, vid, "08:00", "09:00", 40, 50, 40, 7.7), leg(conn, vid, "09:30", "10:00", 20, 40, 41)]
     merge.merge(conn, vid, ids)
     assert energy(conn) == [(7.7, 12.8)]
+
+
+def test_stored_trips_are_recalculated_once_at_startup():
+    conn, vid = setup()
+    # recorded before the fix: a lone trip, and a merged one that summed only the parts it had
+    leg(conn, vid, "06:00", "07:00", 100, 50, 40, 7.7)
+    charge(conn, vid, "06:20", "06:40", 30, 60)
+    ids = [leg(conn, vid, "08:00", "09:00", 40, 36, 27, 6.93), leg(conn, vid, "09:30", "11:00", 150, 27, 55),
+           leg(conn, vid, "11:30", "12:00", 31, 55, 49, 4.62)]
+    charge(conn, vid, "09:35", "10:10", 27, 80)
+    kept = merge.merge(conn, vid, ids)
+    conn.execute("UPDATE trips SET energy_kwh=11.55, avg_kwh_100km=5.2 WHERE id=?", (kept,))
+    imported = leg(conn, vid, "13:00", "14:00", 50, 49, 45, 9.0, source="import")
+    charge(conn, vid, "13:10", "13:20", 40, 60)
+    conn.commit()
+
+    web.create_app(Config(db_path=":memory:"), conn=conn)
+
+    assert energy(conn) == [(30.8, 30.8), (30.8, 13.9), (9.0, 18.0)]
+    parts = json.loads(conn.execute("SELECT merged_json FROM trips WHERE id=?", (kept,)).fetchone()[0])
+    assert [p["energy_kwh"] for p in parts] == [6.93, 19.25, 4.62]  # an undone merge gives the corrected parts back
+    assert conn.execute("SELECT energy_kwh FROM trips WHERE id=?", (imported,)).fetchone()[0] == 9.0
+    assert merge.repair_trip_energy(conn) == 0
+
+
+def test_the_repair_fixes_a_partial_sum_but_not_a_total_the_app_export_replaced():
+    conn, vid = setup()
+    partial = merge.merge(conn, vid, [leg(conn, vid, "06:00", "07:00", 40, 80, 70, 7.7, source="import"),
+                                      leg(conn, vid, "07:30", "08:00", 100, 70, 75)])
+    conn.execute("UPDATE trips SET energy_kwh=7.7, avg_kwh_100km=5.5 WHERE id=?", (partial,))
+    replaced = merge.merge(conn, vid, [leg(conn, vid, "10:00", "11:00", 40, 80, 70, 7.7),
+                                       leg(conn, vid, "11:30", "12:00", 100, 70, 75)])
+    conn.execute("UPDATE trips SET energy_kwh=25.0, avg_kwh_100km=17.9, source='import' WHERE id=?", (replaced,))
+    conn.commit()
+    merge.repair_trip_energy(conn)
+    assert energy(conn) == [(None, None), (25.0, 17.9)]

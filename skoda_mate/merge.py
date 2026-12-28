@@ -148,6 +148,55 @@ def unmerge(conn, vid: int, trip_id: int) -> list[int]:
     return ids
 
 
+REPAIRED_ENERGY_KEY = "repaired_trip_energy"
+
+
+def _recharged(conn, vid: int, t: dict, cap: float | None) -> dict | None:
+    """The energy columns of a recorded trip (or part) with a charge on the way, if they differ from what is stored."""
+    if t.get("source") == "import" or not cap or t.get("start_soc") is None or not t.get("ended_at"):
+        return None  # the app's own figures are the car's: never replaced
+    charged = recorder.charged_soc(conn, vid, t["started_at"], t["ended_at"], t["start_soc"])
+    if not charged:
+        return None
+    energy = recorder.trip_energy(profile.load(conn, vid), cap, t["start_soc"], t.get("end_soc"), charged)
+    if energy == t.get("energy_kwh"):
+        return None
+    km = t.get("distance_km")
+    return {"energy_kwh": energy, "avg_kwh_100km": round(energy / km * 100, 1) if energy is not None and km and km >= 2 else None,
+            "energy_basis": recorder.energy_basis(energy, t.get("fuel_l"))}
+
+
+def repair_trip_energy(conn) -> int:
+    """Once per database: trips stored before a charge on the way was counted, and merged trips that summed only some of
+    their parts (issue #115). Returns how many trips changed."""
+    if conn.execute("SELECT 1 FROM settings WHERE key=?", (REPAIRED_ENERGY_KEY,)).fetchone():
+        return 0
+    n = 0
+    with store.transaction(conn):
+        for row in conn.execute("SELECT * FROM trips WHERE ended_at IS NOT NULL").fetchall():
+            t, vid = dict(row), row["vehicle_id"]
+            cap = recorder.battery_kwh(conn, vid)
+            if not t["merged_json"]:
+                new = _recharged(conn, vid, t, cap)
+            else:
+                parts = json.loads(t["merged_json"])
+                new = None
+                # only a total that is still the old sum of the parts: one the app's export replaced is the car's own
+                if t["energy_kwh"] == _sum(parts, "energy_kwh"):
+                    for p in parts:
+                        p.update(_recharged(conn, vid, p, cap) or {})
+                    kwh = _energy(conn, vid, parts)
+                    if kwh != t["energy_kwh"]:
+                        new = {"merged_json": json.dumps(parts), "energy_kwh": kwh,
+                               "avg_kwh_100km": _consumption(kwh, t["distance_km"]),
+                               "energy_basis": recorder.energy_basis(kwh, t["fuel_l"])}
+            if new:
+                conn.execute(f"UPDATE trips SET {', '.join(f'{k}=?' for k in new)} WHERE id=?", (*new.values(), t["id"]))
+                n += 1
+        store.set_setting(conn, REPAIRED_ENERGY_KEY, "1")
+    return n
+
+
 def merged_part_matches(conn, vid: int, start_iso: str, km: float, start_tol_min: float = 3, km_tol: float = 2.0):
     """For the importer: is this CSV row one of the parts of a merged trip? Returns the merged trip's id or None."""
     s = _dt(start_iso)
