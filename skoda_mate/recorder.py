@@ -203,8 +203,9 @@ def _charge(conn, vid, prev, s):
         start_soc = prev["soc"]  # nothing happened in between: the level the car last reported
     else:
         start_soc = s.get("soc")
-        if prev is not None and prev["charging"] == 0 and prev["soc"] is not None and _hours(prev["recorded_at"], ts) <= 0.5:
-            start_soc = prev["soc"]  # the SoC just before we noticed the charge starting
+        if (prev is not None and prev["charging"] == 0 and prev["in_motion"] != 1 and prev["soc"] is not None
+                and _hours(prev["recorded_at"], ts) <= 0.5):
+            start_soc = prev["soc"]  # the SoC just before we noticed the charge starting (not one read while driving)
     if charging and cur is None:
         place = places.match(conn, s.get("lat"), s.get("lon"))
         conn.execute(
@@ -663,6 +664,36 @@ def _close_trip(conn, vid, t, s):
             approx=0)
 
 
+def charged_soc(conn, vid: int, start_iso: str, end_iso: str, start_soc: float) -> float:
+    """Percentage points put into the battery while a drive from `start_iso` to `end_iso` was under way (issue #115).
+    Of a charge that began before the drive, only the part above the drive's start level counts."""
+    total = 0.0
+    for c in conn.execute("SELECT started_at, start_soc, end_soc FROM charges WHERE vehicle_id=? AND start_soc IS NOT NULL "
+                          "AND end_soc IS NOT NULL AND started_at<? AND COALESCE(ended_at,'9999')>?", (vid, end_iso, start_iso)):
+        low = max(c["start_soc"], start_soc) if _dt(c["started_at"]) < _dt(start_iso) else c["start_soc"]
+        total += max(0.0, c["end_soc"] - low)
+    return total
+
+
+def trip_energy(profile_, cap: float | None, start_soc, end_soc, charged: float) -> float | None:
+    """A drive's electric energy from the battery level: what it dropped by plus what was charged on the way. None when
+    that says nothing: no capacity or level, or more in the battery than the known charges explain."""
+    if not (profile_.can_charge or profile_.drivetrain == "unknown") or not cap or start_soc is None or end_soc is None:
+        return None
+    used = start_soc - end_soc + charged
+    # A car without fuel keeps the old rule: an unchanged SoC is a 0 kWh trip. A car that also burns fuel needs a real
+    # drop, or a fuel-only trip would be stored as "0.0 kWh by the SoC delta".
+    if used > 0 or (used == 0 and not charged and not profile_.has_fuel):
+        return round(used * cap / 100, 2)
+    return None
+
+
+def energy_basis(energy: float | None, fuel: float | None) -> str:
+    if energy is not None:
+        return "mixed" if fuel is not None else "soc_delta"
+    return "fuel" if fuel is not None else "none"
+
+
 def _finish(conn, vid, trip_id, s, *, start_iso, end_iso, km, odo_start, start_soc, start_fuel, start, approx):
     if km is not None and km < MIN_TRIP_KM:
         if trip_id is not None:  # the car moved but the odometer did not: not a real trip
@@ -673,25 +704,15 @@ def _finish(conn, vid, trip_id, s, *, start_iso, end_iso, km, odo_start, start_s
     kwh = battery_kwh(conn, vid)
     end_soc = s.get("soc")
     end_fuel = s.get("fuel_pct")
-    energy = fuel = None
-    # A car without fuel keeps the old rule: an unchanged SoC is a 0 kWh trip. A car that also burns fuel needs a real
-    # drop, or a fuel-only trip would be stored as "0.0 kWh by the SoC delta".
-    soc_used = start_soc is not None and end_soc is not None and (start_soc > end_soc or (start_soc == end_soc and not p.has_fuel))
-    if (p.can_charge or p.drivetrain == "unknown") and kwh and soc_used:
-        energy = round((start_soc - end_soc) * kwh / 100, 2)
+    charged = 0.0 if start_soc is None else charged_soc(conn, vid, start_iso, end_iso, start_soc)
+    energy = trip_energy(p, kwh, start_soc, end_soc, charged)
+    fuel = None
     tank = tank_capacity(conn, vid)
     if p.has_fuel and tank and start_fuel is not None and end_fuel is not None and km and km >= 2:
         drop = start_fuel - end_fuel
         if drop > 0:  # a refuel is not negative consumption
             fuel = round(drop / 100 * tank, 2)
-    if energy is not None and fuel is not None:
-        basis = "mixed"
-    elif energy is not None:
-        basis = "soc_delta"
-    elif fuel is not None:
-        basis = "fuel"
-    else:
-        basis = "none"
+    basis = energy_basis(energy, fuel)
     per100 = round(energy / km * 100, 1) if energy is not None and km and km >= 2 else None
     fuel_per100 = round(fuel / km * 100, 2) if fuel is not None and km and km >= 2 else None
     route = [{"lat": start[1], "lon": start[2], "place": start[0], "soc": start_soc},
