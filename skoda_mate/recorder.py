@@ -203,9 +203,10 @@ def _charge(conn, vid, prev, s):
         start_soc = prev["soc"]  # nothing happened in between: the level the car last reported
     else:
         start_soc = s.get("soc")
-        if (prev is not None and prev["charging"] == 0 and prev["in_motion"] != 1 and prev["soc"] is not None
-                and _hours(prev["recorded_at"], ts) <= 0.5):
-            start_soc = prev["soc"]  # the SoC just before we noticed the charge starting (not one read while driving)
+        if prev is not None and prev["charging"] == 0 and prev["soc"] is not None and _hours(prev["recorded_at"], ts) <= 0.5:
+            # the SoC just before we noticed the charge starting. One read while driving may be higher than the car
+            # arrived with, so it only counts when it is below this reading's.
+            start_soc = prev["soc"] if prev["in_motion"] != 1 or start_soc is None else min(prev["soc"], start_soc)
     if charging and cur is None:
         place = places.match(conn, s.get("lat"), s.get("lon"))
         conn.execute(

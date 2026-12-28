@@ -122,3 +122,10 @@ def test_the_repair_fixes_a_partial_sum_but_not_a_total_the_app_export_replaced(
     conn.commit()
     merge.repair_trip_energy(conn)
     assert energy(conn) == [(None, None), (25.0, 17.9)]
+
+
+def test_a_charge_first_seen_midway_starts_at_the_lower_level_read_while_driving():
+    conn, vid = setup()
+    read(conn, vid, "08:00", 29, 1000, moving=True)
+    read(conn, vid, "08:20", 35, 1010, charging=True)  # arrived with 29 % or less, first seen after some charging
+    assert conn.execute("SELECT start_soc FROM charges").fetchone()[0] == 29

@@ -86,8 +86,8 @@ A charge is detected from the charging state (`CHARGING`) and the charging power
 ### Start
 
 The first reading that says `CHARGING` opens a charge with its position, place, type (AC/DC) and charge limit. When the
-reading before it was less than 30 minutes earlier, said "not charging" and did not see the car moving, its battery
-level is used as the start level, since that is closer to the real start.
+reading before it was less than 30 minutes earlier and said "not charging", its battery level is used as the start
+level (if the car was moving then, only when it is the lower of the two), since that is closer to the real start.
 
 ### Energy
 
