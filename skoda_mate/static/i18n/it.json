@@ -1052,7 +1052,7 @@
  "Saved.": "Salvato.",
  "Saved. Mate is connecting to Home Assistant.": "Salvato. Mate si sta collegando a Home Assistant.",
  "Saved. {n} charges recalculated with this capacity.": {"one":"Salvato. {n} ricarica ricalcolata con questa capacità.","many":"Salvato. {n} ricariche ricalcolate con questa capacità.","other":"Salvato. {n} ricariche ricalcolate con questa capacità."},
- "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Salvando, Mate ricalcola anche i kWh di ogni ricarica ricavata dal livello della batteria, fin dall’inizio.",
+ "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": "Il salvataggio ricalcola anche i kWh di tutti i viaggi e le ricariche che Mate ha ricavato dal livello della batteria, fin dall’inizio.",
  "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": "Salvare qui imposta il prezzo da ora in poi. I viaggi e le ricariche precedenti mantengono il prezzo della loro data; aggiungi una variazione qui sotto per coprire il passato.",
  "Search": "Cerca",
  "Search places and notes": "Cerca luoghi e note",

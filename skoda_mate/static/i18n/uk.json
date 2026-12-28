@@ -1052,7 +1052,7 @@
  "Saved.": "Збережено.",
  "Saved. Mate is connecting to Home Assistant.": "Збережено. Mate підключається до Home Assistant.",
  "Saved. {n} charges recalculated with this capacity.": {"one":"Збережено. {n} заряджання перераховано з цією ємністю.","few":"Збережено. {n} заряджання перераховано з цією ємністю.","many":"Збережено. {n} заряджань перераховано з цією ємністю.","other":"Збережено. {n} заряджання перераховано з цією ємністю."},
- "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Під час збереження Mate також перераховує kWh кожного заряджання, визначеного за рівнем заряду батареї, від самого початку.",
+ "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": "Збереження також перераховує кВт·год усіх поїздок і зарядок, які Mate визначив за рівнем заряду, від самого початку.",
  "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": "Збереження тут встановлює ціну відтепер. Попередні поїздки та заряджання зберігають ціну своєї дати; додайте зміну нижче, щоб заповнити минуле.",
  "Search": "Пошук",
  "Search places and notes": "Пошук місць і нотаток",

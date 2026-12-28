@@ -76,7 +76,7 @@ export default async function settings(root, ctx) {
       }, { ic: 'check', kind: 'primary' })));
     return card(t('Battery capacity'), h('div', { class: 'stack' },
       h('div', { class: 'small muted' }, t('Škoda does not report the battery size. Mate needs it to turn the change in charge level into kWh, consumption and cost.')),
-      h('div', { class: 'tiny muted' }, t('Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.')),
+      h('div', { class: 'tiny muted' }, t('Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.')),
       ...rows,
       h('div', { class: 'form-row' },
         field(t('Default for new vehicles (kWh)'), h('input', { type: 'number', min: 10, max: 200, step: 0.1, inputmode: 'decimal', value: d.def, oninput: (e) => { d.def = e.target.value; } })),

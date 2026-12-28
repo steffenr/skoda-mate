@@ -1052,7 +1052,7 @@
  "Saved.": "Opgeslagen.",
  "Saved. Mate is connecting to Home Assistant.": "Opgeslagen. Mate maakt verbinding met Home Assistant.",
  "Saved. {n} charges recalculated with this capacity.": {"one":"Opgeslagen. {n} laadsessie opnieuw berekend met deze capaciteit.","other":"Opgeslagen. {n} laadsessies opnieuw berekend met deze capaciteit."},
- "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Bij opslaan berekent Mate ook de kWh opnieuw van elke laadsessie die het uit het batterijniveau heeft afgeleid, helemaal vanaf het begin.",
+ "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": "Bij het opslaan worden ook de kWh opnieuw berekend van elke rit en laadbeurt die Mate uit het laadniveau heeft afgeleid, vanaf het begin.",
  "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": "Opslaan hier stelt de prijs vanaf nu in. Eerdere ritten en laadsessies houden de prijs van hun datum; voeg hieronder een wijziging toe om het verleden aan te vullen.",
  "Search": "Zoeken",
  "Search places and notes": "Zoek in locaties en notities",

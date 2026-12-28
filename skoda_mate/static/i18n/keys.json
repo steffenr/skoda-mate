@@ -1259,7 +1259,7 @@
   "Saved.": {"files":["pages/settings.js"]},
   "Saved. Mate is connecting to Home Assistant.": {"files":["pages/settings.js"]},
   "Saved. {n} charges recalculated with this capacity.": {"files":["pages/settings.js"],"one":"Saved. {n} charge recalculated with this capacity."},
-  "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": {"files":["pages/settings.js"]},
+  "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": {"files":["pages/settings.js"]},
   "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": {"files":["pages/prices.js"]},
   "Search": {"files":["pages/events.js"]},
   "Search places and notes": {"files":["pages/trips.js"]},

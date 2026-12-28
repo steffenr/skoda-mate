@@ -1052,7 +1052,7 @@
  "Saved.": "Gespeichert.",
  "Saved. Mate is connecting to Home Assistant.": "Gespeichert. Mate verbindet sich mit Home Assistant.",
  "Saved. {n} charges recalculated with this capacity.": {"one":"Gespeichert. {n} Ladevorgang mit dieser Kapazität neu berechnet.","other":"Gespeichert. {n} Ladevorgänge mit dieser Kapazität neu berechnet."},
- "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Beim Speichern berechnet Mate auch die kWh aller Ladevorgänge neu, die es am Ladestand abgelesen hat, über die ganze Historie.",
+ "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": "Beim Speichern werden auch die kWh aller Fahrten und Ladungen neu berechnet, die Mate aus dem Batteriestand ermittelt hat, von Anfang an.",
  "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": "Speichern hier setzt den Preis ab jetzt. Frühere Fahrten und Ladevorgänge behalten den Preis ihres Datums; füge unten eine Änderung hinzu, um die Vergangenheit zu ergänzen.",
  "Search": "Suchen",
  "Search places and notes": "Orte und Notizen suchen",

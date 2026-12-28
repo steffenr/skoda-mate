@@ -1052,7 +1052,7 @@
  "Saved.": "Lagret.",
  "Saved. Mate is connecting to Home Assistant.": "Lagret. Mate kobler til Home Assistant.",
  "Saved. {n} charges recalculated with this capacity.": {"one":"Lagret. {n} ladeøkt regnet om med denne kapasiteten.","other":"Lagret. {n} ladeøkter regnet om med denne kapasiteten."},
- "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Ved lagring regner Mate også om kWh for hver ladeøkt som er avlest fra batterinivået, helt tilbake til start.",
+ "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": "Lagring beregner også kWh på nytt for alle turer og ladinger Mate har regnet ut fra batterinivået, helt fra starten.",
  "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": "Lagring her setter prisen fra nå av. Tidligere turer og lading beholder prisen fra datoen sin; legg til en endring nedenfor for å dekke fortiden.",
  "Search": "Søk",
  "Search places and notes": "Søk i steder og notater",

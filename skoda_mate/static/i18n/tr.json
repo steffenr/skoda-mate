@@ -1052,7 +1052,7 @@
  "Saved.": "Kaydedildi.",
  "Saved. Mate is connecting to Home Assistant.": "Kaydedildi. Mate Home Assistant'a bağlanıyor.",
  "Saved. {n} charges recalculated with this capacity.": {"one":"Kaydedildi. {n} şarj bu kapasiteyle yeniden hesaplandı.","other":"Kaydedildi. {n} şarj bu kapasiteyle yeniden hesaplandı."},
- "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Kaydedince Mate, batarya seviyesinden okuduğu her şarjın kWh değerini de en baştan yeniden hesaplar.",
+ "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": "Kaydettiğinizde, Mate’in batarya seviyesinden hesapladığı tüm sürüş ve şarjların kWh değerleri de en baştan yeniden hesaplanır.",
  "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": "Burada kaydetmek fiyatı bundan sonrası için ayarlar. Önceki yolculuklar ve şarjlar kendi tarihlerinin fiyatını korur; geçmişi doldurmak için aşağıya bir değişiklik ekleyin.",
  "Search": "Ara",
  "Search places and notes": "Konumlarda ve notlarda ara",

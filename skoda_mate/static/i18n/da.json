@@ -1052,7 +1052,7 @@
  "Saved.": "Gemt.",
  "Saved. Mate is connecting to Home Assistant.": "Gemt. Mate opretter forbindelse til Home Assistant.",
  "Saved. {n} charges recalculated with this capacity.": {"one":"Gemt. {n} opladning genberegnet med denne kapacitet.","other":"Gemt. {n} opladninger genberegnet med denne kapacitet."},
- "Saving also recalculates the kWh of every charge Mate read off the battery level, back to the start.": "Ved gemning genberegnes også kWh for hver opladning, som Mate har aflæst ud fra batteriniveauet, helt tilbage fra start.",
+ "Saving also recalculates the kWh of every trip and charge Mate worked out from the battery level, back to the start.": "Når du gemmer, genberegnes også kWh for alle ture og opladninger, Mate har beregnet ud fra ladeniveauet, helt tilbage til starten.",
  "Saving here sets the price from now on. Earlier trips and charges keep the price of their date; add a change below to fill in the past.": "Gem her sætter prisen fra nu. Tidligere ture og opladninger beholder prisen fra deres dato; tilføj en ændring nedenfor for at dække fortiden.",
  "Search": "Søg",
  "Search places and notes": "Søg i steder og noter",
