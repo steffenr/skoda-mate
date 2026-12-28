@@ -483,6 +483,7 @@
  "Energy is estimated from the battery level and, for the fuel part, from the fuel level. It is not measured.": "L'energia s'estima a partir del nivell de bateria i, per a la part de combustible, del nivell de combustible. No es mesura.",
  "Energy is estimated from the change in battery level and your battery capacity. It is not measured.": "L’energia s’estima a partir del canvi de nivell de bateria i de la teva capacitat de bateria. No es mesura.",
  "Energy is only counted for trips where it is known.": "L’energia només es compta en els viatges on se sap.",
+"Energy is unknown because the battery level rose on the way and Mate has no record of the charge. Importing the trip export from the MyŠkoda app fills it in; undo a merge first.": "L’energia és desconeguda perquè el nivell de bateria va pujar pel camí i Mate no té cap registre de la càrrega. Si importes l’exportació de viatges de l’aplicació MyŠkoda, s’omple; desfés abans la combinació.",
  "Energy is unknown because the battery level was not reported at the start or end of this trip.": "L’energia és desconeguda perquè el nivell de bateria no es va informar a l’inici ni al final d’aquest viatge.",
  "Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.": "L’energia és desconeguda perquè Škoda no informa la mida de la bateria. Introdueix-la a Configuració per obtenir energia, consum i costos.",
  "Energy manager (EMS)": "Gestor d’energia (EMS)",

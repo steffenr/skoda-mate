@@ -483,6 +483,7 @@
  "Energy is estimated from the battery level and, for the fuel part, from the fuel level. It is not measured.": "Energia on arvioitu akun tasosta ja polttoaineen osalta polttoaineen tasosta. Sitä ei mitata.",
  "Energy is estimated from the change in battery level and your battery capacity. It is not measured.": "Energia on arvioitu akun varaustason muutoksesta ja akkusi kapasiteetista. Sitä ei ole mitattu.",
  "Energy is only counted for trips where it is known.": "Energia lasketaan mukaan vain matkoilta, joilta se tiedetään.",
+"Energy is unknown because the battery level rose on the way and Mate has no record of the charge. Importing the trip export from the MyŠkoda app fills it in; undo a merge first.": "Energia ei ole tiedossa, koska akun varaustaso nousi matkan aikana eikä Matella ole tietoa latauksesta. Se täydentyy, kun tuot matkojen viennin MyŠkoda-sovelluksesta; pura yhdistäminen ensin.",
  "Energy is unknown because the battery level was not reported at the start or end of this trip.": "Energia ei ole tiedossa, koska akun varaustasoa ei ilmoitettu tämän matkan alussa tai lopussa.",
  "Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.": "Energia ei ole tiedossa, koska Škoda ei ilmoita akun kokoa. Anna se Asetuksissa, niin saat energian, kulutuksen ja kustannukset.",
  "Energy manager (EMS)": "Energianhallinta (EMS)",

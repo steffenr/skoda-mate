@@ -483,6 +483,7 @@
  "Energy is estimated from the battery level and, for the fuel part, from the fuel level. It is not measured.": "Az energiát az akkumulátor szintjéből, az üzemanyag résznél pedig az üzemanyagszintből becsüljük. Nem mérjük.",
  "Energy is estimated from the change in battery level and your battery capacity. It is not measured.": "Az energia az akkumulátor töltöttségének változásából és az akkumulátorkapacitásból becsülve. Nincs mérve.",
  "Energy is only counted for trips where it is known.": "Az energia csak azoknál az utaknál számít, ahol ismert.",
+"Energy is unknown because the battery level rose on the way and Mate has no record of the charge. Importing the trip export from the MyŠkoda app fills it in; undo a merge first.": "Az energia ismeretlen, mert út közben nőtt a töltöttség, és a Mate nem rögzítette a töltést. A MyŠkoda alkalmazásból exportált utak importálása pótolja; összevonás esetén előbb vonja vissza.",
  "Energy is unknown because the battery level was not reported at the start or end of this trip.": "Az energia ismeretlen, mert az út elején vagy végén nem érkezett töltöttségi adat.",
  "Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.": "Az energia ismeretlen, mert a Škoda nem jelenti az akkumulátor méretét. Add meg a Beállításokban az energiához, a fogyasztáshoz és a költségekhez.",
  "Energy manager (EMS)": "Energiamenedzser (EMS)",

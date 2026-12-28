@@ -765,6 +765,7 @@
   "Energy is estimated from the battery level and, for the fuel part, from the fuel level. It is not measured.": {"files":["pages/trip.js"]},
   "Energy is estimated from the change in battery level and your battery capacity. It is not measured.": {"files":["pages/trip.js"]},
   "Energy is only counted for trips where it is known.": {"files":["pages/trips.js"]},
+  "Energy is unknown because the battery level rose on the way and Mate has no record of the charge. Importing the trip export from the MyŠkoda app fills it in; undo a merge first.": {"files":["pages/trip.js"]},
   "Energy is unknown because the battery level was not reported at the start or end of this trip.": {"files":["pages/trip.js"]},
   "Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.": {"files":["pages/trip.js"]},
   "Energy manager (EMS)": {"files":["pages/settings.js"]},
