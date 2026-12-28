@@ -15,7 +15,7 @@ can tell what a figure is based on.
 | A trip is marked **≈** | Mate only saw the odometer jump between two parked readings, not the drive itself. |
 | A trip has no route line | The car reports no position while driving. Mate knows only where it stood before and after. |
 | A short trip is missing | Drives under 0.5 km are treated as noise. A drive that starts and ends between two readings shows up only as an odometer jump. |
-| A trip shows no energy | No battery capacity is set (Settings), or the battery level did not drop. |
+| A trip shows no energy | No battery capacity is set (Settings), the battery level did not drop, or it rose by a charge Mate has no record of. |
 | A charge's end is marked **≈** | Mate had no reading when it ended, so the end is estimated. |
 | A charge appears that Mate never saw | The battery level rose while nobody watched: an *inferred* charge. |
 | One solar charge shows up as two | The car was silent for hours between two "charging" reports. See [Sleeping cars](#sleeping-cars-and-repeated-reports). |
@@ -49,7 +49,7 @@ leaves an `odometer_jump` entry in Activity.
 |---|---|
 | Distance | Odometer at the end minus odometer at the start |
 | Duration, average speed | From the start and end times |
-| Electric energy | Battery level drop × battery capacity. Needs the capacity in Settings, because the API does not report it. |
+| Electric energy | (Battery level drop + level charged on the way) × battery capacity. Needs the capacity in Settings, because the API does not report it. |
 | Fuel | Fuel level drop × tank size, for trips of 2 km or more. A rise (refuelling) is never negative consumption. |
 | Consumption per 100 km | Only for trips of 2 km or more; shorter ones round to nonsense. |
 | Route | Two points: where the car stood before and after. |
@@ -59,10 +59,23 @@ leaves an `odometer_jump` entry in Activity.
 On a car with a fuel tank, an unchanged battery level means "no electric energy", not "0 kWh": a petrol-only stretch of a
 plug-in hybrid is not stored as an electric trip.
 
+### Charging during a trip
+
+A charging stop can fall inside one trip, for example when the car did not report that it was parked. Mate then adds
+the level charged during the trip to the drop between start and end. From 36 % to 49 % with a charge from 27 % to 80 %
+on the way, the trip used 40 points of the battery.
+
+This needs the charge in Mate's charge list. Without it the trip shows no energy if the level rose, and too little if
+it fell. The trip export from the MyŠkoda app has the car's own figure
+([CSV import](/dashboard/trips)).
+
 ### Merging and splitting
 
 A short stop (fuel, a bakery) splits one journey into two trips. **Merge with the next trip**, on a trip's page, joins
-it with the next one if they are at most 6 hours apart, up to 12 parts. Distance and energy are added. The first trip
+it with the next one if they are at most 6 hours apart, up to 12 parts. Distance and energy are added. When the energy
+of one part is unknown, Mate takes the battery levels at both ends plus the charges in between. If no charge was recorded
+next to that part, the merged trip shows no energy and no consumption, because a partial sum spread over the whole
+distance would be too low. The first trip
 keeps its id, note and links. The original rows are stored, so you can undo the merge, and a later CSV import does not
 bring the parts back.
 
@@ -73,8 +86,8 @@ A charge is detected from the charging state (`CHARGING`) and the charging power
 ### Start
 
 The first reading that says `CHARGING` opens a charge with its position, place, type (AC/DC) and charge limit. When the
-reading before it was less than 30 minutes earlier and said "not charging", its battery level is used as the start
-level, since that is closer to the real start.
+reading before it was less than 30 minutes earlier, said "not charging" and did not see the car moving, its battery
+level is used as the start level, since that is closer to the real start.
 
 ### Energy
 
