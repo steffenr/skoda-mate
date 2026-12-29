@@ -152,8 +152,9 @@ header.
 
 **Controls** (opt-in): with **Allow commands from Home Assistant** ticked, Mate adds the buttons *Start/Stop charging*
 (charge-capable cars), *Start/Stop climate*, *Start/Stop ventilation* and *Stop auxiliary heater*, plus a **Charge limit**
-slider (50–100 %, steps of 10, charge-capable cars). It listens on `<prefix>/<VIN>/cmd/<name>`. With the box unticked
-(the default) Mate ignores every command message and removes these entities again.
+slider (50–100 %, steps of 10, charge-capable cars). It listens on `<prefix>/<VIN>/cmd/<name>`, where automations can
+also send [commands with parameters](#commands-with-parameters) and ask for a [fresh reading](#ask-for-a-fresh-reading).
+With the box unticked (the default) Mate ignores every command message and removes these entities again.
 
 - **Anyone who can publish to your broker can then control these functions.** Restrict the broker with ACLs (only Home
   Assistant may publish to `skoda_mate/+/cmd/#`; Mate's user reads that and publishes to `skoda_mate/#` and
@@ -167,11 +168,63 @@ slider (50–100 %, steps of 10, charge-capable cars). It listens on `<prefix>/<
 - **What became of a press:** the sensor **Last command** shows e.g. `start_charging: sent`. Results: `sent` (Škoda took
   it), `failed` (Škoda or the car refused it), `rejected` (Mate did not send it: unsupported, out of range, or the budget
   is used up) and `dropped` (too soon after the previous command). The reason is in the sensor's `error` attribute. Mate
-  publishes it retained on `<prefix>/<VIN>/cmd_result` as JSON `{"command", "status", "ok", "error", "at"}`. Failed and
-  rejected commands also appear in the command log and events.
+  publishes it retained on `<prefix>/<VIN>/cmd_result` as JSON `{"command", "status", "ok", "error", "at"}`. Commands that
+  failed, that the car does not support or that found the budget used up also appear in the command log and events. A
+  message with a wrong name or value shows up only here and in Mate's server log.
 
 If the car does not support a function (for example no ventilation), pressing its button reports `rejected` with the
 reason. Mate shows what your car supports on the **Capabilities** page.
+
+### Commands with parameters
+
+A command topic also takes a JSON object with the command's parameters. They have the same names and limits as in the
+[JSON API](/integrations/json-api#commands), but need no API token:
+
+```
+skoda_mate/<VIN>/cmd/start_climate       {"temperature": 21.0, "without_external_power": true}
+skoda_mate/<VIN>/cmd/set_charge_limit    {"percent": 80}
+skoda_mate/<VIN>/cmd/set_charge_current  {"ampere": 10}
+```
+
+| Command | Parameters | Plain payload, without JSON |
+|---|---|---|
+| `start_climate` | `temperature`: 15.5 to 30 °C; `without_external_power`: `true` or `false` | starts at the car's last target temperature, or 21 °C if none is known |
+| `set_charge_limit` | `percent`: 50 to 100; most cars take steps of 10 | the number, as the slider sends it |
+| `set_charge_current` | either `current` (`REDUCED` or `MAXIMUM`) or `ampere` (5, 10, 13 or 32), whichever the car accepts | rejected: there is no value to assume |
+| `start_charging`, `stop_charging`, `stop_climate`, `start_ventilation`, `stop_ventilation`, `stop_aux_heating` | none | any text, such as `PRESS` |
+| `refresh` | none | any text, such as `PRESS` |
+
+- Leave out `temperature` and Mate uses the same one as for a plain payload.
+- An unknown parameter, a value out of range or broken JSON gives `rejected` with the reason. Nothing goes to Škoda, and
+  the 30 seconds do not start, so a corrected command can follow at once.
+- `set_charge_current` and `refresh` have no entity in Home Assistant. Send them with the `mqtt.publish` action.
+
+```yaml
+alias: Enyaq warm on workdays
+trigger:
+  - platform: time
+    at: "06:45:00"
+condition:
+  - condition: time
+    weekday: [mon, tue, wed, thu, fri]
+action:
+  - service: mqtt.publish
+    data:
+      topic: skoda_mate/TMBJB9NY5RF999999/cmd/start_climate
+      payload: '{"temperature": 21.5, "without_external_power": false}'
+```
+
+### Ask for a fresh reading
+
+`<prefix>/<VIN>/cmd/refresh` does the same as **Refresh now** in the dashboard: one reading, which costs one request and
+may use the [reserve](/how-it-works/request-budget#the-reserve). An energy manager can ask for a value when it needs one,
+and the polling interval can stay long.
+
+- `sent` means Mate has read the car and already published the values. With no request left it is `rejected`, and the
+  reason says when the next one frees.
+- It does not wake the car. A sleeping car gives its last report again; *Last update from car* says how old that is.
+- It counts as a command for the 30-second limit: a command sent right after it is dropped.
+- Each one takes a request that a command may need later, so do not send it on a short timer.
 
 ## Topics
 
@@ -184,7 +237,8 @@ reason. Mate shows what your car supports on the **Capabilities** page.
 | `<prefix>/<VIN>/position` | yes | `latitude`, `longitude`, `address` |
 | `<prefix>/<VIN>/fields/<key>` | yes | one value as a JSON scalar, e.g. `64`, `true`, `"HEATING"` |
 | `<prefix>/<VIN>/events` | **no** | one JSON message per event |
-| `<prefix>/<VIN>/cmd/<name>`, `<prefix>/<VIN>/cmd_result` | –, yes | commands, see *Controls* |
+| `<prefix>/<VIN>/cmd/<name>` | never retain | a command for Mate, see [Commands with parameters](#commands-with-parameters) |
+| `<prefix>/<VIN>/cmd_result` | yes | what became of the last command, see *Controls* |
 
 ### One topic per value
 

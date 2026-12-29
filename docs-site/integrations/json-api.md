@@ -55,10 +55,11 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$MATE/api/vehicles/1/refresh"
 | `set_charge_limit` | `percent`: 50 to 100; most cars take steps of 10 |
 | `set_charge_mode` | `mode` |
 | `set_charge_current` | `current` (`REDUCED` or `MAXIMUM`) or `ampere`, whichever the car lists |
-| `start_climate` | `temperature`: 15.5 to 30 °C; optional `without_external_power` |
+| `start_climate` | `temperature`: 15.5 to 30 °C; optional `without_external_power`: `true` or `false` |
 | `stop_climate`, `start_ventilation`, `stop_ventilation`, `stop_aux_heating` | none |
 | `wake_up` | none; see [Wake up car](/how-it-works/wake-up) |
 
 A command Škoda refuses comes back with Škoda's error. For automations in Home Assistant the
-[MQTT integration](/integrations/home-assistant) is usually simpler; to have events pushed to you, use
+[MQTT integration](/integrations/home-assistant#commands-with-parameters) is usually simpler: it takes the same
+parameters for charging and climate and needs no token. To have events pushed to you, use
 [webhooks](/integrations/webhooks).
