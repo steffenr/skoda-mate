@@ -128,8 +128,14 @@ class Cloud:
             """Every outcome goes back to Home Assistant (cmd_result / "Last command"); refusals also into Mate's log."""
             pub = holder.get("pub")
             try:
-                res = await p.run_command(vin, name, params, source="mqtt")  # logs sent / failed itself
-                status, error = ("sent", None) if res.get("ok") else ("failed", res.get("error"))
+                if name == ha_mqtt.REFRESH:  # a reading, not a command: like Refresh now, it is not in the command log
+                    res = await p.poll(vin, reason="manual")
+                else:
+                    res = await p.run_command(vin, name, params, source="mqtt")  # logs sent / failed itself
+                if res.get("ok"):
+                    status, error = "sent", None
+                else:  # "budget": poll() found no request left and asked Škoda nothing
+                    status, error = "rejected" if res.get("kind") == "budget" else "failed", res.get("error")
             except commands.CommandError as e:
                 p.log_rejected(vin, name, params, str(e), "mqtt")
                 status, error = "rejected", str(e)

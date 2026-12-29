@@ -3,9 +3,9 @@
 Only what the official API provides plus a few values Mate derives itself: sensors from the snapshot, binary sensors,
 the position as a device tracker, last trip / last charge sensors, and - only when the user opts in - buttons / a number for
 the commands the API offers (charging, charge limit, climate, stopping the heater, ventilation). The command topics also
-take a JSON object with parameters, and one command without an entity: the charging current. There is deliberately no lock
-entity (the API cannot lock or unlock) and no way to start the auxiliary heater: that needs the S-PIN, and anyone who can
-publish to the broker could otherwise use it.
+take a JSON object with parameters, and two commands without an entity: the charging current and a refresh. There is
+deliberately no lock entity (the API cannot lock or unlock) and no way to start the auxiliary heater: that needs the S-PIN,
+and anyone who can publish to the broker could otherwise use it.
 """
 from __future__ import annotations
 
@@ -85,8 +85,9 @@ CHARGE_BUTTONS = frozenset({"start_charging", "stop_charging"})
 BUTTONS = [("start_charging", "Start charging"), ("stop_charging", "Stop charging"), ("start_climate", "Start climate"),
            ("stop_climate", "Stop climate"), ("stop_aux_heating", "Stop auxiliary heater"),
            ("start_ventilation", "Start ventilation"), ("stop_ventilation", "Stop ventilation")]
-# the only command names accepted over MQTT; the last one has no entity in Home Assistant
-COMMANDS = frozenset([b[0] for b in BUTTONS] + ["set_charge_limit", "set_charge_current"])
+REFRESH = "refresh"  # "Refresh now": one reading. Not a command to the car, so commands.py does not know it
+# the only command names accepted over MQTT; the last two have no entity in Home Assistant
+COMMANDS = frozenset([b[0] for b in BUTTONS] + ["set_charge_limit", "set_charge_current", REFRESH])
 RETIRED_BUTTONS = ["start_aux_heating"]  # announced by older versions: removed from Home Assistant again
 TIMESTAMP_FIELDS = frozenset(["captured_at"])  # published to their field topic on every poll
 COMMAND_INTERVAL_S = 30.0  # at most one MQTT command per car in this time; each one spends the car's ~20 requests/hour
@@ -244,6 +245,8 @@ def command_for(name: str, payload: str, last_target: float | None) -> tuple[str
         except (ValueError, OverflowError):  # "abc", "inf", "nan"
             raise ValueError(f"not a charge limit: {payload!r}") from None
     check_params(name, params)
+    if name == REFRESH:
+        return name, {}
     if name == "start_climate":
         params = {"temperature": last_target or 21.0, **params}
     build(name, params)

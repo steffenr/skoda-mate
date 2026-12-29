@@ -424,6 +424,29 @@ def test_mqtt_parameters_reach_skoda(monkeypatch):
                                                          "airConditioningWithoutExternalPower": True}, {})]
 
 
+def test_refresh_reads_once_out_of_the_reserve(monkeypatch):
+    from skoda_mate.client import ApiError
+
+    from .fixtures import VIN
+
+    c, api, send = _commanded(monkeypatch)
+    result, calls = send("refresh", b"PRESS")
+    assert (result["command"], result["status"], result["error"]) == ("refresh", "sent", None)
+    assert calls == [("get", VIN)]                                    # one reading, and no wake-up
+
+    reading, api.responses = api.responses, [ApiError(500, "http-500")]
+    result, calls = send("refresh", b"PRESS")
+    assert result["status"] == "failed" and result["error"] and calls == [("get", VIN)]
+    api.responses = reading
+
+    budget = c.app.state.ctx.poller.rt[VIN].budget
+    budget.observe(20, budget.reserve, budget.clock() + 3000)         # only the reserve is left: refresh may use it
+    assert not budget.can_spend() and send("refresh", b"PRESS")[0]["status"] == "sent"
+    budget.observe(20, 0, budget.clock() + 3000)
+    result, calls = send("refresh", b"PRESS")
+    assert result["status"] == "rejected" and "limit" in result["error"] and calls == []
+
+
 # ------------------------------------------------------------------ the published extras
 def test_published_last_charge_cost_uses_the_linked_place_price():
     from skoda_mate import cloud, places, schema

@@ -145,6 +145,7 @@ def test_mqtt_payloads_become_commands():
     ("set_charge_current", ' {"ampere": 10}\n', {"ampere": 10}),
     ("set_charge_current", '{"current": "REDUCED"}', {"current": "REDUCED"}),
     ("stop_charging", "{}", {}),
+    ("refresh", "PRESS", {}), ("refresh", "", {}), ("refresh", "{}", {}),
 ])
 def test_a_json_object_carries_the_command_parameters(name, payload, params):
     assert ha_mqtt.command_for(name, payload, 22.5) == (name, params)
@@ -162,6 +163,7 @@ def test_a_json_object_carries_the_command_parameters(name, payload, params):
     ("set_charge_current", '{"ampere": 10, "current": "REDUCED"}', "not both"),
     ("set_charge_current", "PRESS", "Send either"),                  # there is no value to assume
     ("stop_charging", '{"percent": 80}', "takes no parameters"),
+    ("refresh", '{"wake": true}', "takes no parameters"),
 ])
 def test_bad_parameters_are_refused_with_the_reason(name, payload, reason):
     with pytest.raises(ValueError, match=reason):
