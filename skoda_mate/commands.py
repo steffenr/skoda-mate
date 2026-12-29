@@ -53,6 +53,16 @@ COMMANDS: dict[str, dict] = {
 }
 
 
+def check_params(name: str, params: dict) -> None:
+    """Refuse a parameter the command does not have. Ignoring it would send something else than was asked for: a
+    mistyped `temperature` would start the climate at the default one. Only MQTT asks for this, so the text is English."""
+    known = COMMANDS.get(name, {}).get("params", {})
+    unknown = next((key for key in params if key not in known), None)
+    if unknown is not None:
+        hint = f"it takes {', '.join(known)}" if known else "it takes no parameters"
+        raise CommandError(f"unknown parameter '{unknown[:40]}' for {name}: {hint}")
+
+
 def _num(params: dict, key: str, lo: float, hi: float) -> float:
     v = params.get(key)
     if v is None or v == "":

@@ -137,8 +137,40 @@ def test_mqtt_payloads_become_commands():
     assert ha_mqtt.command_for("stop_charging", "PRESS", None) == ("stop_charging", {})
 
 
+@pytest.mark.parametrize("name, payload, params", [
+    ("start_climate", '{"temperature": 19.5, "without_external_power": true}', {"temperature": 19.5, "without_external_power": True}),
+    ("start_climate", '{"without_external_power": true}', {"temperature": 22.5, "without_external_power": True}),  # like the button
+    ("start_climate", "{}", {"temperature": 22.5}),
+    ("set_charge_limit", '{"percent": 85}', {"percent": 85}),
+    ("set_charge_current", ' {"ampere": 10}\n', {"ampere": 10}),
+    ("set_charge_current", '{"current": "REDUCED"}', {"current": "REDUCED"}),
+    ("stop_charging", "{}", {}),
+])
+def test_a_json_object_carries_the_command_parameters(name, payload, params):
+    assert ha_mqtt.command_for(name, payload, 22.5) == (name, params)
+
+
+@pytest.mark.parametrize("name, payload, reason", [
+    ("start_climate", '{"temprature": 21}', "temprature"),           # a typo must not start it at the default
+    ("start_climate", '{"temperature": 35}', "between 15.5 and 30"),
+    ("start_climate", '{"temperature": NaN}', "between 15.5 and 30"),
+    ("start_climate", '{"temperature": null}', "required"),
+    ("start_climate", '{"temperature": 21', "not valid JSON"),
+    ("set_charge_limit", '{"percent": 20}', "between 50 and 100"),
+    ("set_charge_limit", "{}", "required"),
+    ("set_charge_current", '{"ampere": 7}', "5, 10, 13 or 32"),
+    ("set_charge_current", '{"ampere": 10, "current": "REDUCED"}', "not both"),
+    ("set_charge_current", "PRESS", "Send either"),                  # there is no value to assume
+    ("stop_charging", '{"percent": 80}', "takes no parameters"),
+])
+def test_bad_parameters_are_refused_with_the_reason(name, payload, reason):
+    with pytest.raises(ValueError, match=reason):
+        ha_mqtt.command_for(name, payload, None)
+
+
 @pytest.mark.parametrize("name, payload", [
     ("start_aux_heating", "PRESS"),            # uses the S-PIN: not allowed over MQTT
+    ("start_aux_heating", '{"temperature": 21}'), ("wake_up", "PRESS"), ("set_charge_mode", '{"mode": "MANUAL"}'),
     ("lock", "PRESS"), ("anything_else", "PRESS"), ("", ""),
     ("set_charge_limit", "inf"), ("set_charge_limit", "-inf"), ("set_charge_limit", "nan"), ("set_charge_limit", "1e400"),
     ("set_charge_limit", "abc"), ("set_charge_limit", "49"), ("set_charge_limit", "101"), ("set_charge_limit", "-80"),

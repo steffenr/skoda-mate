@@ -2,7 +2,8 @@
 
 Only what the official API provides plus a few values Mate derives itself: sensors from the snapshot, binary sensors,
 the position as a device tracker, last trip / last charge sensors, and - only when the user opts in - buttons / a number for
-the commands the API offers (charging, charge limit, climate, stopping the heater, ventilation). There is deliberately no lock
+the commands the API offers (charging, charge limit, climate, stopping the heater, ventilation). The command topics also
+take a JSON object with parameters, and one command without an entity: the charging current. There is deliberately no lock
 entity (the API cannot lock or unlock) and no way to start the auxiliary heater: that needs the S-PIN, and anyone who can
 publish to the broker could otherwise use it.
 """
@@ -15,6 +16,7 @@ import time
 from contextlib import suppress
 
 from . import activity, messages
+from .commands import CHARGE_LIMIT_RANGE, build, check_params
 
 _LOG = logging.getLogger(__name__)
 
@@ -83,9 +85,9 @@ CHARGE_BUTTONS = frozenset({"start_charging", "stop_charging"})
 BUTTONS = [("start_charging", "Start charging"), ("stop_charging", "Stop charging"), ("start_climate", "Start climate"),
            ("stop_climate", "Stop climate"), ("stop_aux_heating", "Stop auxiliary heater"),
            ("start_ventilation", "Start ventilation"), ("stop_ventilation", "Stop ventilation")]
-COMMANDS = frozenset([b[0] for b in BUTTONS] + ["set_charge_limit"])  # the only command names accepted over MQTT
+# the only command names accepted over MQTT; the last one has no entity in Home Assistant
+COMMANDS = frozenset([b[0] for b in BUTTONS] + ["set_charge_limit", "set_charge_current"])
 RETIRED_BUTTONS = ["start_aux_heating"]  # announced by older versions: removed from Home Assistant again
-CHARGE_LIMIT_RANGE = (50, 100)
 TIMESTAMP_FIELDS = frozenset(["captured_at"])  # published to their field topic on every poll
 COMMAND_INTERVAL_S = 30.0  # at most one MQTT command per car in this time; each one spends the car's ~20 requests/hour
 DISCOVERY_PREFIX = "homeassistant"  # Home Assistant's default; the MQTT integration's "discovery prefix" must match
@@ -223,22 +225,29 @@ def position_payload(snap: dict) -> str | None:
 
 
 def command_for(name: str, payload: str, last_target: float | None) -> tuple[str, dict]:
-    """MQTT payload -> (command, params). The number entity sends the value; buttons send PRESS.
+    """MQTT payload -> (command, params). A JSON object carries the parameters by their names in commands.COMMANDS.
+    Anything else is a plain payload: the number entity sends the value, buttons send PRESS.
 
-    Raises ValueError for anything that is not an allowed command or not a valid charge limit."""
+    Raises ValueError for a command that is not allowed and for parameters commands.py refuses. Checked here already,
+    although run_command builds the request again: a refused message must not start the 30 s between two commands."""
     if name not in COMMANDS:
         raise ValueError(f"not an MQTT command: {name!r}")
-    if name == "set_charge_limit":
+    params: dict = {}
+    if payload.lstrip().startswith("{"):
         try:
-            percent = int(float(payload))
+            params = json.loads(payload)
+        except ValueError:
+            raise ValueError("the payload is not valid JSON") from None
+    elif name == "set_charge_limit":
+        try:
+            params = {"percent": int(float(payload))}
         except (ValueError, OverflowError):  # "abc", "inf", "nan"
             raise ValueError(f"not a charge limit: {payload!r}") from None
-        if not CHARGE_LIMIT_RANGE[0] <= percent <= CHARGE_LIMIT_RANGE[1]:
-            raise ValueError(f"charge limit out of range: {percent}")
-        return name, {"percent": percent}
+    check_params(name, params)
     if name == "start_climate":
-        return name, {"temperature": last_target or 21.0}
-    return name, {}
+        params = {"temperature": last_target or 21.0, **params}
+    build(name, params)
+    return name, params
 
 
 def _failed(rc) -> bool:

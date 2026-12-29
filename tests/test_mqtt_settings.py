@@ -333,6 +333,19 @@ def test_refused_and_dropped_commands_are_reported_to_home_assistant():
     assert last["command"] == "start_charging" and last["status"] == "dropped" and last["ok"] is False and "30 s" in last["error"]
 
 
+def test_a_refused_parameter_does_not_delay_the_corrected_command():
+    """Nothing went to Škoda, so the 30 s between two commands do not start."""
+    seen = []
+    pub = ha_mqtt.Publisher("ha", 1883, "", "", "sm", commands=True, on_command=lambda *a: seen.append(a), clock=lambda: 1000.0)
+    c = FakeClient.instances[-1]
+    pub.announce("VIN1", "Enyaq"); c.broker_accepts()
+    _send(c, "sm/VIN1/cmd/start_climate", b'{"temperature": 35}')
+    last = _results(c, "sm/VIN1/cmd_result")[-1]
+    assert seen == [] and last["status"] == "rejected" and "between 15.5 and 30" in last["error"]
+    _send(c, "sm/VIN1/cmd/start_climate", b'{"temperature": 25}')
+    assert seen == [("VIN1", "start_climate", {"temperature": 25})]
+
+
 def _wait_for(pred, timeout=3.0):
     import time
     end = time.monotonic() + timeout
@@ -378,6 +391,37 @@ def test_mqtt_command_outcomes_reach_home_assistant_and_mates_log(monkeypatch):
     log = conn.execute("SELECT name, ok, kind, source FROM commands WHERE vehicle_id=? ORDER BY id", (vid,)).fetchall()
     assert [tuple(r) for r in log][-3:] == [("stop_charging", 1, None, "mqtt"), ("start_charging", 0, "vehicle-not-accepting-requests", "mqtt"),
                                             ("stop_climate", 0, "rejected", "mqtt")]
+
+
+def _commanded(monkeypatch):
+    """-> (app client, Škoda's stand-in, send). send(name, payload) publishes a command and returns the result Home
+    Assistant gets and the requests Škoda got for it."""
+    from .fixtures import VIN
+
+    c, conn, api, vid = connected()
+    c.put("/api/settings/mqtt", json={"enabled": True, "host": "ha", "prefix": "garage", "commands": True})
+    broker = FakeClient.instances[-1]
+    broker.broker_accepts()
+    topic = f"garage/{VIN}/cmd_result"
+    monkeypatch.setattr(ha_mqtt, "COMMAND_INTERVAL_S", 0)  # the 30 s limit has its own test
+
+    def send(name, payload):
+        results, calls = len(_results(broker, topic)), len(api.calls)
+        _send(broker, f"garage/{VIN}/cmd/{name}", payload)
+        assert _wait_for(lambda: len(_results(broker, topic)) > results), "no result published"
+        return _results(broker, topic)[-1], api.calls[calls:]
+
+    return c, api, send
+
+
+def test_mqtt_parameters_reach_skoda(monkeypatch):
+    from .fixtures import VIN
+
+    _, _, send = _commanded(monkeypatch)
+    result, calls = send("start_climate", b'{"temperature": 19.5, "without_external_power": true}')
+    assert result["status"] == "sent"
+    assert calls == [("op", VIN, "startAirConditioning", {"targetTemperature": {"value": 19.5, "unit": "CELSIUS"},
+                                                         "airConditioningWithoutExternalPower": True}, {})]
 
 
 # ------------------------------------------------------------------ the published extras

@@ -44,6 +44,15 @@ def test_bad_parameters_are_rejected_before_anything_is_sent(name, params):
         c.build(name, params)
 
 
+def test_a_parameter_the_command_does_not_have_is_refused_by_name():
+    c.check_params("start_climate", {"temperature": 21, "without_external_power": True})
+    c.check_params("stop_charging", {})
+    with pytest.raises(c.CommandError, match="'temprature'.*temperature, without_external_power"):
+        c.check_params("start_climate", {"temprature": 21})
+    with pytest.raises(c.CommandError, match="takes no parameters"):
+        c.check_params("stop_charging", {"percent": 80})
+
+
 def test_aux_heating_needs_spin_and_validates():
     with pytest.raises(c.CommandError, match="S-PIN"):
         c.build("start_aux_heating", {"temperature": 21})
