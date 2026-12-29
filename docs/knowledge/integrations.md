@@ -12,6 +12,11 @@
   Mate derives ([ha_values.py](../../skoda_mate/ha_values.py)). There is deliberately no lock entity (the API cannot
   lock) and no way to start the auxiliary heater (it needs the S-PIN, and anyone on the broker could use it).
 - MQTT commands stay opt-in and allowlisted; starting the auxiliary heater (S-PIN) stays dashboard-only.
+- Mate is meant to be the only Škoda client in a home, because every client draws on the same quota. So `cmd/<name>`
+  takes a JSON object with the parameters, and `cmd/refresh` reads once ([issue #119](https://github.com/steffenr/skoda-mate/issues/119)).
+  Names and limits come from [commands.py](../../skoda_mate/commands.py), never a second copy in `ha_mqtt.py`.
+- `command_for` checks a message before the 30-second limit counts it, so a refused one does not block the corrected
+  one. Only MQTT refuses unknown parameters (`check_params`): there is nobody at a screen to notice a typo.
 - Setup lives in the dashboard (Settings → MQTT): [mqtt_config.py](../../skoda_mate/mqtt_config.py),
   [routers/mqtt.py](../../skoda_mate/routers/mqtt.py). Entities and topics are documented in
   [home-assistant.md](../../docs-site/integrations/home-assistant.md).
