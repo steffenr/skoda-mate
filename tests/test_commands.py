@@ -33,8 +33,11 @@ def test_simple_bodies():
 
 @pytest.mark.parametrize("name,params", [
     ("set_charge_limit", {}), ("set_charge_limit", {"percent": 0}), ("set_charge_limit", {"percent": 101}),
+    ("set_charge_limit", {"percent": 49}), ("set_charge_limit", {"percent": 10 ** 400}),
     ("set_charge_limit", {"percent": "abc"}), ("set_charge_mode", {"mode": "TURBO"}),
+    ("set_charge_current", {"ampere": 10 ** 400}),
     ("start_climate", {}), ("start_climate", {"temperature": 5}), ("start_climate", {"temperature": 99}),
+    ("start_climate", {"temperature": 21, "without_external_power": "false"}),  # any text used to count as yes
     ("nonsense", {})])
 def test_bad_parameters_are_rejected_before_anything_is_sent(name, params):
     with pytest.raises(c.CommandError):

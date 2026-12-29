@@ -14,6 +14,7 @@ from . import messages
 
 CHARGE_MODES = ("MANUAL", "TIMER", "TIMER_CHARGING_WITH_CLIMATISATION", "PREFERRED_CHARGING_TIMES",
                 "ONLY_OWN_CURRENT", "IMMEDIATE_DISCHARGING", "HOME_STORAGE_CHARGING")
+CHARGE_LIMIT_RANGE = (50, 100)  # percent; the same for the Control page, the JSON API and MQTT
 DAYS = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -58,7 +59,7 @@ def _num(params: dict, key: str, lo: float, hi: float) -> float:
         raise CommandError(messages.CMD_REQUIRED(key=key))
     try:
         f = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: a JSON integer too long for a float
         raise CommandError(messages.CMD_NUMBER(key=key)) from None
     if not lo <= f <= hi:
         raise CommandError(messages.CMD_RANGE(key=key, lo=lo, hi=hi))
@@ -95,7 +96,7 @@ def _current_field(params: dict) -> tuple[str, str | int]:
         return "chargingCurrent", mode
     try:
         ampere = float(amp)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise CommandError(messages.CMD_CHARGING_CURRENT_AMPERE) from None
     if ampere not in (5, 10, 13, 32):
         raise CommandError(messages.CMD_CHARGING_CURRENT_AMPERE)
@@ -143,7 +144,7 @@ def build(name: str, params: dict | None, *, spin: str = "", raw_profiles: dict 
     op = spec["op"]
 
     if name == "set_charge_limit":
-        pct = _num(params, "percent", 1, 100)
+        pct = _num(params, "percent", *CHARGE_LIMIT_RANGE)
         return op, {"targetStateOfChargeInPercent": int(pct)}, {}
     if name == "set_charge_mode":
         mode = str(params.get("mode", "")).upper()
@@ -162,8 +163,11 @@ def build(name: str, params: dict | None, *, spin: str = "", raw_profiles: dict 
     if name == "start_climate":
         t = _num(params, "temperature", 15.5, 30)
         body: dict = {"targetTemperature": {"value": round(t * 2) / 2, "unit": "CELSIUS"}}
-        if params.get("without_external_power") is not None:
-            body["airConditioningWithoutExternalPower"] = bool(params["without_external_power"])
+        battery = params.get("without_external_power")
+        if battery is not None:
+            if battery not in (True, False):  # the text "false" (a template in an automation) must not count as yes
+                raise CommandError(messages.SETTING_CHOICE(key="without_external_power", choices="true, false"))
+            body["airConditioningWithoutExternalPower"] = bool(battery)
         return op, body, {}
     if name == "start_aux_heating":
         needs = spin_required(name, operation_spin)
