@@ -1051,7 +1051,15 @@ if (blendTrip) {
 } else {
   check('a trip after priced charges explains its price from the battery and fits 360 px', false, 'no trip priced from charges in the demo');
 }
-await op360.goto(`${BASE}/?e2e=${Date.now()}#/trips?view=month`, { waitUntil: 'networkidle0' });
+// The demo's current month can still be empty on the 1st (no completed trip yet): use the previous month, which
+// always has trips and charges in the ~75 days of demo history.
+const totalMonth = await op360.evaluate(() => {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+});
+await op360.goto(`${BASE}/?e2e=${Date.now()}#/trips?view=month&month=${totalMonth}`, { waitUntil: 'networkidle0' });
 await sleep(1200);
 const tripsNote = await op360.evaluate(() => ({ text: document.getElementById('main').innerText, sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
 check('the Trips total says what it is and what the charges of the same days cost, and fits 360 px',
