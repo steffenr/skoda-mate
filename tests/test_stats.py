@@ -95,3 +95,53 @@ def test_battery_page_counts_only_measured_charges():
                  (vid, "2027-01-20T18:00:00+00:00", "2027-01-20T23:00:00+00:00", 20, 80, 50.0, 46.2, "AC"))
     b = stats.battery(conn, vid)
     assert (b["charging_efficiency"], b["estimate_kwh_at_wall"], b["samples"]) == (0.924, 83.3, 1)
+
+
+def _trip(conn, vid, start, km, kwh=None, fuel=None, **cols):
+    row = {"vehicle_id": vid, "cloud_id": start, "started_at": start, "ended_at": start.replace("T08", "T09"),
+           "distance_km": km, "energy_kwh": kwh, "fuel_l": fuel, **cols}
+    conn.execute(f"INSERT INTO trips({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
+
+
+def test_cost_per_100km_comes_from_the_trips_not_from_the_charges():
+    """Regression (#125): months of imported trips against two days of charging showed 0.04 per 100 km."""
+    conn = schema.connect(":memory:")
+    vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq", None, 77.0)
+    for month in ("2026-10", "2026-11", "2026-12"):
+        _trip(conn, vid, f"{month}-05T08:00:00+00:00", 1000, 106.0)
+    conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,energy_kwh,cost_manual,charge_type) VALUES(?,?,?,?,?,?)",
+                 (vid, "2027-01-01T18:00:00+00:00", "2027-01-01T19:00:00+00:00", 8.0, 3.88, "AC"))
+    ms = stats.monthly(conn, vid, costs.DEFAULT_TARIFF)
+    t = stats.totals(conn, vid, costs.DEFAULT_TARIFF, ms)
+    assert t["cost_per_100km"] == 3.53  # 10.6 kWh/100 km at the home price 0.30 with 10 % charging losses
+    assert t["cost"] == 3.88  # what was charged stays the charging total
+    # a shorter period is summed from the months in the dashboard: each carries both sides of the division
+    assert [(m["trip_cost"], m["trip_cost_km"], m["trip_cost_trips"]) for m in ms] == [(35.33, 1000, 1)] * 3 + [(0, 0, 0)]
+
+
+def test_cost_per_100km_leaves_out_the_distance_of_trips_without_a_cost():
+    conn = schema.connect(":memory:")
+    vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq", None, 77.0)
+    _trip(conn, vid, "2027-01-01T08:00:00+00:00", 100, 20.0, cost=6.0)
+    _trip(conn, vid, "2027-01-02T08:00:00+00:00", 300)  # no energy: its cost is unknown
+    _trip(conn, vid, "2027-01-03T08:00:00+00:00", 50, 10.0, fuel=3.0)  # fuel without a price: only part of its cost is known
+    t = stats.totals(conn, vid, costs.DEFAULT_TARIFF)
+    assert (t["cost_per_100km"], t["trip_cost_trips"], t["trips"]) == (6.0, 1, 3)
+
+
+def test_cost_per_100km_without_a_priced_trip_is_unknown_and_free_energy_is_zero():
+    conn = schema.connect(":memory:")
+    vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq", None, 77.0)
+    conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,energy_kwh,charge_type) VALUES(?,?,?,?,?)",
+                 (vid, "2027-01-01T18:00:00+00:00", "2027-01-01T19:00:00+00:00", 8.0, "AC"))
+    _trip(conn, vid, "2027-01-02T08:00:00+00:00", 300)
+    assert stats.totals(conn, vid, costs.DEFAULT_TARIFF)["cost_per_100km"] is None
+    _trip(conn, vid, "2027-01-03T08:00:00+00:00", 100, 20.0, electric_price_manual=0.0)
+    assert stats.totals(conn, vid, costs.DEFAULT_TARIFF)["cost_per_100km"] == 0
+
+
+def test_cost_per_100km_of_a_hybrid_has_both_energies():
+    conn = schema.connect(":memory:")
+    vid = recorder.upsert_vehicle(conn, "TMBPHEV0000000001", "Superb iV", None, 13.0)
+    _trip(conn, vid, "2027-01-02T08:00:00+00:00", 100, 5.0, fuel=3.0, electric_price_manual=0.4, fuel_price_manual=2.0)
+    assert stats.totals(conn, vid, costs.DEFAULT_TARIFF)["cost_per_100km"] == 8.0  # 2.00 electricity + 6.00 fuel
