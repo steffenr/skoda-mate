@@ -91,7 +91,31 @@ def test_battery_page_counts_only_measured_charges():
     assert (b["charging_efficiency"], b["estimate_kwh_at_wall"], b["samples"]) == (None, None, 0)
     assert recorder.measured_efficiency(conn, vid) is None
     conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,start_soc,end_soc,energy_kwh,energy_battery_kwh,"
-                 "charge_type) VALUES(?,?,?,?,?,?,?,?)",
-                 (vid, "2027-01-20T18:00:00+00:00", "2027-01-20T23:00:00+00:00", 20, 80, 50.0, 46.2, "AC"))
+                 "charge_type,max_power_kw) VALUES(?,?,?,?,?,?,?,?,?)",
+                 (vid, "2027-01-20T18:00:00+00:00", "2027-01-20T23:00:00+00:00", 20, 80, 50.0, 46.2, "AC", 11.0))
     b = stats.battery(conn, vid)
     assert (b["charging_efficiency"], b["estimate_kwh_at_wall"], b["samples"]) == (0.924, 83.3, 1)
+
+
+def test_capacity_estimate_leaves_out_charges_without_power_readings():
+    """Regression (#123): their wall energy comes from the battery level and the capacity in Settings, so the estimate
+    gave back that capacity (77.0), or 77 / 0.9 = 85.6 with a hole in the readings, as if it were measured."""
+    conn = schema.connect(":memory:")
+    vid = recorder.upsert_vehicle(conn, "TMBJB9NY5RF999999", "Enyaq", None, 77.0)
+
+    def charge(day, hours, power):
+        """20 to 50 %, read at these hours and seen over at the last one."""
+        for h, soc in zip(hours[:-1], (20, 30, 40), strict=False):
+            recorder.ingest(conn, vid, {"ts": f"2027-01-{day}T{h}:00:00+00:00", "soc": soc, "charging": True,
+                                        "charge_state": "CHARGING", "charge_type": "AC", "charge_power_kw": power})
+        recorder.ingest(conn, vid, {"ts": f"2027-01-{day}T{hours[-1]}:00:00+00:00", "soc": 50, "charging": False,
+                                    "charge_state": "READY_FOR_CHARGING"})
+
+    charge("05", (10, 11, 12, 13), None)
+    charge("06", (10, 14), None)
+    assert conn.execute("SELECT COUNT(*) FROM charges WHERE energy_kwh>0 AND end_soc-start_soc>=30").fetchone()[0] == 2
+    b = stats.battery(conn, vid)
+    assert (b["estimate_kwh_at_wall"], b["samples"], b["charging_efficiency"]) == (None, 0, None)
+    charge("07", (10, 11, 12, 13), 11.0)
+    b = stats.battery(conn, vid)
+    assert (b["estimate_kwh_at_wall"], b["samples"], b["charging_efficiency"]) == (91.7, 1, 0.84)  # 27.5 kWh for 30 %

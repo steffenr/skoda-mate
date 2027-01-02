@@ -537,9 +537,31 @@ def test_a_charge_without_power_readings_does_not_dilute_a_measured_one():
     assert abs(recorder.measured_efficiency(conn, vid) - 23.1 / 27.5) < 1e-6
 
 
+def test_a_gap_in_a_charge_without_power_readings_does_not_measure_the_efficiency():
+    """A hole of more than an hour is filled with battery energy / 0.90: that only gives the default back."""
+    conn, vid = make()
+    recorder.ingest(conn, vid, charging(t(10), 20, None))
+    recorder.ingest(conn, vid, snap(t(14), 50, charge_state="READY_FOR_CHARGING"))
+    c = conn.execute("SELECT * FROM charges").fetchone()
+    assert abs(c["energy_kwh"] - 23.1 / 0.9) < 1e-6 and c["energy_kwh"] != c["energy_battery_kwh"]
+    assert recorder.measured_efficiency(conn, vid) is None
+
+
+def test_a_copied_wall_energy_does_not_count_even_after_a_power_reading():
+    """One reading with power, then silence: nothing to integrate, so the wall energy is still the battery's."""
+    conn, vid = make()
+    recorder.ingest(conn, vid, snap(t(9, 50), 20, charge_state="CONNECT_CABLE"))
+    recorder.ingest(conn, vid, charging(t(10), 50, 10.0, captured_at="2026-01-01T10:00:00Z"))
+    recorder.ingest(conn, vid, charging(t(14), 50, 10.0, captured_at="2026-01-01T10:00:00Z"))  # asleep: the same report
+    recorder.ingest(conn, vid, charging(t(14, 30), 50, 10.0, captured_at="2026-01-01T14:30:00Z"))  # the next charge
+    c = conn.execute("SELECT * FROM charges ORDER BY id").fetchone()
+    assert c["ended_at"] and c["max_power_kw"] == 10.0 and abs(c["energy_kwh"] - 23.1) < 1e-6
+    assert recorder.measured_efficiency(conn, vid) is None
+
+
 def test_an_efficiency_of_exactly_100_percent_is_not_a_measurement():
     conn, vid = make()
     for day, wall in ((1, 22.0), (2, 24.0)):  # neither is a copy of the 23.0, but together they come to 100 %
-        conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,start_soc,end_soc,energy_kwh,energy_battery_kwh) "
-                     "VALUES(?,?,?,20,50,?,23.0)", (vid, f"2026-01-0{day}T10:00:00+00:00", f"2026-01-0{day}T12:00:00+00:00", wall))
+        conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,start_soc,end_soc,energy_kwh,energy_battery_kwh,max_power_kw) "
+                     "VALUES(?,?,?,20,50,?,23.0,11.0)", (vid, f"2026-01-0{day}T10:00:00+00:00", f"2026-01-0{day}T12:00:00+00:00", wall))
     assert recorder.measured_efficiency(conn, vid) is None

@@ -560,16 +560,21 @@ def rerate_energy(conn, vid: int) -> int:
     return n
 
 
+# SQL condition on `charges`: the wall energy rests on power readings (#123). Without any (the recorder then keeps
+# max_power_kw at 0) it was worked out from the battery level: a copy of the pack energy, or pack energy / efficiency
+# across a hole in the readings. One power reading with nothing to integrate also ends in a copy (_close_charge); an
+# integrated wall energy never equals the pack energy exactly, so equal means copied.
+WALL_MEASURED = "energy_kwh>0 AND max_power_kw>0 AND energy_kwh IS NOT energy_battery_kwh"
+
+
 def measured_efficiency(conn, vid) -> float | None:
     """Pack energy / wall energy over charges that were really measured. Inferred charges and those read off a trip
     export got their wall energy from DEFAULT_EFFICIENCY, so counting them would only report the default back.
-
-    A charge without any power reading has the pack energy as its wall energy (_close_charge), a copy that would count
-    as a measured 100 % (#123). An integrated wall energy never equals the pack energy exactly, so equal means copied."""
+    The same goes for a charge without power readings (WALL_MEASURED), whose copied energy read as 100 %."""
     marks = ",".join("?" * len(costs.INFERRED_SOURCES))
     r = conn.execute("SELECT SUM(energy_battery_kwh) b, SUM(energy_kwh) w FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL "
-                     f"AND COALESCE(source,'detected') NOT IN ({marks}) AND energy_battery_kwh>0 AND energy_kwh>0 "
-                     "AND energy_kwh!=energy_battery_kwh AND end_soc-start_soc>=20", (vid, *costs.INFERRED_SOURCES)).fetchone()
+                     f"AND COALESCE(source,'detected') NOT IN ({marks}) AND energy_battery_kwh>0 AND {WALL_MEASURED} "
+                     "AND end_soc-start_soc>=20", (vid, *costs.INFERRED_SOURCES)).fetchone()
     if r and r["w"]:
         e = r["b"] / r["w"]
         return e if 0.6 <= e < 1.0 else None  # a sparse-poll artefact must not distort it, and charging always loses some
