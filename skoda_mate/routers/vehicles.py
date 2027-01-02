@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from .. import commands, costs, features, merge, messages, pricing, profile, recorder, store
+from .. import commands, costs, features, guide, merge, messages, pricing, profile, recorder, store
 from ..deps import ContextDep
 from ..presenters import HIDDEN_SECTIONS, charge_out, rows, snap_out, trip_out, vehicle
 
@@ -98,6 +98,7 @@ def overview(vid: int, ctx: ContextDep):
         "needs_capacity": p.can_charge and recorder.battery_kwh(conn, vid) is None,
         "needs_tank": p.has_fuel and recorder.tank_capacity(conn, vid) is None,
         "needs_fuel_price": p.has_fuel and recorder.fuel_price(conn, vid) is None,
+        "guide": guide.view(conn, vid, ctx.cloud.mqtt_on()),
         "demo": ctx.demo,
     }
 

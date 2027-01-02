@@ -99,6 +99,10 @@ class Cloud:
     def mqtt_config(self) -> dict:
         return mqtt_config.load(self.conn, self.box, self.cfg)
 
+    def mqtt_on(self) -> bool:
+        conf = self.mqtt_config()
+        return bool(conf["enabled"] and conf["host"])
+
     def mqtt_payload(self) -> dict:
         """The Settings page's view: the effective config (password hidden), the publisher's state, and how many entities
         each car gets with the current command setting."""
