@@ -16,12 +16,17 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
     """One row per month: distance, trip energy, charged energy, cost, consumption, charge counts.
 
     Fuel is priced per trip at its own date (a manual trip price wins); electricity comes from the charges, not from a
-    trip's electric figure, so a trip's own electric price never enters the monthly electricity cost."""
+    trip's electric figure, so a trip's own electric price never enters the monthly electricity cost.
+
+    `trip_cost`, `trip_cost_km` and `trip_cost_trips` are the other side: what the trips cost (`costs.trip_cost`, the
+    Trips page's figure) and the distance and number of exactly those trips. Cost per 100 km divides these two: charges
+    and trips need not cover the same time (#125). A trip whose cost is unknown or partial is in none of them."""
     months: dict[str, dict] = {}
 
     def m(key):
         return months.setdefault(key, {"month": key, "trips": 0, "km": 0.0, "odo_km": None, "trip_kwh": 0.0, "trip_kwh_km": 0.0,
-                                       "trip_fuel_l": 0.0, "trip_fuel_km": 0.0, "charges": 0, "charged_kwh": 0.0,
+                                       "trip_fuel_l": 0.0, "trip_fuel_km": 0.0, "trip_cost": 0.0,
+                                       "trip_cost_km": 0.0, "trip_cost_trips": 0, "charges": 0, "charged_kwh": 0.0,
                                        "ac_kwh": 0.0, "dc_kwh": 0.0, "inferred_kwh": 0.0,
                                        "inferred_charges": 0, "home_kwh": 0.0,
                                        "public_kwh": 0.0, "unknown_place_kwh": 0.0, "electric_cost": 0.0,
@@ -33,6 +38,12 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
         r = m((t["started_at"] or t["ended_at"])[:7])
         r["trips"] += 1
         r["km"] += t["distance_km"] or 0
+        trip_tariff, trip_fuel_price, _ = book.trip(vid, t)
+        tc = costs.trip_cost(t, trip_tariff, trip_fuel_price)
+        if tc["cost"] is not None and not tc["cost_partial"] and t["distance_km"]:
+            r["trip_cost"] += tc["cost"]
+            r["trip_cost_km"] += t["distance_km"]
+            r["trip_cost_trips"] += 1
         if t["energy_kwh"] is not None and t["distance_km"]:
             r["trip_kwh"] += t["energy_kwh"]
             r["trip_kwh_km"] += t["distance_km"]
@@ -81,7 +92,7 @@ def monthly(conn, vid: int, tariff: dict) -> list[dict]:
         r["cost"] = r["electric_cost"] + r["fuel_cost"]
         r["cost_partial"] = r["cost_partial"] or not r["cost_known"]
         for f in ("km", "trip_kwh", "charged_kwh", "ac_kwh", "dc_kwh", "inferred_kwh", "home_kwh", "public_kwh",
-                  "unknown_place_kwh", "electric_cost", "fuel_cost", "cost", "fuel_l", "fuel_km"):
+                  "unknown_place_kwh", "electric_cost", "fuel_cost", "cost", "fuel_l", "fuel_km", "trip_cost", "trip_cost_km"):
             r[f] = round(r[f], 2)
         if r["fuel_unpriced"]:  # fuel was used but has no price: the fuel cost and the total are unknown, never 0
             r["fuel_cost"] = r["cost"] = None
@@ -114,6 +125,7 @@ def totals(conn, vid: int, tariff: dict, ms: list[dict] | None = None) -> dict:
     known_cost = [c for c in (electric_cost, fuel_cost) if c is not None]
     # fuel that has no price makes the total unknown: a total of the electric part alone would be an invented figure
     cost = round(sum(known_cost), 2) if known_cost and (fuel_priced or not fuel_km["l"]) else None
+    trip_cost, trip_cost_km = sum(m["trip_cost"] for m in ms), sum(m["trip_cost_km"] for m in ms)
     return {"since": first, "odometer_km": odo[0] if odo else None,
             "odometer_tracked_km": round(span["hi"] - span["lo"], 1) if span and span["lo"] is not None else None,
             "odometer_tracked_since": span["t0"] if span else None, "trips": sum(m["trips"] for m in ms),
@@ -128,7 +140,9 @@ def totals(conn, vid: int, tariff: dict, ms: list[dict] | None = None) -> dict:
             "kwh_100km": round(kwh_km["e"] / kwh_km["d"] * 100, 1) if kwh_km["d"] else None,
             "fuel_l": round(fuel_km["l"], 2) if fuel_km["l"] else None,
             "fuel_l_100km": round(fuel_km["l"] / fuel_km["d"] * 100, 2) if fuel_km["d"] else None,
-            "cost_per_100km": round(cost / km * 100, 2) if km and cost is not None else None}
+            "trip_cost": round(trip_cost, 2), "trip_cost_km": round(trip_cost_km, 1),
+            "trip_cost_trips": sum(m["trip_cost_trips"] for m in ms),
+            "cost_per_100km": round(trip_cost / trip_cost_km * 100, 2) if trip_cost_km else None}
 
 
 def battery(conn, vid: int) -> dict:

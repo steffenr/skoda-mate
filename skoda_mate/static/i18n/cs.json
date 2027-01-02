@@ -1640,6 +1640,7 @@
  "{n} events": {"few":"{n} události","many":"{n} události","one":"{n} událost","other":"{n} událostí"},
  "{n} inferred": {"few":"{n} odhadnutá","many":"{n} odhadnutá","one":"{n} odhadnuté","other":"{n} odhadnutých"},
  "{n} left out as likely unrecorded charges": {"few":"vynechána {n} pravděpodobně nezaznamenaná nabíjení","many":"vynecháno {n} pravděpodobně nezaznamenaná nabíjení","one":"vynecháno {n} pravděpodobně nezaznamenané nabíjení","other":"vynecháno {n} pravděpodobně nezaznamenaných nabíjení"},
+ "{n} of {total} trips with a known cost": "{n} z {total} jízd se známou cenou",
  "{n} of {total} with energy": "{n} z {total} s energií",
  "{n} of {total} with fuel": "{n} z {total} s palivem",
  "{n} overnight charges derived": {"few":"odvozena {n} noční nabíjení","many":"odvozeno {n} noční nabíjení","one":"odvozeno {n} noční nabíjení","other":"odvozeno {n} nočních nabíjení"},

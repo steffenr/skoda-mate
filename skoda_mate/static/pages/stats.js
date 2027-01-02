@@ -102,10 +102,12 @@ export default async function stats(root, ctx) {
     if (months === 0 && data.totals) return { ...data.totals };
     const km = sum(rows, 'km'), kwh = sum(rows, 'charged_kwh'), cost = sum(rows, 'cost'), driven = sum(rows.filter((r) => r.km > 0), 'trip_kwh'), drivenKm = sum(rows.filter((r) => r.km > 0), 'km');
     const fuel = sum(rows, 'fuel_l'), fuelKm = sum(rows, 'fuel_km');
+    const tripCostKm = sum(rows, 'trip_cost_km');  // the distance of the trips in trip_cost, not of every trip
     return { trips: sum(rows, 'trips'), km, charges: sum(rows, 'charges'), charged_kwh: kwh, home_kwh: sum(rows, 'home_kwh'), public_kwh: sum(rows, 'public_kwh'), unknown_place_kwh: sum(rows, 'unknown_place_kwh'),
       inferred_charges: sum(rows, 'inferred_charges'), cost, fuel_l: fuel,
       kwh_100km: drivenKm > 0 && driven > 0 ? (driven / drivenKm) * 100 : null, fuel_l_100km: fuelKm > 0 ? (fuel / fuelKm) * 100 : null,
-      cost_per_100km: km > 0 && cost > 0 ? (cost / km) * 100 : null };
+      trip_cost_trips: sum(rows, 'trip_cost_trips'),
+      cost_per_100km: tripCostKm > 0 ? (sum(rows, 'trip_cost') / tripCostKm) * 100 : null };
   }
 
   // The page: the tab control, then the active tab's body. Overview is unchanged apart from the tab control.
@@ -252,7 +254,8 @@ export default async function stats(root, ctx) {
         : canCharge ? card(null, stat(t('Charging cost'), f.money(tot.cost || 0, cur), { ic: 'coin' })) : null,
       canCharge ? card(null, stat(t('Consumption'), tot.kwh_100km != null ? f.num(conv(tot.kwh_100km), 1) : '–', { unit: f.consUnit(), ic: 'gauge' })) : null,
       hasFuel ? card(null, stat(t('Fuel use'), tot.fuel_l_100km != null ? f.num(conv(tot.fuel_l_100km), 1) : '–', { unit: fuelCons, ic: 'fuel' })) : null,
-      card(null, stat(`${t('Cost per 100')} ${unit}`, tot.cost_per_100km != null ? f.money(conv(tot.cost_per_100km), cur) : '–', { ic: 'coin' })),
+      card(null, stat(`${t('Cost per 100')} ${unit}`, tot.cost_per_100km != null ? f.money(conv(tot.cost_per_100km), cur) : '–', { ic: 'coin',
+        sub: tot.trip_cost_trips < tot.trips ? t('{n} of {total} trips with a known cost', { n: f.num(tot.trip_cost_trips), total: f.num(tot.trips) }) : null })),
       canCharge ? card(null, stat(t('Home vs public'), share != null ? `${f.num(share, 0)} / ${f.num(100 - share, 0)}` : '–', { unit: share != null ? '%' : null, ic: 'home',
         sub: [share != null ? `${t('Home')} ${f.kwh(tot.home_kwh, 0)} · ${t('Public')} ${f.kwh(tot.public_kwh, 0)}` : null,
           tot.unknown_place_kwh > 0 ? t('{energy} at an unknown place', { energy: f.kwh(tot.unknown_place_kwh, 0) }) : null].filter(Boolean).join(' · ') || null })) : null);

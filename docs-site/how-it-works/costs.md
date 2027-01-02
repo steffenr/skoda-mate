@@ -115,6 +115,22 @@ charged = used on trips + lost while parked + change in the value of the battery
 
 A large rest is a hint to look for charges without a cost or price.
 
+## Cost per 100 km
+
+**Statistics → Overview** divides what the trips cost by the distance of the same trips:
+
+```
+cost per 100 km = cost of the trips ÷ distance of those trips × 100
+```
+
+The charges of the period are not in it. They can cover other days than the trips (after an import of trip history, for
+example), and part of what was charged is still in the battery or was lost while parked. Charging losses are in the
+figure, because they are in the price of a trip.
+
+A trip without a known cost is left out with its distance, and so is one where only part of the cost is known, such as
+a plug-in hybrid's trip without a fuel price. The tile then says "{n} of {total} trips with a known cost". If no trip
+has one, it shows "–".
+
 ## What every cost needs
 
 | Missing | Effect |

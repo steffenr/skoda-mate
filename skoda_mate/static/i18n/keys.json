@@ -1702,6 +1702,7 @@
   "{n} events": {"files":["lib/automation.js"],"one":"{n} event"},
   "{n} inferred": {"files":["pages/stats.js"],"one":"{n} inferred"},
   "{n} left out as likely unrecorded charges": {"files":["pages/overview.js"],"one":"{n} left out as likely unrecorded charge"},
+  "{n} of {total} trips with a known cost": {"files":["pages/stats.js"]},
   "{n} of {total} with energy": {"files":["pages/trips.js"]},
   "{n} of {total} with fuel": {"files":["pages/trips.js"]},
   "{n} overnight charges derived": {"files":["pages/import.js"],"one":"{n} overnight charge derived"},

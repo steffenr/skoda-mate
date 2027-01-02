@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} esemény","other":"{n} esemény"},
  "{n} inferred": {"one":"{n} kikövetkeztetett","other":"{n} kikövetkeztetett"},
  "{n} left out as likely unrecorded charges": {"one":"{n} kihagyva, valószínűleg nem rögzített töltés","other":"{n} kihagyva, valószínűleg nem rögzített töltés"},
+ "{n} of {total} trips with a known cost": "{n} / {total} út ismert költséggel",
  "{n} of {total} with energy": "{n} / {total} energiával",
  "{n} of {total} with fuel": "{n} / {total} üzemanyaggal",
  "{n} overnight charges derived": {"one":"{n} éjszakai töltés származtatva","other":"{n} éjszakai töltés származtatva"},

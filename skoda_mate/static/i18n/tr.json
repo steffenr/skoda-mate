@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} olay","other":"{n} olay"},
  "{n} inferred": {"one":"{n} çıkarımsal","other":"{n} çıkarımsal"},
  "{n} left out as likely unrecorded charges": {"one":"muhtemelen kaydedilmemiş {n} şarj dışlandı","other":"muhtemelen kaydedilmemiş {n} şarj dışlandı"},
+ "{n} of {total} trips with a known cost": "{total} sürüşten {n} tanesinin maliyeti biliniyor",
  "{n} of {total} with energy": "{total} içinden {n} tanesinde enerji var",
  "{n} of {total} with fuel": "{total} içinden {n} yakıtlı",
  "{n} overnight charges derived": {"one":"gece {n} şarj türetildi","other":"gece {n} şarj türetildi"},

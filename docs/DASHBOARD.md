@@ -34,6 +34,10 @@ It gives one live reading per request (a per-hour request limit per car, read fr
   rounding of the level). The Trips page shows it when all trips of the chosen days are listed. Charges are inferred
   over the whole history at start and after an import (`recorder.INFER_BACKFILL_DAYS`), and a charge that only starts
   where a rise ends (a public charge read off the next trip) does not explain that rise.
+- **Cost per 100 km has one basis, the trips** (`stats.py`, issue #125): `trip_cost` ÷ `trip_cost_km`, both summed over
+  the same trips, those with a known and complete cost (`trip_cost_trips` of `trips`). Never divide the charge total
+  (`cost`) by the trip distance: charges and trips need not cover the same time. `/stats` sends the three sums per month,
+  so `pages/stats.js` adds up a shorter period by the same rule.
 - **Not available** (never offer, never fake): lock/unlock, honk, a real wake-up, route/speed traces, outside temperature,
   maintenance/warnings, battery health (only an *estimate*), push updates. `overview.unavailable` lists them with reasons.
   The header's *Wake up car* is a workaround and says so: command `wake_up` re-sends the car's own charge mode. Its

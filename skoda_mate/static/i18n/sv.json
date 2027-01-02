@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} händelse","other":"{n} händelser"},
  "{n} inferred": {"one":"{n} härledd","other":"{n} härledda"},
  "{n} left out as likely unrecorded charges": {"one":"{n} utelämnad som trolig oregistrerad laddning","other":"{n} utelämnade som troliga oregistrerade laddningar"},
+ "{n} of {total} trips with a known cost": "{n} av {total} resor med känd kostnad",
  "{n} of {total} with energy": "{n} av {total} med energi",
  "{n} of {total} with fuel": "{n} av {total} med bränsle",
  "{n} overnight charges derived": {"one":"{n} nattladdning härledd","other":"{n} nattladdningar härledda"},

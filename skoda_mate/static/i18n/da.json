@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} hændelse","other":"{n} hændelser"},
  "{n} inferred": {"one":"{n} udledt","other":"{n} udledte"},
  "{n} left out as likely unrecorded charges": {"one":"{n} udeladt som sandsynligvis uregistreret opladning","other":"{n} udeladt som sandsynligvis uregistrerede opladninger"},
+ "{n} of {total} trips with a known cost": "{n} af {total} ture med kendt udgift",
  "{n} of {total} with energy": "{n} af {total} med energi",
  "{n} of {total} with fuel": "{n} af {total} med brændstof",
  "{n} overnight charges derived": {"one":"{n} opladning natten over udledt","other":"{n} opladninger natten over udledt"},
