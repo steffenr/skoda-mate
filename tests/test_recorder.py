@@ -508,3 +508,38 @@ def test_repair_keeps_an_edited_phantom_charge():
     conn.execute("UPDATE charges SET note='checked'")
     recorder.repair_petrol_soc(conn)
     assert conn.execute("SELECT COUNT(*) FROM charges").fetchone()[0] == 1  # the user's edit wins, as in infer_charges
+
+
+# ------------------------------------------------------------------ charging efficiency (#123)
+
+def charge_20_to_50(conn, vid, start_h, power):
+    """Two hours of charging and one more until the reading that sees it over, 30 points in all."""
+    for h, soc in ((0, 20), (1, 30), (2, 40)):
+        recorder.ingest(conn, vid, charging(t(start_h + h), soc, power))
+    recorder.ingest(conn, vid, snap(t(start_h + 3), 50, charge_state="READY_FOR_CHARGING"))
+
+
+def test_a_charge_without_power_readings_does_not_measure_the_efficiency():
+    """Regression (#123): its wall energy is a copy of the battery energy, which counted as a measured 100 %."""
+    conn, vid = make()
+    charge_20_to_50(conn, vid, 10, None)
+    c = conn.execute("SELECT * FROM charges").fetchone()
+    assert c["ended_at"] and abs(c["energy_kwh"] - 23.1) < 1e-6  # the charge itself keeps the battery's figure
+    assert recorder.measured_efficiency(conn, vid) is None
+    assert recorder._efficiency(conn, vid) == recorder.DEFAULT_EFFICIENCY
+
+
+def test_a_charge_without_power_readings_does_not_dilute_a_measured_one():
+    conn, vid = make()
+    charge_20_to_50(conn, vid, 10, None)
+    charge_20_to_50(conn, vid, 14, 11.0)
+    # 11 kW for 2 h, then an hour down to 0: 27.5 kWh from the wall. Counting both charges would give 0.913
+    assert abs(recorder.measured_efficiency(conn, vid) - 23.1 / 27.5) < 1e-6
+
+
+def test_an_efficiency_of_exactly_100_percent_is_not_a_measurement():
+    conn, vid = make()
+    for day, wall in ((1, 22.0), (2, 24.0)):  # neither is a copy of the 23.0, but together they come to 100 %
+        conn.execute("INSERT INTO charges(vehicle_id,started_at,ended_at,start_soc,end_soc,energy_kwh,energy_battery_kwh) "
+                     "VALUES(?,?,?,20,50,?,23.0)", (vid, f"2026-01-0{day}T10:00:00+00:00", f"2026-01-0{day}T12:00:00+00:00", wall))
+    assert recorder.measured_efficiency(conn, vid) is None
