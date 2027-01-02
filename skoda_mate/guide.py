@@ -51,11 +51,16 @@ def confirm_prices(conn) -> None:
     set_setting(conn, PRICES_KEY, "1")
 
 
-def save_prices(conn, tariff: dict) -> None:
-    """Store the prices (already cleaned). The first ones replace Mate's examples from the start, so trips and charges
-    from before this moment, imported ones included, do not keep a price nobody ever paid. Later ones are a change
-    from now on, as on the Prices page."""
-    if not prices_set(conn):
+def has_past(conn) -> bool:
+    """Is anything recorded that a price could already have been shown for?"""
+    return any(conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is not None for table in ("trips", "charges"))
+
+
+def save_prices(conn, tariff: dict, past: bool = False) -> None:
+    """Store the prices (already cleaned), from now on, as on the Prices page. Mate's examples are replaced from the
+    start only while nothing is recorded, or when the owner asks for it (`past`): somebody may really have paid what the
+    examples say, and nothing stored tells the two apart. Prices that are known to be the owner's are never rewritten."""
+    if (past or not has_past(conn)) and not prices_set(conn):
         for point in pricing.history(conn):
             if point["kind"] in pricing.ELECTRIC_KINDS and point["valid_from"] == pricing.EPOCH and point["kind"] in tariff:
                 pricing.edit_point(conn, point["id"], tariff[point["kind"]], pricing.EPOCH)
@@ -64,7 +69,7 @@ def save_prices(conn, tariff: dict) -> None:
 
 
 def view(conn, vid: int, mqtt_on: bool) -> dict:
-    """-> {hidden, steps: [{key, status: open | done | skipped}]}: the steps that apply to this car, in order."""
+    """-> {hidden, has_past, steps: [{key, status: open | done | skipped}]}: the steps that apply to this car, in order."""
     car = profile.load(conn, vid)
     applies = {"capacity": car.can_charge, "fuel": car.has_fuel, "prices": car.can_charge, "home": car.can_charge,
                "evcc": car.can_charge}
@@ -85,7 +90,7 @@ def view(conn, vid: int, mqtt_on: bool) -> dict:
         if applies.get(key, True):
             mark = stored["marks"].get(_mark_key(key, vid))
             steps.append({"key": key, "status": "done" if done[key]() else mark if mark in MARKS and key in MARKS[mark] else "open"})
-    return {"hidden": stored["hidden"], "steps": steps}
+    return {"hidden": stored["hidden"], "has_past": has_past(conn), "steps": steps}
 
 
 def set_mark(conn, vid: int, step: str, mark: str | None) -> None:

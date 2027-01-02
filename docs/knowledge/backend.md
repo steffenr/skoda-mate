@@ -14,8 +14,8 @@
   trips, charges, reports, places, prices, settings, webhooks, quality, guide.
 - The setup guide ([guide.py](../../skoda_mate/guide.py)) reads "done" from the data itself and stores only what data cannot
   tell (skipped, backup made, card hidden). A new step needs its check there, its text in `static/lib/guide.js` and a case
-  in [test_guide.py](../../tests/test_guide.py). The first electricity prices replace the seeded examples from the start;
-  later ones are dated changes.
+  in [test_guide.py](../../tests/test_guide.py). Electricity prices saved there replace the seeded examples
+  from the start only while nothing is recorded or when the owner ticks it: a real price of 0.30 looks like the example.
 - Routers take `ContextDep` ([deps.py](../../skoda_mate/deps.py)) for the shared [AppContext](../../skoda_mate/context.py):
   login rules, the first-run setup code, the tariff, the timestamp and the current vehicle. The Škoda/MQTT lifecycle
   lives in `cloud.py`.

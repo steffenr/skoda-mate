@@ -24,7 +24,7 @@ export default async function guidePage(root, ctx) {
   const car = ctx.overview.vehicle, tariff = ctx.overview.tariff;
   // What is typed survives a redraw: saving one step must not empty the fields of another.
   const d = { capacity: '', tank: car.tank_capacity ?? '', unit: ctx.overview.profile?.fuel_unit || 'l', fuel: car.fuel_price ?? '',
-    currency: tariff.currency, home_kwh: tariff.home_kwh, public_ac_kwh: tariff.public_ac_kwh, public_dc_kwh: tariff.public_dc_kwh };
+    currency: tariff.currency, home_kwh: tariff.home_kwh, public_ac_kwh: tariff.public_ac_kwh, public_dc_kwh: tariff.public_dc_kwh, past: false };
   const name = car.name || car.vin;
 
   /** After a save: read the state again, draw, and take the keyboard to the next open step instead of losing its place. */
@@ -69,9 +69,12 @@ export default async function guidePage(root, ctx) {
       form([
         ...[['home_kwh', t('Home')], ['public_ac_kwh', t('Public AC')], ['public_dc_kwh', t('Public DC')]].map(([k, label]) => field(label, number(k, { min: 0, max: 1000, step: 0.001 }))),
         field(t('Currency'), h('input', { type: 'text', maxlength: 4, autocomplete: 'off', value: d.currency, oninput: (e) => { d.currency = e.target.value; } })),
+        // Costs the owner has already seen change only when asked for: the example prices may be what they really pay.
+        ctx.overview.guide.has_past ? h('label', { class: 'gd-check small' }, h('input', { type: 'checkbox', checked: d.past, onchange: (e) => { d.past = e.target.checked; } }),
+          h('span', null, t('Also use these prices for the trips and charges recorded so far. Otherwise they apply from now on.'))) : null,
       ], t('Save prices'), async () => {
         if (!/^[A-Za-z]{1,4}$/.test(String(d.currency).trim())) fail(t('Currency must be a short code such as EUR.'));
-        const body = { currency: d.currency.trim().toUpperCase() };
+        const body = { currency: d.currency.trim().toUpperCase(), past: d.past };
         for (const k of ['home_kwh', 'public_ac_kwh', 'public_dc_kwh']) {
           if (!(num(d[k]) >= 0 && num(d[k]) <= 1000)) fail(t('Prices must be between 0 and 1000 per kWh.'));
           body[k] = num(d[k]);
@@ -79,7 +82,7 @@ export default async function guidePage(root, ctx) {
         await ctx.api.put('/api/guide/prices', body);
         await saved(t('Prices saved'));
       }),
-      h('div', { class: 'small muted' }, t('Prices per kWh. They also apply to everything already recorded; if a price was different in the past, or is lower at night, add that on the Prices page.'))],
+      h('div', { class: 'small muted' }, t('Prices per kWh. If a price was different in the past, or is lower at night, add that on the Prices page.'))],
     home: () => {
       const pos = ctx.overview.sections?.position;
       const here = pos?.lat != null;

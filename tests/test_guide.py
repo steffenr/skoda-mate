@@ -78,7 +78,7 @@ def test_an_older_install_with_its_own_prices_is_not_asked_again(change):
 
 
 def test_the_first_prices_replace_the_examples_for_the_past_too():
-    """Regression guard: saved "from now on", an imported trip of last year would keep the example price of 0.30."""
+    """On a new install: saved "from now on", a trip imported later would get the example price of 0.30."""
     c, conn, _, vid = connected()
     r = c.put("/api/guide/prices", json={"currency": "chf", "home_kwh": 0.20, "public_ac_kwh": 0.50, "public_dc_kwh": 0.79})
     assert r.status_code == 200 and r.json()["home_kwh"] == 0.20 and r.json()["currency"] == "CHF"
@@ -87,6 +87,39 @@ def test_the_first_prices_replace_the_examples_for_the_past_too():
     assert steps(c, vid)["prices"] == "done"
     c.put("/api/guide/prices", json={"home_kwh": 0.25})  # a second save is a price change: the past keeps its price
     assert [p["price"] for p in pricing.history(conn, "home_kwh")] == [0.20, 0.25]
+
+
+def charge_costs(c, vid):
+    return [x["cost"] for x in c.get(f"/api/vehicles/{vid}/charges").json()["items"]]
+
+
+def existing_install():
+    """An install from before the guide: a charge is recorded and was shown with the prices of that time."""
+    c, conn, _, vid = connected()
+    conn.execute("INSERT INTO charges(vehicle_id, started_at, ended_at, start_soc, end_soc, energy_kwh) VALUES(?,?,?,20,80,50)",
+                 (vid, "2026-10-05T20:00:00+00:00", "2026-10-06T02:00:00+00:00"))
+    conn.commit()
+    return c, conn, vid
+
+
+def test_prices_saved_in_the_guide_leave_the_costs_of_an_existing_install_alone():
+    """Regression: a price that really was 0.30 cannot be told from the example, and the past was rewritten."""
+    c, conn, vid = existing_install()
+    assert c.get(f"/api/vehicles/{vid}/overview").json()["guide"]["has_past"] is True
+    before = charge_costs(c, vid)
+    assert before == [15.0]
+    c.put("/api/guide/prices", json={"home_kwh": 0.40})
+    assert charge_costs(c, vid) == before
+    assert [p["price"] for p in pricing.history(conn, "home_kwh")] == [0.30, 0.40]
+    assert steps(c, vid)["prices"] == "done"
+
+
+def test_the_past_is_repriced_only_when_asked_for_and_never_over_own_prices():
+    c, conn, vid = existing_install()
+    c.put("/api/guide/prices", json={"home_kwh": 0.40, "past": True})
+    assert charge_costs(c, vid) == [20.0]
+    c.put("/api/guide/prices", json={"home_kwh": 0.10, "past": True})  # by now they are the owner's own prices
+    assert charge_costs(c, vid) == [20.0]
 
 
 def test_prices_are_checked():

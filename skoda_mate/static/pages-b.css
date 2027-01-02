@@ -131,5 +131,6 @@
 .gd-body > .stack { margin-top: 4px; }
 .gd-body .form-row > label.field { flex: 1 1 130px; }
 .gd-foot > .btn.ghost { margin-left: auto; }
+.gd-check { flex: 1 1 100%; display: flex; gap: 10px; align-items: flex-start; min-height: 30px; cursor: pointer; } .gd-check input { margin-top: 3px; flex: none; }
 .gd-next { display: flex; gap: 14px; align-items: flex-start; }
 @media (max-width: 560px) { .gd-step { gap: 10px; } .gd-ic { width: 30px; height: 30px; margin-top: 7px; } .gd-head { min-height: 44px; } }

@@ -32,10 +32,11 @@ def put_guide(vid: int, body: GuideBody, ctx: ContextDep):
 
 @router.put("/api/guide/prices")
 def put_prices(body: dict, ctx: ContextDep):
-    """The electricity prices as a tariff object ({currency, home_kwh, public_ac_kwh, public_dc_kwh}); any part of it."""
+    """The electricity prices as a tariff object ({currency, home_kwh, public_ac_kwh, public_dc_kwh}); any part of it.
+    `past: true` also replaces the example prices of what is already recorded."""
     try:
         new = costs.clean_tariff({k: body[k] for k in ("currency", "home_kwh", "public_ac_kwh", "public_dc_kwh") if k in body})
     except (ValueError, TypeError) as e:
         raise messages.UserError(400, e) from e
-    guide.save_prices(ctx.conn, new)
+    guide.save_prices(ctx.conn, new, past=body.get("past") is True)
     return ctx.tariff()

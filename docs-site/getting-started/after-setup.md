@@ -47,8 +47,10 @@ uses kilograms. Keep the fuel price current on [Prices](/dashboard/prices#fuel-p
 
 One price per kWh each for home, public AC and public DC. Until you save your own, Mate calculates with examples.
 
-- The first prices you save in the guide apply to everything from the start, imported trips included.
-- A later change on [Prices](/dashboard/prices) applies from that day on, and past trips keep their price.
+- On a new installation the first prices apply from the start, so trips you import afterwards use them too.
+- With trips or charges already recorded, new prices apply from now on and past costs stay as they are. Tick **Also use these
+  prices for the trips and charges recorded so far** if Mate has calculated with its examples until now.
+- Prices you set yourself earlier are never changed for the past.
 - A price that was different in the past goes into the [price history](/dashboard/prices#price-history).
 - A cheaper night tariff goes under [Cheaper price at certain times](/dashboard/prices#cheaper-price-at-certain-times).
 - If you charge for free or at a fixed price somewhere, give that [place](/how-it-works/places) its own price.
