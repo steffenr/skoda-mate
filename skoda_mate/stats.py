@@ -135,13 +135,14 @@ def battery(conn, vid: int) -> dict:
     """Usable-capacity ESTIMATE from AC charges that covered at least 30 % of SoC: wall energy per 100 % SoC.
 
     This includes charging losses (typically 5-12 % on AC), so it overstates the pack; the API does not report
-    battery health. It is useful as a trend, and as a health indicator only when compared with itself.
+    battery health. It is useful as a trend, and as a health indicator only when compared with itself. Charges whose
+    wall energy was worked out from the battery level are left out: they would give back the capacity from Settings.
     """
     nominal = recorder.battery_kwh(conn, vid)
     marks = ",".join("?" * len(costs.INFERRED_SOURCES))  # their wall energy was computed, not measured
     rows = _rows(conn.execute(
         "SELECT started_at,start_soc,end_soc,energy_kwh,charge_type FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL "
-        "AND start_soc IS NOT NULL AND end_soc IS NOT NULL AND energy_kwh>0 AND (charge_type IS NULL OR charge_type!='DC') "
+        f"AND start_soc IS NOT NULL AND end_soc IS NOT NULL AND {recorder.WALL_MEASURED} AND (charge_type IS NULL OR charge_type!='DC') "
         f"AND end_soc-start_soc>=30 AND COALESCE(source,'detected') NOT IN ({marks}) ORDER BY started_at",
         (vid, *costs.INFERRED_SOURCES)))
     points = [{"at": r["started_at"], "kwh_per_100": round(r["energy_kwh"] / (r["end_soc"] - r["start_soc"]) * 100, 1),
