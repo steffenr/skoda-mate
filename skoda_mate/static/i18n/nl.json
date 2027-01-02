@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} gebeurtenis","other":"{n} gebeurtenissen"},
  "{n} inferred": {"one":"{n} afgeleid","other":"{n} afgeleid"},
  "{n} left out as likely unrecorded charges": {"one":"{n} weggelaten als vermoedelijk niet-geregistreerde laadsessie","other":"{n} weggelaten als vermoedelijk niet-geregistreerde laadsessies"},
+ "{n} of {total} trips with a known cost": "{n} van {total} ritten met bekende kosten",
  "{n} of {total} with energy": "{n} van {total} met energie",
  "{n} of {total} with fuel": "{n} van {total} met brandstof",
  "{n} overnight charges derived": {"one":"{n} nachtelijke laadsessie afgeleid","other":"{n} nachtelijke laadsessies afgeleid"},

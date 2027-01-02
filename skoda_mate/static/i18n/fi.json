@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} tapahtuma","other":"{n} tapahtumaa"},
  "{n} inferred": {"one":"{n} päätelty","other":"{n} pääteltyä"},
  "{n} left out as likely unrecorded charges": {"one":"{n} jätetty pois todennäköisenä tallentamattomana latauksena","other":"{n} jätetty pois todennäköisinä tallentamattomina latauksina"},
+ "{n} of {total} trips with a known cost": "{n}/{total} matkaa, joiden kustannus tiedetään",
  "{n} of {total} with energy": "{n}/{total} energialla",
  "{n} of {total} with fuel": "{n}/{total} polttoaineella",
  "{n} overnight charges derived": {"one":"{n} yölataus johdettu","other":"{n} yölatausta johdettu"},

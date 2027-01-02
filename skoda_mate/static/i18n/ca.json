@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} esdeveniment","many":"{n} d’esdeveniments","other":"{n} esdeveniments"},
  "{n} inferred": {"one":"{n} inferit","many":"{n} d’inferits","other":"{n} inferits"},
  "{n} left out as likely unrecorded charges": {"one":"{n} exclosa per ser probablement una càrrega no registrada","many":"{n} excloses per ser probablement càrregues no registrades","other":"{n} excloses per ser probablement càrregues no registrades"},
+ "{n} of {total} trips with a known cost": "{n} de {total} viatges amb un cost conegut",
  "{n} of {total} with energy": "{n} de {total} amb energia",
  "{n} of {total} with fuel": "{n} de {total} amb combustible",
  "{n} overnight charges derived": {"one":"{n} càrrega nocturna derivada","many":"{n} de càrregues nocturnes derivades","other":"{n} càrregues nocturnes derivades"},

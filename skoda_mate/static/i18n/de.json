@@ -1640,6 +1640,7 @@
  "{n} events": {"one":"{n} Ereignis","other":"{n} Ereignisse"},
  "{n} inferred": {"one":"{n} abgeleitet","other":"{n} abgeleitet"},
  "{n} left out as likely unrecorded charges": {"one":"{n} als wahrscheinlich nicht erfasster Ladevorgang nicht mitgezählt","other":"{n} als wahrscheinlich nicht erfasste Ladevorgänge nicht mitgezählt"},
+ "{n} of {total} trips with a known cost": "{n} von {total} Fahrten mit bekannten Kosten",
  "{n} of {total} with energy": "{n} von {total} mit Energie",
  "{n} of {total} with fuel": "{n} von {total} mit Kraftstoff",
  "{n} overnight charges derived": {"one":"{n} nächtlicher Ladevorgang abgeleitet","other":"{n} nächtliche Ladevorgänge abgeleitet"},
