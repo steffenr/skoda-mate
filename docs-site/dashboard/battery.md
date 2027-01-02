@@ -20,8 +20,9 @@ for cars with a battery: electric cars, plug-in hybrids and hybrids.
 Škoda does not report battery health (SoH). Mate shows the energy drawn from the wall for 100 % of charge instead. It
 includes charging losses, so it is higher than the usable capacity, and it moves with temperature and charging speed.
 
-It needs AC charges of at least 30 % that Mate saw from start to end, and the battery capacity from
-[Settings](/dashboard/settings#battery-capacity). Until there are such charges, the card says "No qualifying charges
-yet". Next to it, the page shows the nominal capacity you entered and the measured charging efficiency.
-The efficiency is missing until Mate has watched a charge of at least 20 points for which the car reported its charging
-power.
+It needs AC charges of at least 30 % that Mate saw from start to end and for which the car reported its charging power,
+and the battery capacity from [Settings](/dashboard/settings#battery-capacity). Until there are such charges, the card
+says "No qualifying charges yet"; on a car that never reports its charging power, it stays that way.
+
+Next to the estimate, the page shows the nominal capacity you entered and the measured charging efficiency. The
+efficiency needs charges of at least 20 points for which the car reported its charging power.
