@@ -562,14 +562,17 @@ def rerate_energy(conn, vid: int) -> int:
 
 def measured_efficiency(conn, vid) -> float | None:
     """Pack energy / wall energy over charges that were really measured. Inferred charges and those read off a trip
-    export got their wall energy from DEFAULT_EFFICIENCY, so counting them would only report the default back."""
+    export got their wall energy from DEFAULT_EFFICIENCY, so counting them would only report the default back.
+
+    A charge without any power reading has the pack energy as its wall energy (_close_charge), a copy that would count
+    as a measured 100 % (#123). An integrated wall energy never equals the pack energy exactly, so equal means copied."""
     marks = ",".join("?" * len(costs.INFERRED_SOURCES))
     r = conn.execute("SELECT SUM(energy_battery_kwh) b, SUM(energy_kwh) w FROM charges WHERE vehicle_id=? AND ended_at IS NOT NULL "
                      f"AND COALESCE(source,'detected') NOT IN ({marks}) AND energy_battery_kwh>0 AND energy_kwh>0 "
-                     "AND end_soc-start_soc>=20", (vid, *costs.INFERRED_SOURCES)).fetchone()
+                     "AND energy_kwh!=energy_battery_kwh AND end_soc-start_soc>=20", (vid, *costs.INFERRED_SOURCES)).fetchone()
     if r and r["w"]:
         e = r["b"] / r["w"]
-        return e if 0.6 <= e <= 1.0 else None  # a sparse-poll artefact must not distort the estimate
+        return e if 0.6 <= e < 1.0 else None  # a sparse-poll artefact must not distort it, and charging always loses some
     return None
 
 
