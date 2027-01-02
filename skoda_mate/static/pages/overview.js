@@ -13,6 +13,7 @@ import { evccModeControl } from '../lib/evcc.js';
 import { CHARGE_STATE, chargeStateChips, chargeStateNote, chargeStateView } from '../lib/chargestate.js';
 import { optimistic } from '../lib/optimistic.js';
 import { isoDay } from '../lib/dates.js';
+import { guideCard, guideCardShown } from '../lib/guide.js';
 
 // The cached profile decides, so a PHEV whose charging part is briefly disabled keeps its battery and plug cards.
 // Without a known profile the reported charging part decides, as before.
@@ -219,7 +220,8 @@ export default async function overview(root, ctx) {
       h('div', { class: 'tiny muted' }, t('Škoda confirms commands with a short delay. More options under Control.'))), { ic: 'sliders' });
     const hasControls = quick.length || evccOn;
 
-    mount(root, hero, stats, h('div', { class: 'grid split' }, chart, hasControls ? controls : posCard),
+    // hiding the card brings back the shell's battery banner if the capacity is still missing (ctx.refresh repaints it)
+    mount(root, guideCardShown(o) ? guideCard(ctx, render) : null, hero, stats, h('div', { class: 'grid split' }, chart, hasControls ? controls : posCard),
       h('div', { class: 'grid g3' }, hasControls ? posCard : null, tripCard, chargeCard, parkedCard));
   }
 

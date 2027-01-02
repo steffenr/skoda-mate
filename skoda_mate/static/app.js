@@ -6,6 +6,7 @@ import { asyncButton, banner, button, chip, closeAll, empty, loading, modal, toa
 import * as f from './lib/format.js';
 import { disposeAllMaps } from './lib/mapview.js';
 import { allowed as canOpen } from './lib/capabilities.js';
+import { guideCardShown } from './lib/guide.js';
 import { getLocale, setLang, t, tm, tx, tn } from './i18n.js';
 
 // ------------------------------------------------------------------ API
@@ -73,6 +74,7 @@ export const PAGES = [
   { path: 'settings', name: 'settings', label: 'Settings', icon: 'settings', sepBefore: true },
   { path: 'system', name: 'system', label: 'System', icon: 'shield', pattern: 'system(?:/(status|capabilities|calls|diagnostics))?' },
   { path: 'import', name: 'import', section: 'trips' },
+  { path: 'guide', name: 'guide', section: 'settings' },
   { path: 'capabilities', name: 'capabilities', section: 'system' },  // old link, redirected in route()
 ];
 export const NAV = PAGES.filter((p) => p.label);
@@ -295,7 +297,9 @@ function paintBanners() {
     const d = daysUntil(p.key_expires_at);
     if (d != null && d <= 14 && !p.blocked) list.push(banner('warn', d < 0 ? t('The API key has expired.') : tn('The API key expires in {n} day.', 'The API key expires in {n} days.', d), ' ', h('a', { href: '#/settings' }, t('Create a new one in the MyŠkoda app and enter it here.'))));
     if (o.profile?.drivetrain === 'unknown') list.push(banner('info', t('Status only partly reported')));
-    if (o.needs_capacity) list.push(banner('info', t('Škoda does not report the battery size. Enter it to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings' }, t('Set battery capacity'))));
+    // The setup guide and its card on Overview already ask for it; every other page keeps the banner.
+    const { path } = parseHash();
+    if (o.needs_capacity && path !== 'guide' && !(path === '' && guideCardShown(o))) list.push(banner('info', t('Škoda does not report the battery size. Enter it to get energy, consumption and costs.'), ' ', h('a', { href: '#/guide' }, t('Set battery capacity'))));
     if (o.demo) list.push(banner('info', t('Demo mode: this is a fictional car. Nothing is sent to Škoda.')));
   }
   mount(els.banners, ...list);
@@ -311,6 +315,7 @@ async function route() {
   const { path, query } = parseHash();
   if (path === 'capabilities') { location.replace('#/system/capabilities'); return; } // old link: Capabilities now lives inside System
   paintShell();
+  paintBanners();  // one of them depends on the page
   const match = pageByPath(path);
   if (!match) { mount(els.view, empty(t('Page not found'), null, 'compass')); return; }
   const [m, page] = match;

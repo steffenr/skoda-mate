@@ -122,7 +122,7 @@ export default async function trip(root, ctx) {
     h('a', { href: '#/settings' }, t('Change the polling interval'))));
   if (speedBad || (approx && x.distance_km > 1500)) why.push(banner('warn', t('This value looks implausible. Several drives may have been merged, or the odometer jumped.')));
   if (x.energy_kwh == null && x.fuel_l == null) {
-    why.push(cap ? banner('info', t('Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings' }, t('Set battery capacity')))
+    why.push(cap ? banner('info', t('Energy is unknown because Škoda does not report the battery size. Enter it in Settings to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings?card=capacity' }, t('Set battery capacity')))
       : !p.has_fuel && x.start_soc != null && x.end_soc != null ? banner('info', t('Energy is unknown because the battery level rose on the way and Mate has no record of the charge. Importing the trip export from the MyŠkoda app fills it in; undo a merge first.'))
       : banner('info', p.has_fuel ? t('Fuel use is unknown because the tank size was not reported. Enter it in Settings to get fuel consumption and costs.') : t('Energy is unknown because the battery level was not reported at the start or end of this trip.')));
   } else {
