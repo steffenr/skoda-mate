@@ -23,3 +23,5 @@ includes charging losses, so it is higher than the usable capacity, and it moves
 It needs AC charges of at least 30 % that Mate saw from start to end, and the battery capacity from
 [Settings](/dashboard/settings#battery-capacity). Until there are such charges, the card says "No qualifying charges
 yet". Next to it, the page shows the nominal capacity you entered and the measured charging efficiency.
+The efficiency is missing until Mate has watched a charge of at least 20 points for which the car reported its charging
+power.

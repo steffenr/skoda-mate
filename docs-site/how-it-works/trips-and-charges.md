@@ -96,11 +96,12 @@ them. Across a hole of more than an hour, the power readings say nothing (the ch
 uses the rise in battery level instead: rise × capacity ÷ charging efficiency.
 
 The **charging efficiency** (battery energy per kWh from the wall) is measured over the car's own charges that Mate
-watched and that added at least 20 points. Until there are such charges, and when the measurement falls outside 60 to
-100 %, Mate assumes 90 %.
+watched and that added at least 20 points. Until there are such charges, and when the measurement is below 60 % or not
+below 100 %, Mate assumes 90 %.
 
 Each charge also stores the energy that reached the battery (level rise × capacity). When no usable power reading came
-in at all, that figure is used for the charge too.
+in at all, that figure is used for the charge too. Such a charge does not count towards the charging efficiency, because
+nothing was measured at the wall.
 
 ### End
 
