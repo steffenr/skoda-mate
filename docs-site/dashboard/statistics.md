@@ -14,6 +14,12 @@ last hours of a month can land on the other side. Over **all**, the totals match
 Heatmaps use your local weekday and hour. A trip found only through an odometer jump (marked ≈) and an inferred or
 imported charge have no measured start time, so they are left out of the heatmaps and counted below them.
 
+## Overview
+
+**Cost per 100 km** is the cost of the trips divided by their distance, so it does not follow from the Charging cost and
+Distance tiles beside it. See [Cost per 100 km](/how-it-works/costs#cost-per-100-km). The Charging cost tile, or Total
+cost on a car with a fuel tank, and the Cost column of the monthly table count what was charged, plus fuel.
+
 ## Charging
 
 | Figure | What it is |
