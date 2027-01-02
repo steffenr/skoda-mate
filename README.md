@@ -34,7 +34,9 @@ docker compose up -d          # http://localhost:8080 → setup form
 ```
 
 The setup form asks for a dashboard login and an **API key** from the MyŠkoda app
-([go.skoda.eu/api-keys](https://go.skoda.eu/api-keys)). Choose all your cars when you create it. On Unraid, install
+([go.skoda.eu/api-keys](https://go.skoda.eu/api-keys)). Choose all your cars when you create it. A setup
+guide then asks for what Škoda does not report, such as the battery size and your prices
+([recommended setup](https://steffenr.github.io/skoda-mate/getting-started/after-setup)). On Unraid, install
 `skoda-mate` from [Community Applications](https://ca.unraid.net/apps/skoda-mate-182eamj1i7s3dj).
 
 Only looking? This starts a demo with a fictional car and no account:

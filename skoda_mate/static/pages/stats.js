@@ -291,7 +291,7 @@ export default async function stats(root, ctx) {
       ? banner('info', t('These statistics cover only what Mate has recorded since {date}: {recorded} of the {odometer} the car has driven in total (odometer). Škoda provides no trip history from before that.', { date: f.date(data.totals.since), recorded: f.km(all_km), odometer: f.km(odo) })) : null;
 
     const homeHint = canCharge && needsHome ? banner('info', t('Set your home position to split charges into Home and Public.'), ' ', h('a', { href: '#/prices' }, t('Open charge prices'))) : null;
-    return [coverage, homeHint, ctx.overview.needs_capacity ? banner('info', t('Škoda does not report the battery size. Enter it to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings' }, t('Set battery capacity'))) : null,
+    return [coverage, homeHint, ctx.overview.needs_capacity ? banner('info', t('Škoda does not report the battery size. Enter it to get energy, consumption and costs.'), ' ', h('a', { href: '#/settings?card=capacity' }, t('Set battery capacity'))) : null,
       fuelNeeds(ctx.overview), header, totals, charts, card(t('Monthly overview'), tbl, { ic: 'calendar' }),
       card(t('How these numbers are made'), h('ul', { class: 'b-notes small' },
         h('li', null, t('Trips are derived by Mate from the odometer and the parked/driving state, not delivered by Škoda.')),

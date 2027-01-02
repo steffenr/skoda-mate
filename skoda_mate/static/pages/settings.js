@@ -8,6 +8,7 @@ import { automationCard } from '../lib/automation.js';
 import * as f from '../lib/format.js';
 import { t, tx, tn, tEnum, N_ } from '../i18n.js';
 import { evccSettingsSection } from '../lib/evcc.js';
+import { progressBar } from '../lib/guide.js';
 
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const fail = (msg) => { throw new Error(msg); };
@@ -17,6 +18,17 @@ export default async function settings(root, ctx) {
   ctx.setTitle(t('Settings'));
   let S = null, status = null, statusError = null;
   const redraws = [];
+  /** #/settings?card=mqtt opens at that card. The cards above it grow while they load, so it goes there once more then,
+   * unless the user has scrolled on in the meantime. */
+  function showCard(box, pending) {
+    if (!box) return;
+    box.classList.add('set-target');
+    const go = () => { box.scrollIntoView({ block: 'start' }); return window.scrollY; };
+    requestAnimationFrame(() => {
+      const at = go();
+      Promise.allSettled(pending).then(() => { if (box.isConnected && Math.abs(window.scrollY - at) < 2) go(); });
+    });
+  }
   const wrap = (fn) => { const box = h('div'); const draw = () => mount(box, fn()); redraws.push(draw); draw(); return box; };
 
   const refreshLocal = async () => { S = await ctx.api.get('/api/settings'); };
@@ -114,7 +126,7 @@ export default async function settings(root, ctx) {
   // energy manager, a switch. Since Škoda API 1.2.0 the car reports a long pause of the wallbox as "charging system
   // error"; evcc's pauses Mate recognises itself, the switch shows that error as an interruption instead.
   const evccBox = h('div');
-  evccSettingsSection(ctx).then((el) => mount(evccBox, el));
+  const evccReady = evccSettingsSection(ctx).then((el) => mount(evccBox, el));
   function emsCard() {
     const charges = (S.vehicles || []).some((v) => ['bev', 'phev', 'unknown', null].includes(v.drivetrain));
     const box = h('input', { type: 'checkbox', checked: !!S.ems_pauses, onchange: async (e) => {
@@ -412,6 +424,15 @@ export default async function settings(root, ctx) {
         h('a', { class: 'btn sm', href: '/setup' }, t('Change the dashboard login')))), { ic: 'download' });
   }
 
+  // ------------------------------------------------------------ setup guide
+  function guideLinkCard() {
+    if (!ctx.overview?.guide) return null;
+    return card(t('Setup guide'), h('div', { class: 'stack' },
+      h('div', { class: 'small muted' }, t('What is still missing and what Mate can connect to, step by step.')),
+      progressBar(ctx.overview.guide),
+      h('div', null, h('a', { class: 'btn', href: '#/guide' }, icon('list', { size: 16 }), t('Open the setup guide')))), { ic: 'list' });
+  }
+
   // ------------------------------------------------------------ assemble
   function redrawAll() { redraws.forEach((r) => r()); ctx.setTitle(t('Settings')); }
 
@@ -423,12 +444,13 @@ export default async function settings(root, ctx) {
       h('div', { style: { marginTop: '12px' } }, button(t('Try again'), { ic: 'refresh', onClick: () => settings(root, ctx) }))));
     return;
   }
-  const boxes = [wrap(displayCard), wrap(tariffCard), wrap(capacityCard), wrap(pollingCard), wrap(keyCard), wrap(dataCard), wrap(mqttCard), wrap(() => automationCard(ctx)), wrap(fuelCard), wrap(emsCard)];  // redraws[0..9]
+  const boxes = [wrap(displayCard), wrap(tariffCard), wrap(capacityCard), wrap(pollingCard), wrap(keyCard), wrap(dataCard), wrap(mqttCard), wrap(() => automationCard(ctx)), wrap(fuelCard), wrap(emsCard), wrap(guideLinkCard)];  // redraws[0..10]
   // Two columns on wide screens (one on phones and narrow windows): display, prices, battery, polling and data on the left, the Škoda, Home Assistant and evcc connections and automation on the right
   mount(root, h('div', { class: 'set-cols' },
-    h('div', { class: 'set-col' }, boxes[0], boxes[1], boxes[2], boxes[3], boxes[5]),
+    h('div', { class: 'set-col' }, boxes[10], boxes[0], boxes[1], boxes[2], boxes[3], boxes[5]),
     h('div', { class: 'set-col' }, boxes[4], boxes[6], boxes[9], boxes[7], boxes[8])));
-  loadMqtt().then(() => redraws[6]());
+  const mqttReady = loadMqtt().then(() => redraws[6]());
+  showCard(boxes[{ capacity: 2, data: 5, mqtt: 6, webhooks: 7, fuel: 8, evcc: 9 }[ctx.query.get('card')]], [mqttReady, evccReady]);
   root.classList.add('b-settings');
   // The data card shows the login e-mail from the status, so it follows the key card's redraws
   const keyRedraw = redraws[4];

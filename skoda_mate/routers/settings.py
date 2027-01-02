@@ -6,10 +6,11 @@ from dataclasses import asdict
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from .. import costs, languages, merge, messages, places, recorder, store
+from .. import costs, guide, languages, merge, messages, places, recorder, store
 from ..deps import ContextDep
 from ..poller import AUTO_WAKE_DEFAULT_MIN, AUTO_WAKE_MAX_MIN, AUTO_WAKE_MIN_MIN, AUTO_WAKE_PER_DAY
 from ..presenters import rows
+from ..pricing import ELECTRIC_KINDS
 from ..store import get_setting, set_setting
 
 router = APIRouter()
@@ -61,6 +62,8 @@ def put_settings(body: SettingsBody, ctx: ContextDep):
         except (ValueError, TypeError) as e:
             raise messages.UserError(400, e) from e
         costs.save_tariff(conn, {**ctx.tariff(), **new})
+        if any(k in new for k in ELECTRIC_KINDS):
+            guide.confirm_prices(conn)  # a save counts, also one that keeps the example prices
         # Legacy clients still send the home coordinates with the tariff; keep the home place in step. An omitted or
         # cleared coordinate is not a home: it leaves the place alone (clean_tariff refuses non-finite ones).
         lat, lon = new.get("home_lat"), new.get("home_lon")

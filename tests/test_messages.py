@@ -19,7 +19,7 @@ PACKAGE = Path(__file__).parent.parent / "skoda_mate"
 ENGLISH_ONLY = {
     "login is not enabled", "too many attempts", "wrong e-mail or password", "not signed in",
     "no such vehicle", "no such trip", "no such charge", "no such point", "unknown export",
-    "place_kind must be home, public or empty",
+    "place_kind must be home, public or empty", "this step cannot be marked like that",
     "The current password is wrong.",
     "Wrong setup code. It is in Mate's log and in setup-code.txt in the data folder (or it is your SETUP_CODE).",
 }

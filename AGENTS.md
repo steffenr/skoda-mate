@@ -14,7 +14,7 @@
 Run focused checks while editing and this set at HEAD before pushing.
 
 - Tests: `uv run --extra dev pytest -q` (in DDEV: `ddev test`).
-- Lint and types, both gates: `uv run --extra dev ruff check` and `uv run --extra dev mypy` (58 source files).
+- Lint and types, both gates: `uv run --extra dev ruff check` and `uv run --extra dev mypy` (60 source files).
 - Knowledge links, after editing this file or `docs/knowledge/`: `node scripts/check-knowledge.mjs`.
 - Node 26 for everything under `scripts/dom-smoke` and `docs-site` (`.nvmrc`; CI reads the same file). The app itself
   ships no Node code.

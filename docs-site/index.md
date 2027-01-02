@@ -54,8 +54,8 @@ Screenshots from the built-in [demo](/getting-started/demo): a fictional Enyaq w
 
 ## Where to start
 
-New here? [Install](/getting-started/install) Mate, go through the [first-run setup](/getting-started/first-run-setup),
-or [try the demo](/getting-started/demo) first. **How Mate works** explains what the [official
+New here? [Install](/getting-started/install) Mate, go through the [first-run setup](/getting-started/first-run-setup) and
+the [recommended setup](/getting-started/after-setup), or [try the demo](/getting-started/demo) first. **How Mate works** explains what the [official
 API](/how-it-works/official-api) allows, [the request budget](/how-it-works/request-budget), [how trips and charges are
 derived](/how-it-works/trips-and-charges) and [how costs are calculated](/how-it-works/costs). Then there is [a page for
 each part of the dashboard](/dashboard/overview), the integrations, [running it safely](/running/security), and help

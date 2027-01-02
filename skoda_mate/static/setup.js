@@ -27,9 +27,18 @@ function vehicleRow(v) {
     v.error ? h('div', { class: 'bad' }, v.error) : null);
 }
 
+let firstConnection = false;  // no key stored yet: after connecting, the setup guide comes next instead of the Overview
+
 async function refresh() {
   const s = await fetch('/api/setup/status').then((r) => { if (r.status === 401) { location.href = '/login'; } return r.json(); });
+  firstConnection = !s.skoda_set;
   $('s2').classList.toggle('off', !s.login_set);
+  // where the owner is on the way: login, API key, setup guide
+  const at = !s.login_set ? 0 : !s.skoda_set ? 1 : 2;
+  ['p1', 'p2', 'p3'].forEach((id, i) => {
+    $(id).classList.toggle('done', i < at);
+    if (i === at) $(id).setAttribute('aria-current', 'step'); else $(id).removeAttribute('aria-current');
+  });
   for (const id of ['sk', 'sv', 'ss', 'b2']) $(id).disabled = !s.login_set;
   // first run: the one-time code from the log; changing an existing login: the current password
   $('coderow').hidden = !s.setup_code_required;
@@ -63,6 +72,7 @@ $('f1').onsubmit = async (ev) => {
     $('lp').value = $('lq').value = $('lo').value = $('lc').value = '';
     say('m1', 'Saved. You are signed in.', 'good');
     await refresh();
+    if (firstConnection) $('sk').focus();
   } catch (e) { say('m1', e.message, 'bad'); }
   $('b1').disabled = false;
 };
@@ -74,7 +84,7 @@ $('f2').onsubmit = async (ev) => {
   try {
     const spin = $('ss').value.trim();
     await post('/api/setup/skoda', { api_key: $('sk').value, vins: $('sv').value, spin: spin === '' ? null : spin });
-    location.href = '/';
+    location.href = firstConnection ? '/#/guide' : '/';
   } catch (e) { say('m2', e.message, 'bad'); $('b2').disabled = false; }
 };
 

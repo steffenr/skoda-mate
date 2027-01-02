@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { readKeys } from './i18n_lib.mjs';
 
 const ROUTES = ['', 'trips', 'trips/5', 'charges', 'charges/3', 'prices', 'battery', 'control', 'stats', 'map', 'places', 'places/1', 'events',
-  'settings', 'system', 'system/capabilities', 'system/calls', 'system/diagnostics', 'import', 'no-such-page'];
+  'guide', 'settings', 'system', 'system/capabilities', 'system/calls', 'system/diagnostics', 'import', 'no-such-page'];
 const ACCENTS = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', y: 'ý', A: 'Á', E: 'É', I: 'Í', O: 'Ó', U: 'Ú', c: 'ç', n: 'ñ', s: 'š', C: 'Ç', N: 'Ñ', S: 'Š' };
 
 function disguise(english) {

@@ -42,7 +42,7 @@ answer, but look.
 | JSON endpoint or command | `docs-site/integrations/json-api.md` |
 | A new symptom, error message or common mistake | `docs-site/help/troubleshooting.md`, `docs-site/help/pitfalls.md` or `docs-site/help/faq.md` |
 | A docs page added, moved or removed | `docs-site/.vitepress/config.mts` (nav and sidebar); a moved page keeps its old address as a redirect in `docs-site/public/` |
-| Developer workflow: a command, gate, hook, script, agent or CI job | `CONTRIBUTING.md`, `AGENTS.md` "Checks" and this page (including the check counts such as "58 source files"), `docs/DASHBOARD.md` for frontend helpers and shell contract |
+| Developer workflow: a command, gate, hook, script, agent or CI job | `CONTRIBUTING.md`, `AGENTS.md` "Checks" and this page (including the check counts such as "60 source files"), `docs/DASHBOARD.md` for frontend helpers and shell contract |
 | Someone other than the maintainer contributed (code, translation, fix, docs) | `docs-site/about/thanks.md`: one row per person with what they contributed, name from `git shortlog -sne` unless they ask otherwise; extend the row when they contribute again. Bots and tool accounts are not listed. Buy Me a Coffee supporters are added there only with their OK. |
 
 Text check (Anti-Slop): every text you write or change, in the docs site, README or app copy, is checked

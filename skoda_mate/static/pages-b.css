@@ -110,3 +110,27 @@
 .au-group .b-check { align-items: flex-start; padding: 4px 0; }
 .au-code { display: block; font-weight: 400; }
 .au-secret { width: 100%; font-family: ui-monospace, monospace; }
+
+/* ---- setup guide (page, and its card on Overview) */
+.gd { max-width: 860px; }
+.gd > * + * { margin-top: var(--gap); }
+.gd h1:focus, .gd-title:focus { outline: none; }  /* focused by script after a save, never by Tab */
+.gd-progress { display: flex; align-items: center; gap: 12px; }
+.gd-progress .bar { flex: 1; max-width: 320px; height: 8px; }
+.gd-steps { list-style: none; margin: 0; padding: 0; }
+.gd-step { display: flex; gap: 14px; padding: 16px 0; }
+.gd-step + .gd-step { border-top: 1px solid var(--line); }
+.gd-step:first-child { padding-top: 0; } .gd-step:last-child { padding-bottom: 0; }
+.gd-ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--surface-2); color: var(--muted); }
+.gd-step.done .gd-ic { background: var(--accent-soft); color: var(--good); }
+.gd-body { flex: 1; min-width: 0; }
+.gd-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 36px; }
+.page .gd-title { font-size: 15px; color: var(--fg); margin: 0; }
+.gd-step.skipped .gd-title { color: var(--muted); }
+.gd-head > .btn { margin-left: auto; }
+.gd-body > .stack { margin-top: 4px; }
+.gd-body .form-row > label.field { flex: 1 1 130px; }
+.gd-foot > .btn.ghost { margin-left: auto; }
+.gd-check { flex: 1 1 100%; display: flex; gap: 10px; align-items: flex-start; min-height: 30px; cursor: pointer; } .gd-check input { margin-top: 3px; flex: none; }
+.gd-next { display: flex; gap: 14px; align-items: flex-start; }
+@media (max-width: 560px) { .gd-step { gap: 10px; } .gd-ic { width: 30px; height: 30px; margin-top: 7px; } .gd-head { min-height: 44px; } }

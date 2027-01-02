@@ -75,9 +75,9 @@ one entry plus its `pages/<name>.js`. Detail routes reuse a page module with a d
 (`trips/:id` → `trip` in section `trips`).
 
 `''` overview · `trips` · `trips/:id` → `trip` · `charges` · `charges/:id` → `charge` · `battery` ·
-`fuel` · `control` · `prices` · `stats` · `map` · `places` · `places/:id` → `place` · `events` · `import` ·
+`fuel` · `control` · `prices` · `stats` · `map` · `places` · `places/:id` → `place` · `events` · `import` · `guide` ·
 `settings` · `system` · `system/:tab` → `system` (`status|capabilities|calls|diagnostics`). The old `#/capabilities`
-link redirects to `system/capabilities`.
+link redirects to `system/capabilities`. `#/settings?card=capacity|fuel|data|mqtt|evcc|webhooks` opens Settings at that card.
 
 The car's `profile` gates the pages: `charges` needs `can_charge`, `battery` needs `has_battery`, and `fuel` needs
 `has_fuel`. Overview, Control, Prices, Statistics, Map, Places, Activity, Settings and System stay. Statistics shows its
@@ -94,7 +94,8 @@ until the car confirms it (Overview quick controls and Control). `chargestate.js
 them), barChart, sparkline. `mapview.js` mapView (Leaflet from cdnjs, OpenStreetMap tiles, optional marker
 clustering, offline fallback).
 `car.js` carView. `quality.js` checkLabel/actionLabel, the data-quality names shared by System and the Activity List
-tab. `icons.js` icon(name) (see ICON_NAMES). `format.js` km/mi aware formatters (`f.km`, `f.cons`, `f.kwh`,
+tab. `guide.js` the setup guide's step texts, progress and Overview card; which steps exist and what is done comes from
+`overview.guide` (`skoda_mate/guide.py`), never from the page. `icons.js` icon(name) (see ICON_NAMES). `format.js` km/mi aware formatters (`f.km`, `f.cons`, `f.kwh`,
 `f.money`, `f.duration`, `f.dateTime`, `f.dayLabel`, `f.shortPlace`, `f.placeName`, …). `i18n.js` `t('English', vars)`, `tn(one, other, n)`, `N_`,
 `tm`/`tx` for backend messages; German goes into `i18n/de.json` ([TRANSLATIONS.md](TRANSLATIONS.md)). `style.css` holds tokens and components; page styles live in
 `pages-a.css` / `pages-b.css` (loaded by `index.html`), keep a new rule next to the page it belongs to.
@@ -176,7 +177,7 @@ complete page text. It does not run Leaflet or layout, so also read your own cod
 
 ## API (see `skoda_mate/routers/`, shapes in `tests/test_web.py`)
 One module per area: `pages`, `auth`, `setup`, `mqtt`, `vehicles`, `trips`, `charges`, `reports`, `places`,
-`settings`. They share `AppContext` (`context.py`, via `deps.ContextDep`) for auth, the current vehicle and derived
+`settings`, `guide`. They share `AppContext` (`context.py`, via `deps.ContextDep`) for auth, the current vehicle and derived
 values.
 
 `GET /api/vehicles` · `GET|PUT /api/settings` · `GET|PUT /api/settings/mqtt` · `POST /api/settings/mqtt/test` ·
@@ -184,7 +185,7 @@ values.
 `GET /api/vehicles/{id}/overview|capabilities|stats|battery|history|events|map|commands|raw|calls|diagnostics` ·
 `GET /api/vehicles/{id}/trips|trips/{tid}|charges|charges/{cid}` · `POST …/refresh` · `POST …/command {name, params}` ·
 `POST …/trips/merge` · `POST …/trips/{tid}/unmerge` · `POST …/import/trips` · `PATCH …/charges/{cid}` ·
-`PUT /api/trips/{tid}/note` · `PUT /api/vehicles/{id}` (battery_kwh) · `POST …/home-here` ·
+`PUT /api/trips/{tid}/note` · `PUT /api/vehicles/{id}` (battery_kwh) · `PUT …/guide {step, mark, hidden}` · `PUT /api/guide/prices` · `POST …/home-here` ·
 `GET …/export/{trips|charges|events|snapshots}.csv` · `GET /api/backup` · `POST /api/login|logout` ·
 setup: `GET /api/setup/status`, `POST /api/setup/login|skoda|vehicles`, `DELETE /api/setup/skoda|vehicles/{vin}`,
 `PUT /api/setup/spin`.

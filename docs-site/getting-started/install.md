@@ -87,3 +87,4 @@ Working on the code? The repository ships a DDEV setup; see
 ## Next
 
 [First-run setup](/getting-started/first-run-setup) creates the login and stores the API key.
+[Recommended setup](/getting-started/after-setup) covers what to set after that, and in which order.

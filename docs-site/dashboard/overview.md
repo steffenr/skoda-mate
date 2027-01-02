@@ -8,6 +8,7 @@ The first page: the car as it was at the last reading, plus the latest trip and 
 
 | Card | Content |
 |---|---|
+| Finish setting up Mate | The next open step of the [setup guide](/getting-started/after-setup) and how many are done. *Hide* removes the card; the guide stays in Settings. |
 | Header | Car picture and name, the last reading, the [request counter](/how-it-works/request-budget#the-counter), *Refresh now* and [Wake up car](/how-it-works/wake-up). With two or more cars, the car switcher. |
 | Battery | Battery level, electric range, charge limit. While charging: power, the level it charges to, time left and when it is done. |
 | Fuel | Fuel level and fuel range, for cars with a tank. |
