@@ -410,7 +410,12 @@ const parkedFixture = (() => {
 })();
 let parkedReq = '';
 let parkedMode = 'normal';  // normal | fail | empty | zero: which answer the parked-loss request gets
-let statsMode = 'real', statsReqs = 0;  // real | fail: the /stats request is answered by the server or refused; counted either way
+let statsMode = 'real', statsReqs = 0;  // real | fail | trips: the /stats request is answered by the server, refused or answered with statsBody; counted either way
+// #125: 8000 km of trips against one small charge. 7000 km of them have a cost (245.00), so 100 km cost 3.50, not 3.88 / 8000.
+const statsMonths = [
+  { month: '2026-12', trips: 8, km: 8000, trip_kwh: 848, trip_cost: 245, trip_cost_km: 7000, trip_cost_trips: 7, charges: 0, charged_kwh: 0, electric_cost: 0, cost: 0, cost_known: true },
+  { month: '2027-01', trips: 0, km: 0, trip_kwh: 0, trip_cost: 0, trip_cost_km: 0, trip_cost_trips: 0, charges: 2, charged_kwh: 8, electric_cost: 3.88, cost: 3.88, cost_known: true }];
+const statsBody = { currency: 'EUR', monthly: statsMonths, totals: { trips: 8, km: 8000, charges: 2, charged_kwh: 8, cost: 3.88, cost_per_100km: 3.5, trip_cost_trips: 7 } };
 const json = (req, body, status = 200) => req.respond({ status, contentType: 'application/json', body: JSON.stringify(body) });
 // 120 stands, newest first as the server sends them, paged by the request's limit and offset like the server does;
 // stand n (1-120) lasted 6 + n hours, so the hours name the row
@@ -425,7 +430,7 @@ const parkedBody = () => (parkedMode === 'many' ? manyBody() : parkedMode === 'z
 const intercept = (req) => {
   if (/\/api\/vehicles\/[^/]+\/parked-loss/.test(req.url())) { parkedReq = req.url();
     if (parkedMode === 'fail') json(req, { detail: 'boom' }, 500); else json(req, parkedBody()); }
-  else if (/\/api\/vehicles\/[^/]+\/stats(\?|$)/.test(req.url())) { statsReqs++; if (statsMode === 'fail') json(req, { detail: 'boom' }, 500); else req.continue(); }
+  else if (/\/api\/vehicles\/[^/]+\/stats(\?|$)/.test(req.url())) { statsReqs++; if (statsMode === 'fail') json(req, { detail: 'boom' }, 500); else if (statsMode === 'trips') json(req, statsBody); else req.continue(); }
   else req.continue();
 };
 await narrow.setRequestInterception(true);
@@ -556,6 +561,18 @@ check('...and Parked still works from that error state', await narrow.evaluate((
 statsMode = 'real';
 await narrow.evaluate(() => [...document.querySelectorAll('#main .seg button')].find((b) => b.textContent === 'Overview').click());
 await sleep(1200);
+statsMode = 'trips';
+await narrow.goto(`${BASE}/#/events`, { waitUntil: 'networkidle0' });
+await narrow.goto(`${BASE}/#/stats`, { waitUntil: 'networkidle0' });
+await sleep(1200);
+for (const period of ['12 months', 'all']) {
+  await narrow.evaluate((l) => [...document.querySelectorAll('#main .seg button')].find((b) => b.textContent === l).click(), period);
+  await sleep(500);
+  const per100 = await narrow.evaluate(() => [...document.querySelectorAll('#main .stat')].find((s) => /^Cost per 100/.test(s.querySelector('.label')?.textContent || ''))?.innerText.replace(/\s+/g, ' ') || '');
+  check(`Cost per 100 km comes from the trips with a cost (${period})`, /3[.,]50/.test(per100) && /7 of 8 trips with a known cost/.test(per100), per100);
+}
+await narrow.evaluate(() => [...document.querySelectorAll('#main .seg button')].find((b) => b.textContent === '12 months').click());
+statsMode = 'real';
 narrow.off('request', intercept);
 await narrow.setRequestInterception(false);
 // ---------------------------------------------------------------- Insight: Charging and Driving tabs, projected range
