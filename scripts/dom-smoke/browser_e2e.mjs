@@ -8,7 +8,7 @@ import { layoutPass, pseudoPass } from './pseudo_pass.mjs';
 const BASE = process.env.BASE || 'http://localhost:8765';
 const SHOTS = process.env.SHOTS || '';
 const CHROME = process.env.CHROME || '/Applications/Chromium.app/Contents/MacOS/Chromium';
-const ROUTES = ['', 'trips', 'trips/5', 'charges', 'charges/3', 'prices', 'battery', 'control', 'stats', 'map', 'places', 'places/1', 'events', 'settings', 'system'];
+const ROUTES = ['', 'trips', 'trips/5', 'charges', 'charges/3', 'prices', 'battery', 'control', 'stats', 'map', 'places', 'places/1', 'events', 'guide', 'settings', 'system'];
 // Split for CI. E2E_PART=click: phone fit, click-through and the pseudo-language; E2E_PART=layout: only the per-language
 // 360 px pass. E2E_LANGS=fi,de limits that pass; E2E_SHARD=2/4 takes every 4th language, starting with the 2nd. Unset,
 // everything runs.
@@ -1395,6 +1395,37 @@ await auClick('Delete', '.modal');
 const au2 = await auProbe();
 check('Automation: deleting asks first and removes the webhook', au2.hooks === au0.hooks && !/Browser check/.test(au2.card), `hooks=${au2.hooks}`);
 await au.close();
+
+// ---------------------------------------------------------------- setup guide: the card, skipping, and the way to Settings
+const gd = await browser.newPage();
+watch(gd);
+await gd.setViewport({ width: 360, height: 780, isMobile: true, hasTouch: true });
+await gd.goto(`${BASE}/#/`, { waitUntil: 'networkidle0' }); await sleep(1200);
+const gdPut = (body) => gd.evaluate(async (b) => { const id = (await (await fetch('/api/vehicles')).json())[0].id; await fetch(`/api/vehicles/${id}/guide`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); }, body);
+const gdClick = async (sel, label) => { await gd.evaluate((q, l) => [...document.querySelectorAll(q)].find((b) => b.textContent.trim() === l).click(), sel, label); await sleep(900); };
+const gdProbe = () => gd.evaluate(() => ({ card: document.querySelector('.gd-card')?.innerText || '', progress: document.querySelector('.gd-progress')?.textContent || '',
+  steps: Object.fromEntries([...document.querySelectorAll('.gd-step')].map((e) => [e.dataset.step, ['open', 'done', 'skipped'].find((c) => e.classList.contains(c))])),
+  sw: document.documentElement.scrollWidth, iw: window.innerWidth, toast: document.querySelector('.toasts')?.textContent || '' }));
+check('setup guide: a demo does not push it', (await gdProbe()).card === '');
+await gdPut({ hidden: false });
+await gd.reload({ waitUntil: 'networkidle0' }); await sleep(1200);
+const gd0 = await gdProbe();
+check('setup guide: Overview shows the next step and fits 360 px', /Next step/.test(gd0.card) && /steps done/.test(gd0.card) && gd0.sw <= gd0.iw, gd0.card.replace(/\s+/g, ' ').slice(0, 120));
+await gdClick('.gd-card button', 'Hide');
+const gd1 = await gdProbe();
+check('setup guide: Hide removes the card and says where the guide is', gd1.card === '' && /stays in Settings/.test(gd1.toast), gd1.toast);
+await gd.goto(`${BASE}/#/guide`, { waitUntil: 'networkidle0' }); await sleep(900);
+const gd2 = await gdProbe();
+check('setup guide: values the car already has are ticked', gd2.steps.capacity === 'done' && gd2.steps.home === 'done' && gd2.steps.mqtt === 'open' && gd2.sw <= gd2.iw, JSON.stringify(gd2.steps));
+await gdClick('[data-step="mqtt"] button', 'Skip this step');
+const gd3 = await gdProbe();
+await gdClick('[data-step="mqtt"] button', 'Undo');
+const gd4 = await gdProbe();
+check('setup guide: a step can be skipped and taken back', gd3.steps.mqtt === 'skipped' && gd3.progress !== gd2.progress && gd4.steps.mqtt === 'open' && gd4.progress === gd2.progress, `${gd2.progress} -> ${gd3.progress}`);
+await gd.goto(`${BASE}/#/settings?card=mqtt`, { waitUntil: 'networkidle0' }); await sleep(1500);
+const gdAt = await gd.evaluate(() => { const e = document.querySelector('.set-target'); return { title: e?.querySelector('h2')?.textContent, top: Math.round(e?.getBoundingClientRect().top ?? -1) }; });
+check('setup guide: "Set up in Settings" lands on the right card', /MQTT/.test(gdAt.title || '') && gdAt.top >= 0 && gdAt.top < 200, JSON.stringify(gdAt));
+await gd.close();
 
 // settings: miles + German
 await d.goto(`${BASE}/#/settings`, { waitUntil: 'networkidle0' });

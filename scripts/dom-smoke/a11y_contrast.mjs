@@ -6,7 +6,7 @@
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 const B = process.argv[2] || 'http://localhost:8000';
-const ROUTES = ['', 'trips', 'trips/3', 'charges', 'charges/3', 'prices', 'battery', 'control', 'stats', 'map', 'places', 'places/1', 'events', 'settings', 'system', 'system/capabilities', 'system/calls', 'system/diagnostics'];
+const ROUTES = ['', 'trips', 'trips/3', 'charges', 'charges/3', 'prices', 'battery', 'control', 'stats', 'map', 'places', 'places/1', 'events', 'guide', 'settings', 'system', 'system/capabilities', 'system/calls', 'system/diagnostics'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Chromium.app/Contents/MacOS/Chromium', headless: 'new', args: ['--no-sandbox'] });
 const found = new Map();

@@ -38,7 +38,7 @@ const WAIT = +(process.env.WAIT || 1200);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ROUTES = ['', 'trips', 'trips/5', 'trips/999999', 'charges', 'charges/3', 'charges/999999', 'prices', 'battery', 'control', 'stats', 'map',
-  'places', 'places/1', 'places/999999', 'events', 'settings', 'system', 'system/capabilities', 'system/calls', 'system/diagnostics',
+  'places', 'places/1', 'places/999999', 'events', 'guide', 'settings', 'system', 'system/capabilities', 'system/calls', 'system/diagnostics',
   'import', 'no-such-page'];
 // Views with tabs: the buttons are pressed by position, which does not depend on the language.
 const TABBED = ['trips', 'stats', 'events'];
