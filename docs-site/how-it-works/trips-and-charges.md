@@ -100,8 +100,9 @@ watched and that added at least 20 points. Until there are such charges, and whe
 below 100 %, Mate assumes 90 %.
 
 Each charge also stores the energy that reached the battery (level rise × capacity). When no usable power reading came
-in at all, that figure is used for the charge too. Such a charge does not count towards the charging efficiency, because
-nothing was measured at the wall.
+in at all, that figure is used for the charge too. Such a charge does not count towards the charging efficiency or the
+[capacity estimate](/dashboard/battery#the-capacity-estimate-is-not-battery-health), because nothing was measured at the
+wall. On a car that never reports its charging power, the efficiency stays at the assumed 90 %.
 
 ### End
 
