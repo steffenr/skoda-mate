@@ -26,7 +26,7 @@ drivetrain and latest battery level.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/vehicles/{vid}/overview` | What the Overview shows: the latest reading, charging, doors and windows, position, last trip and charge |
+| `GET /api/vehicles/{vid}/overview` | What the Overview shows: the latest reading, charging, doors and windows, position, last trip and charge. `guide` lists the steps of the [setup guide](/getting-started/after-setup) as `open`, `done` or `skipped` |
 | `GET /api/vehicles/{vid}/trips` | Trips, newest first. `from`, `to`, `q` (search), `min_km`, `limit` (up to 500), `offset` |
 | `GET /api/vehicles/{vid}/charges` | Charges, newest first. `from`, `to`, `kind`, `limit` (up to 500), `offset` |
 | `GET /api/vehicles/{vid}/stats` | The monthly totals behind Statistics |

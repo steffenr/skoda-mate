@@ -3,6 +3,11 @@
 Everything you set once: display, what the API does not report about your car, polling, the API key, integrations and
 your data.
 
+## Setup guide
+
+How many steps of the [recommended setup](/getting-started/after-setup) are done, and the way back to the guide. It is also
+where to go after hiding its card on Overview.
+
 ## Display
 
 Language (fifteen languages), units (kilometres or miles) and theme (automatic, light or dark). Automatic follows the

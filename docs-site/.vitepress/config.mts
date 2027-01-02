@@ -31,6 +31,7 @@ export default withMermaid(
             { text: 'Install', link: '/getting-started/install' },
             { text: 'Unraid', link: '/install/unraid' },
             { text: 'First-run setup', link: '/getting-started/first-run-setup' },
+            { text: 'Recommended setup', link: '/getting-started/after-setup' },
             { text: 'Try the demo', link: '/getting-started/demo' },
             { text: 'Compared with leapmotor-mate', link: '/getting-started/feature-parity' },
           ],

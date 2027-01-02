@@ -6,8 +6,9 @@ The mistakes that cost people time, and how to avoid them.
 
 **Symptom:** trips show no energy, consumption or electric cost; inferred charges have no kWh.
 
-The API does not report the battery size. Enter the usable capacity under
-[Settings → Battery capacity](/dashboard/settings#battery-capacity). Saving recalculates every trip and charge read off the
+The API does not report the battery size. Enter the usable capacity in the setup guide or under
+[Settings → Battery capacity](/dashboard/settings#battery-capacity); [these are the values of common
+models](/getting-started/after-setup#battery-capacity). Saving recalculates every trip and charge read off the
 battery level, back to the start.
 
 ## A plug-in hybrid without its own capacity

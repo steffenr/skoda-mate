@@ -38,15 +38,11 @@ The key expires. Mate shows the date under Settings and warns two weeks ahead; p
 
 ## 3. After setup
 
-Mate reads each car once and then follows the [request budget](/how-it-works/request-budget). Before costs appear,
-enter what the API does not report:
+Mate reads each car once and then follows the [request budget](/how-it-works/request-budget). The **setup guide** opens: it
+asks for what the API does not report (battery capacity, tank size, prices, home place) and shows what else Mate can do,
+from the trip import to Home Assistant. Energy and costs need the battery capacity or the tank size, so start there.
 
-- the **battery capacity** of an electric car or plug-in hybrid ([Settings](/dashboard/settings#battery-capacity)),
-- the **tank size** and the **fuel price** of a car that burns fuel ([Settings](/dashboard/settings#fuel),
-  [Prices](/dashboard/prices)),
-- your **electricity prices** and the home position ([Prices](/dashboard/prices)).
-
-The [pitfalls](/help/pitfalls) list what goes wrong when one of these is missing.
+[Recommended setup](/getting-started/after-setup) explains each step, with the usable battery capacity of common models.
 
 ## Forgot the password?
 
