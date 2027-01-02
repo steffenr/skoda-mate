@@ -27,12 +27,17 @@ ul.veh li { padding: 6px 0; border-top: 1px solid var(--line); }
 .bad { color: var(--bad); }
 .warn { color: var(--warn); }
 .actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+ol.path { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0 0 var(--gap); font-size: 13px; color: var(--muted); }
+ol.path li { flex: 1; min-width: 0; padding-top: 8px; border-top: 3px solid var(--line); }
+ol.path li.done { border-color: var(--good); }
+ol.path li[aria-current] { border-color: var(--accent); color: var(--fg); font-weight: 600; }
 </style>
 </head>
 <body>
 <main>
 <h1>Škoda Mate setup</h1>
-<p class="sub" id="sub">Two steps. Nothing is read from environment variables: your details are stored here, secrets encrypted.</p>
+<p class="sub" id="sub">Create a login and connect your car. After that, a short guide asks for what Škoda does not report, such as the battery size and your prices. Your details are stored here, secrets encrypted.</p>
+<ol class="path" aria-label="Setup steps"><li id="p1" aria-current="step">1 · Login</li><li id="p2">2 · API key</li><li id="p3">3 · Setup guide</li></ol>
 
 <section class="card" id="s1"><h2>1 · Dashboard login</h2>
 <p class="hint" id="h1">Protects the dashboard. Pick any e-mail and password (8+ characters); they are separate from your Škoda account.</p>
@@ -52,8 +57,9 @@ ul.veh li { padding: 6px 0; border-top: 1px solid var(--line); }
 <section class="card off" id="s2"><h2>2 · MyŠkoda API key</h2>
 <p class="hint">Mate uses Škoda's official public API, which signs in with a key instead of your password.</p>
 <ol class="steps">
-<li>Open the MyŠkoda app and create an API key for your car (<a href="https://go.skoda.eu/api-keys" target="_blank" rel="noopener">go.skoda.eu/api-keys</a>).</li>
-<li>Copy the key and your car's VIN (also in the app, under vehicle details).</li>
+<li>Create an API key in the MyŠkoda app (<a href="https://go.skoda.eu/api-keys" target="_blank" rel="noopener">go.skoda.eu/api-keys</a>) and choose every car Mate should read.</li>
+<li>Copy the key and the VIN of each car (also in the app, under vehicle details) and paste them below.</li>
+<li>Press Connect. Mate reads each car once to check the key.</li>
 </ol>
 <div class="msg" id="st2"></div>
 <form id="f2" autocomplete="off">
